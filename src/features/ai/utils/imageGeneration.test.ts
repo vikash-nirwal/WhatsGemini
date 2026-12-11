@@ -1,4 +1,4 @@
-import { composeImagePrompt, deriveImagePrompt, generateImage, ImagePromptRefusedError, parseSceneReply } from "./imageGeneration";
+import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, ImagePromptRefusedError, parseSceneReply } from "./imageGeneration";
 import { resolveImagePromptTarget } from "./imagePromptGuide";
 import { LS_COMFYUI_SETTINGS } from "../comfyui/settings";
 import { ChatProviderAdapter, ContentBlockedError } from "../providers/types";
@@ -255,5 +255,33 @@ describe("deriveImagePrompt draws only the character, from the user's point of v
     const seen: string[] = [];
     await run(fakeAdapter([SCENE, "1girl, solo, selfie"], seen), "How's your day?", true);
     expect(seen[1]).toContain("It's a selfie the woman is taking");
+  });
+});
+
+// A separate picture prompt model (2026-12-11) gets the scene brief, with
+// names swapped for labels, and nothing else of the chat.
+describe("composeFromSceneBrief", () => {
+  const people = { references: ["Mira"], others: ["Sam"], kindOf: (n: string) => (n === "Mira" ? "woman" as const : n === "Sam" ? "man" as const : undefined) };
+
+  it("sends one call with the brief, without names, and keeps the locked look", async () => {
+    const seen: string[] = [];
+    const result = await composeFromSceneBrief(fakeAdapter(["the woman smiling on a beach, sunset"], seen), {} as any, "picture-model", {
+      brief: "Who is in the picture: Mira, and no one else.\nThe user: Sam says hi",
+      target: OPENAI, imageGenPrompt: "", appearanceLocks: [MIRA], people, selfie: false,
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toMatch(/\bMira\b|\bSam\b/);
+    expect(seen[0]).toContain("the woman");
+    expect(result.derivedImagePrompt).toContain("long silver hair");
+    expect(result.labels).toMatchObject({ Mira: "the woman" });
+    expect(result.refused).toBeUndefined();
+  });
+
+  it("is refused when the model refuses", async () => {
+    const result = await composeFromSceneBrief(fakeAdapter(["I can't help with that request."], []), {} as any, "m", {
+      brief: "Who is in the picture: Mira.", target: OPENAI, imageGenPrompt: "", people, selfie: true,
+    });
+    expect(result.refused).toBe(true);
+    expect(result.derivedImagePrompt).toBe("");
   });
 });

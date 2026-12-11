@@ -16,7 +16,7 @@ import {
   setSdWebuiApiUrl, setSdWebuiBatchSize, setSdWebuiRefMode,
   setSdWebuiDenoising, setSdWebuiControlnetModel, setSdWebuiModels,
   setSdWebuiModel, setMaxOutputTokens, setReplyLengthLimit, setCompressThreshold, setHistoryKeepTokens, setMaxChatLength,
-  setTemperature, setSamplers, setRoleplayStyle, setHelperModel, setPrivacy, setSafetySettings, setFontSize, setImageResolution, setGeminiImageSize, setPortraitSaveSize, setPortraitResizeEnabled,
+  setTemperature, setSamplers, setRoleplayStyle, setHelperModel, setPicturePromptModel, setPrivacy, setSafetySettings, setFontSize, setImageResolution, setGeminiImageSize, setPortraitSaveSize, setPortraitResizeEnabled,
   setChatProvider, setImageProvider, setOllamaBaseUrl,
   setEmotionPanelEnabled, setEmotionPopupEnabled, setEmotionPopupDuration, setAlwaysShowInitials, setTextingMode, setRecapAfterDays,
 } from "../features/settingsSlice";
@@ -280,7 +280,7 @@ const SettingsPage = () => {
     personas, activePersonaId, chatProvider, imageProvider, ollamaBaseUrl, selectedModel, imageModel, videoModel,
     imageGenPrompt, sdWebuiApiUrl,
     sdWebuiBatchSize, sdWebuiRefMode, sdWebuiDenoising, sdWebuiControlnetModel, sdWebuiModels,
-    sdWebuiModel, maxOutputTokens, replyLengthLimit, compressThreshold, historyKeepTokens, maxChatLength, temperature, samplers, roleplayStyle, helperProvider, helperModel, privacy,
+    sdWebuiModel, maxOutputTokens, replyLengthLimit, compressThreshold, historyKeepTokens, maxChatLength, temperature, samplers, roleplayStyle, helperProvider, helperModel, picturePromptProvider, picturePromptModel, privacy,
     safetySettings, fontSize, imageResolution, geminiImageSize, portraitSaveSize, portraitResizeEnabled,
     emotionPanelEnabled, emotionPopupEnabled, emotionPopupDuration, alwaysShowInitials, textingMode, recapAfterDays,
   } = settings;
@@ -998,6 +998,9 @@ const SettingsPage = () => {
                     helperProvider={helperProvider}
                     helperModel={helperModel}
                     setHelperModel={(provider, model) => dispatch(setHelperModel({ provider, model }))}
+                    picturePromptProvider={picturePromptProvider}
+                    picturePromptModel={picturePromptModel}
+                    setPicturePromptModel={(provider, model) => dispatch(setPicturePromptModel({ provider, model }))}
                     onLogout={logout}
                   />
                 )}

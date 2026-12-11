@@ -61,6 +61,8 @@ import {
   DEFAULT_ROLEPLAY_STYLE,
   LS_HELPER_PROVIDER,
   LS_HELPER_MODEL,
+  LS_PICTURE_PROMPT_PROVIDER,
+  LS_PICTURE_PROMPT_MODEL,
   LS_SHOW_NSFW_CHARACTERS,
   LS_PRIVACY,
   DEFAULT_PRIVACY,
@@ -126,6 +128,11 @@ export interface SettingsState {
   // extraction, history compression). "" = use the main chat model.
   helperProvider: string;
   helperModel: string;
+  // Optional model that writes chat pictures' prompts from a short brief of
+  // the scene (sceneBrief.ts) instead of the chat model reading the whole
+  // chat. "" = the chat model, as before; "helper" = the background model.
+  picturePromptProvider: string;
+  picturePromptModel: string;
   showNsfwCharacters: boolean; // list NSFW characters in the gallery and new-chat picker
   privacy: PrivacySettings;
   safetySettings: AISafetySettings;
@@ -178,6 +185,8 @@ const initialState: SettingsState = {
   roleplayStyle: { ...DEFAULT_ROLEPLAY_STYLE, ...getStoredValue<Partial<RoleplayStyle>>(LS_ROLEPLAY_STYLE, {}) },
   helperProvider: localStorage.getItem(LS_HELPER_PROVIDER) || "",
   helperModel: localStorage.getItem(LS_HELPER_MODEL) || "",
+  picturePromptProvider: localStorage.getItem(LS_PICTURE_PROMPT_PROVIDER) || "",
+  picturePromptModel: localStorage.getItem(LS_PICTURE_PROMPT_MODEL) || "",
   showNsfwCharacters: localStorage.getItem(LS_SHOW_NSFW_CHARACTERS) !== "false",
   privacy: { ...DEFAULT_PRIVACY, ...getStoredValue<Partial<PrivacySettings>>(LS_PRIVACY, {}) },
   safetySettings: getStoredValue(LS_SAFETY_SETTINGS, DEFAULT_SAFETY_SETTINGS as unknown as AISafetySettings),
@@ -308,6 +317,10 @@ const settingsSlice = createSlice({
       state.helperProvider = action.payload.provider;
       state.helperModel = action.payload.model;
     },
+    setPicturePromptModel: (state, action: PayloadAction<{ provider: string; model: string }>) => {
+      state.picturePromptProvider = action.payload.provider;
+      state.picturePromptModel = action.payload.model;
+    },
     setSafetySettings: (state, action: PayloadAction<AISafetySettings>) => {
       state.safetySettings = action.payload;
     },
@@ -377,6 +390,7 @@ export const {
   setSamplers,
   setRoleplayStyle,
   setHelperModel,
+  setPicturePromptModel,
   setShowNsfwCharacters,
   setPrivacy,
   setSafetySettings,

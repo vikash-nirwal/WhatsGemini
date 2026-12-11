@@ -48,6 +48,8 @@ import {
   LS_ROLEPLAY_STYLE,
   LS_HELPER_PROVIDER,
   LS_HELPER_MODEL,
+  LS_PICTURE_PROMPT_PROVIDER,
+  LS_PICTURE_PROMPT_MODEL,
   LS_SHOW_NSFW_CHARACTERS,
   LS_PRIVACY,
 } from "../utils/constants";
@@ -102,6 +104,8 @@ store.subscribe(() => {
   localStorage.setItem(LS_ROLEPLAY_STYLE, JSON.stringify(state.roleplayStyle));
   localStorage.setItem(LS_HELPER_PROVIDER, state.helperProvider);
   localStorage.setItem(LS_HELPER_MODEL, state.helperModel);
+  localStorage.setItem(LS_PICTURE_PROMPT_PROVIDER, state.picturePromptProvider);
+  localStorage.setItem(LS_PICTURE_PROMPT_MODEL, state.picturePromptModel);
   localStorage.setItem(LS_SHOW_NSFW_CHARACTERS, String(state.showNsfwCharacters));
   localStorage.setItem(LS_PRIVACY, JSON.stringify(state.privacy));
   localStorage.setItem(LS_SAFETY_SETTINGS, JSON.stringify(state.safetySettings));

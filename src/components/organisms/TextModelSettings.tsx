@@ -61,6 +61,9 @@ interface TextModelSettingsProps {
   helperProvider: string;
   helperModel: string;
   setHelperModel: (provider: string, model: string) => void;
+  picturePromptProvider: string;
+  picturePromptModel: string;
+  setPicturePromptModel: (provider: string, model: string) => void;
   onLogout: () => void;
 }
 
@@ -94,6 +97,9 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
   helperProvider,
   helperModel,
   setHelperModel,
+  picturePromptProvider,
+  picturePromptModel,
+  setPicturePromptModel,
   onLogout,
 }) => {
   const isOllama = chatProviderCapabilities.requiresBaseUrl;
@@ -347,6 +353,42 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
               onChange={(e) => setHelperModel(helperProvider, e.target.value.trim())}
               placeholder={PROVIDER_CHAT_MODELS[helperProvider]?.[0] || "model id"}
               className="w-72"
+            />
+          </SettingsRow>
+        )}
+      </SettingsCard>
+
+      <SettingsCard>
+        <div className="p-5">
+          <SettingsCardHeader
+            title="Picture prompt model"
+            hint="Writes the prompt for pictures in chats from a short brief of the scene: who's in it, how they look, where, and the last few lines. The chat model then only writes the reply and never sees the picture instructions. Also used for adventure pictures and for rewording or toning down picture prompts."
+          />
+        </div>
+        <SettingsRow label="Model" align="start">
+          <Select
+            value={picturePromptProvider}
+            onChange={(e) => {
+              const v = e.target.value;
+              setPicturePromptModel(v, v && v !== "helper" ? PROVIDER_CHAT_MODELS[v]?.[0] || "" : "");
+            }}
+            aria-label="Picture prompt model"
+          >
+            <option value="">Same as chat model (reads the whole chat)</option>
+            <option value="helper" disabled={!helperProvider}>Background model{helperProvider ? "" : " (set one above first)"}</option>
+            {CHAT_PROVIDER_META.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </Select>
+        </SettingsRow>
+        {picturePromptProvider && picturePromptProvider !== "helper" && (
+          <SettingsRow label="Model id" hint="Exact model id, e.g. from that provider's model list. Its provider needs its own saved API key." align="start">
+            <TextInput
+              value={picturePromptModel}
+              onChange={(e) => setPicturePromptModel(picturePromptProvider, e.target.value.trim())}
+              placeholder={PROVIDER_CHAT_MODELS[picturePromptProvider]?.[0] || "model id"}
+              className="w-72"
+              aria-label="Picture prompt model id"
             />
           </SettingsRow>
         )}

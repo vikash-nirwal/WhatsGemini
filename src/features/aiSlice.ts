@@ -14,7 +14,8 @@ import { performChatCompression, buildValidHistory, buildAutoCompressedMessages,
 import { AI, getModelPricing, ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../utils/constants";
 import { getProviderApiKey, getOllamaBaseUrl, getWanBaseUrl } from "./ai/utils/settings";
 import { extractAndSaveBase64ImagesLocally, stripLeakedBase64 } from "./ai/utils/apiUtils";
-import { composeImagePrompt, deriveImagePrompt, generateImage, IMAGE_PROMPT_REFUSED_MESSAGE, IMAGE_PROMPT_REFUSED_WARNING, ImagePromptRefusedError, RoomReferenceCharacter } from "./ai/utils/imageGeneration";
+import { buildSceneBrief, pictureReplyNote } from "./ai/utils/sceneBrief";
+import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, IMAGE_PROMPT_REFUSED_MESSAGE, IMAGE_PROMPT_REFUSED_WARNING, ImagePromptRefusedError, RoomReferenceCharacter } from "./ai/utils/imageGeneration";
 import { ImagePromptTarget, resolveImagePromptTarget } from "./ai/utils/imagePromptGuide";
 import { startImageProgress } from "./ai/imageProgress";
 import { kindLookup, nameLabels, withoutNames } from "./ai/utils/hideNames";
@@ -139,6 +140,33 @@ const resolveHelperCall = async (settings: RootState["settings"]) => {
   return { providerId, adapter, config, model: useHelper ? settings.helperModel : settings.selectedModel };
 };
 
+// The picture prompt model (2026-12-11), when one is chosen: "helper" is the
+// background model, anything else a provider with its own model id. None
+// chosen, or one that isn't set up, means pictures go as before.
+export const picturePromptChoice = (settings: Pick<RootState["settings"], "picturePromptProvider" | "picturePromptModel" | "helperProvider" | "helperModel">): { providerId: string; model: string } | undefined => {
+  const p = settings.picturePromptProvider;
+  if (!p) return undefined;
+  if (p === "helper") {
+    return settings.helperProvider && settings.helperModel && CHAT_PROVIDERS[settings.helperProvider] ? { providerId: settings.helperProvider, model: settings.helperModel } : undefined;
+  }
+  return CHAT_PROVIDERS[p] && settings.picturePromptModel.trim() ? { providerId: p, model: settings.picturePromptModel.trim() } : undefined;
+};
+
+const resolvePicturePromptCall = async (settings: RootState["settings"]) => {
+  const choice = picturePromptChoice(settings);
+  if (!choice) return undefined;
+  const adapter = CHAT_PROVIDERS[choice.providerId];
+  const config = await resolveProviderConfig(choice.providerId, adapter.capabilities.requiresBaseUrl);
+  if (!config.apiKey && adapter.capabilities.requiresApiKey) {
+    throw new Error(`The picture prompt model uses ${choice.providerId}, but no API key is saved for it. Add one in Settings.`);
+  }
+  return { providerId: choice.providerId, adapter, config, model: choice.model };
+};
+
+// Background calls about pictures (rewording, toning down, calibration):
+// the picture prompt model when one is chosen, otherwise the helper.
+const resolvePictureWriter = async (settings: RootState["settings"]) => (await resolvePicturePromptCall(settings)) || (await resolveHelperCall(settings));
+
 // Portraits and backdrops start from a fixed English description, which the
 // hosted models and FLUX read fine. Stable Diffusion models want tags, so for
 // those the helper model rewrites it first; if that fails, the description
@@ -146,7 +174,7 @@ const resolveHelperCall = async (settings: RootState["settings"]) => {
 const rewordForTagModel = async (settings: RootState["settings"], target: ImagePromptTarget, description: string): Promise<string> => {
   if (!target.tags) return description;
   try {
-    const helper = await resolveHelperCall(settings);
+    const helper = await resolvePictureWriter(settings);
     const { prompt } = await composeImagePrompt(helper.adapter, helper.config, helper.model, { target, scene: description, baseStyle: settings.imageGenPrompt, safetySettings: settings.safetySettings });
     return prompt;
   } catch {
@@ -157,7 +185,7 @@ const rewordForTagModel = async (settings: RootState["settings"], target: ImageP
 // Toning down an image prompt (2026-10-27), on the helper model: the same
 // picture at a stricter content level. Falls back to the prompt as it was.
 const toneRewriter = (settings: RootState["settings"]) => async (prompt: string, level: 1 | 2 | 3): Promise<string> => {
-  const helper = await resolveHelperCall(settings);
+  const helper = await resolvePictureWriter(settings);
   tagPurpose("picture-prompt");
   const result = await helper.adapter.generateOnce(buildToneRewritePrompt(prompt, level), helper.model, helper.config);
   return cleanToneRewrite(result.text, prompt);
@@ -167,7 +195,7 @@ const toneRewriter = (settings: RootState["settings"]) => async (prompt: string,
 
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
-  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, deferImage = false }: { prompt: string; deferImage?: boolean; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[] }, { getState, dispatch, rejectWithValue, signal }) => {
+  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, deferImage = false, sceneStateNow }: { prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[] }, { getState, dispatch, rejectWithValue, signal }) => {
     try {
       const state = getState() as RootState;
       const settings = state.settings;
@@ -294,67 +322,78 @@ export const generateAIResponse = createAsyncThunk(
       // else's. Their locked looks would bring them back, so they go too.
       const othersHidden = [...(otherRoomCharacters || []).map((c) => c.name), ...(hideNames || [])];
       const ownLocks = characterName && appearanceLocks ? appearanceLocks.filter((l) => l.name.trim() === characterName.trim()) : appearanceLocks;
-      if (isImageRequest || isVideoRequest) {
-        // Same derivation step for both - it just describes the scene; video
-        // gets no extra camera-motion-specific instruction yet.
-        const derivation = await deriveImagePrompt(
-          chatAdapter, chatConfig, selectedModel, turnConfig, historyForSdk, fullPrompt,
-          imageSettings.imageGenPrompt,
-          resolveImagePromptTarget({
-            providerId: imageProviderId,
-            imageModel: imageModelName,
-            sdWebuiModel: settings.sdWebuiModel,
-            hasReference: Boolean(characterImages?.length),
-            referenceMode: localImageSettings?.referenceMode,
-            artStyle: artStyle || DEFAULT_ART_STYLE,
-            isVideo: isVideoRequest,
-            falCheckpoint: imageOverrides?.falLora?.checkpoint,
-            calibration: imageOverrides?.calibration,
-          }),
-          existingImagePrompt, existingImageParams, signal, isCharacterInitiated, isAutoSelfie, artStyle, ownLocks,
-          {
-            references: [characterName],
-            others: othersHidden,
-            // Whether each one is a woman or a man, from their own card or
-            // persona (hideNames.ts), so the prompt writer gets "the woman".
-            kindOf: kindLookup([
-              ...state.character.characters.map((c) => ({ name: c.name, look: `${c.appearance || ""} ${c.visualTags || ""}`, about: `${c.description || ""} ${c.prompt || ""}` })),
-              ...(settings.personas || []).map((p) => ({ name: p.name, look: p.appearance, about: `${p.bio || ""} ${p.backstory || ""}` })),
-            ]),
-          }
-        );
-        trackUsage(derivation.usage, chatProviderId, selectedModel);
-        response = derivation.derivedSummary;
+      const pictureTarget = resolveImagePromptTarget({
+        providerId: imageProviderId,
+        imageModel: imageModelName,
+        sdWebuiModel: settings.sdWebuiModel,
+        hasReference: Boolean(characterImages?.length),
+        referenceMode: localImageSettings?.referenceMode,
+        artStyle: artStyle || DEFAULT_ART_STYLE,
+        isVideo: isVideoRequest,
+        falCheckpoint: imageOverrides?.falLora?.checkpoint,
+        calibration: imageOverrides?.calibration,
+      });
+      const promptPeople = {
+        references: [characterName],
+        others: othersHidden,
+        // Whether each one is a woman or a man, from their own card or
+        // persona (hideNames.ts), so the prompt writer gets "the woman".
+        kindOf: kindLookup([
+          ...state.character.characters.map((c) => ({ name: c.name, look: `${c.appearance || ""} ${c.visualTags || ""}`, about: `${c.description || ""} ${c.prompt || ""}` })),
+          ...(settings.personas || []).map((p) => ({ name: p.name, look: p.appearance, about: `${p.bio || ""} ${p.backstory || ""}` })),
+        ]),
+      };
+      // A separate picture prompt model (2026-12-11): the chat model writes
+      // only the reply, and the picture's prompt is written from a short
+      // brief of the scene. A redraw keeps its saved prompt either way.
+      const pictureWriter = (isImageRequest || isVideoRequest) && !existingImagePrompt ? await resolvePicturePromptCall(settings) : undefined;
+      const selfiePicture = Boolean(isAutoSelfie || /\bselfies?\b/i.test(prompt));
 
+      // What a written picture prompt becomes: a video, a picture drawn now,
+      // or one drawn after the reply shows. Returns what to add to the reply.
+      const usePicturePrompt = async (derivation: { derivedImagePrompt: string; derivedParams: SDImageParams; labels?: Record<string, string>; refused?: boolean }): Promise<string> => {
         if (derivation.refused) {
           imageRefused = !isVideoRequest;
           // Nothing to draw: the reply is kept, with a note saying why
           // there's no picture.
-          response += IMAGE_PROMPT_REFUSED_WARNING;
-        } else if (isVideoRequest) {
+          return IMAGE_PROMPT_REFUSED_WARNING;
+        }
+        if (isVideoRequest) {
           finalDerivedVideoPrompt = derivation.derivedImagePrompt;
-
           const videoResult = await generateVideo(videoProviderId, videoConfig, videoModelName, derivation.derivedImagePrompt, signal, [characterName, ...othersHidden]);
           trackUsage(videoResult.usage, videoProviderId, videoModelName);
           generatedVideos = videoResult.videos;
-          if (videoResult.warning) response += videoResult.warning;
-        } else {
-          finalDerivedImagePrompt = derivation.derivedImagePrompt;
-          finalDerivedImageParams = derivation.derivedParams;
+          return videoResult.warning || "";
         }
-        if (!derivation.refused && !isVideoRequest && deferImage) {
+        finalDerivedImagePrompt = derivation.derivedImagePrompt;
+        finalDerivedImageParams = derivation.derivedParams;
+        if (deferImage) {
           // The reply shows now; the picture is drawn after (drawImage).
           pendingImage = { prompt: derivation.derivedImagePrompt, params: derivation.derivedParams, labels: derivation.labels };
-        } else if (!derivation.refused && !isVideoRequest) {
-          const imageResult = await generateImage(
-            imageProviderId, imageConfig, useSdWebui, imageModelName, derivation.derivedImagePrompt, derivation.derivedParams,
-            characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
-            artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), imageOverrides, othersHidden, derivation.labels
-          );
-          trackUsage(imageResult.usage, imageProviderId, imageModelName);
-          generatedImages = imageResult.images;
-          if (imageResult.warning) response += imageResult.warning;
+          return "";
         }
+        const imageResult = await generateImage(
+          imageProviderId, imageConfig, useSdWebui, imageModelName, derivation.derivedImagePrompt, derivation.derivedParams,
+          characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
+          artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), imageOverrides, othersHidden, derivation.labels
+        );
+        trackUsage(imageResult.usage, imageProviderId, imageModelName);
+        generatedImages = imageResult.images;
+        return imageResult.warning || "";
+      };
+
+      if ((isImageRequest || isVideoRequest) && !pictureWriter) {
+        // Same derivation step for both - it just describes the scene; video
+        // gets no extra camera-motion-specific instruction yet.
+        const derivation = await deriveImagePrompt(
+          chatAdapter, chatConfig, selectedModel, turnConfig, historyForSdk, fullPrompt,
+          imageSettings.imageGenPrompt, pictureTarget,
+          existingImagePrompt, existingImageParams, signal, isCharacterInitiated, isAutoSelfie, artStyle, ownLocks,
+          promptPeople
+        );
+        trackUsage(derivation.usage, chatProviderId, selectedModel);
+        response = derivation.derivedSummary;
+        response += await usePicturePrompt(derivation);
       } else {
         // Throttled so a fast stream doesn't dispatch (and re-render, and
         // re-sync settings to localStorage) on every token.
@@ -375,7 +414,8 @@ export const generateAIResponse = createAsyncThunk(
         const toolGroups = keepChoices ? [] : enabledGroups(toolSettings);
         const toolSection = buildToolSection(commandsFor(toolGroups));
         const systemWithTools = toolSection ? [turnConfig.systemInstruction, toolSection].filter(Boolean).join("\n\n") : turnConfig.systemInstruction;
-        const basePrompt = postHistoryNote ? `${fullPrompt}\n\n${postHistoryNote}` : fullPrompt;
+        const withNote = postHistoryNote ? `${fullPrompt}\n\n${postHistoryNote}` : fullPrompt;
+        const basePrompt = pictureWriter ? `${withNote}\n\n${pictureReplyNote(Boolean(isCharacterInitiated || isAutoSelfie), selfiePicture, Boolean(isVideoRequest))}` : withNote;
         const callChat = (promptText: string) => {
           tagPurpose("reply");
           return chatAdapter.generateChat(
@@ -492,7 +532,33 @@ export const generateAIResponse = createAsyncThunk(
       const poll = polled.poll;
       const gameOver = gameTag.gameOver;
 
-      const finalResponseText = await extractAndSaveBase64ImagesLocally(responseWithoutTags, generatedImages);
+      let replyText = responseWithoutTags;
+      if (pictureWriter && characterName) {
+        // The picture's prompt, from a brief of this one scene. The reply
+        // already shows its [Image Context] for later turns.
+        const character = state.character.characters.find((c) => c.name.trim() === characterName.trim());
+        const brief = buildSceneBrief({
+          name: characterName,
+          look: [character?.appearance, character?.visualTags].filter((x) => x?.trim()).join("\n"),
+          sceneState: {
+            location: sceneState?.location || sceneStateNow?.location,
+            time: sceneState?.time || sceneStateNow?.time,
+            outfit: sceneState?.outfit || sceneStateNow?.outfit,
+          },
+          recent: validHistory,
+          userMessage: isCharacterInitiated ? undefined : prompt,
+          reply: replyText,
+          selfie: selfiePicture,
+        });
+        const written = await composeFromSceneBrief(pictureWriter.adapter, pictureWriter.config, pictureWriter.model, {
+          brief, target: pictureTarget, imageGenPrompt: imageSettings.imageGenPrompt, artStyle, appearanceLocks: ownLocks, people: promptPeople,
+          selfie: selfiePicture, safetySettings: settings.safetySettings, signal,
+        });
+        trackUsage(written.usage, pictureWriter.providerId, pictureWriter.model);
+        replyText += await usePicturePrompt(written);
+      }
+
+      const finalResponseText = await extractAndSaveBase64ImagesLocally(replyText, generatedImages);
 
       const returnPayload: GenerateAIResponseResult = {
         text: finalResponseText.trim(),
@@ -1103,8 +1169,13 @@ export const generateAdventureSceneImage = createAsyncThunk(
       const sceneTarget = resolveImagePromptTarget({ providerId: imageProviderId, imageModel: imageModelName, sdWebuiModel: settings.sdWebuiModel, hasReference: hasReferences, artStyle: artStyle || DEFAULT_ART_STYLE });
       let imagePrompt = existingImagePrompt;
       if (!imagePrompt) {
-        const chatAdapter = CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini;
-        const chatConfig = await resolveProviderConfig(settings.chatProvider, chatAdapter.capabilities.requiresBaseUrl);
+        // The picture prompt model when one is chosen; this call already
+        // gets only the scene, never the adventure's whole story.
+        const pictureWriter = await resolvePicturePromptCall(settings);
+        const writerId = pictureWriter?.providerId || settings.chatProvider;
+        const writerModel = pictureWriter?.model || settings.selectedModel;
+        const chatAdapter = pictureWriter?.adapter || CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini;
+        const chatConfig = pictureWriter?.config || await resolveProviderConfig(settings.chatProvider, chatAdapter.capabilities.requiresBaseUrl);
         if (!chatConfig.apiKey && chatAdapter.capabilities.requiresApiKey) {
           throw new Error("API key is missing. Please log in.");
         }
@@ -1114,8 +1185,8 @@ export const generateAdventureSceneImage = createAsyncThunk(
           { castEmotions, requestedFocus, includeFullCast }
         );
         tagPurpose("picture-prompt");
-        const derivation = await chatAdapter.generateOnce(instruction, settings.selectedModel, chatConfig);
-        trackUsage(derivation.usage, settings.chatProvider, settings.selectedModel);
+        const derivation = await chatAdapter.generateOnce(instruction, writerModel, chatConfig);
+        trackUsage(derivation.usage, writerId, writerModel);
         imagePrompt = derivation.text.trim() || narration;
       }
       if (looksLikePromptRefusal(imagePrompt)) throw new Error(IMAGE_PROMPT_REFUSED_MESSAGE);
@@ -1184,7 +1255,7 @@ export const generatePlaygroundImage = createAsyncThunk(
       // As written, or written by the helper the way a chat picture is.
       let finalPrompt = prompt.trim();
       if (writeWithAI) {
-        const helper = await resolveHelperCall(settings);
+        const helper = await resolvePictureWriter(settings);
         finalPrompt = (await composeImagePrompt(helper.adapter, helper.config, helper.model, { target, scene: finalPrompt, baseStyle: settings.imageGenPrompt, artStyleClause: ART_STYLE_CLAUSES[artStyle], safetySettings: settings.safetySettings, signal })).prompt;
       }
       if (addLocks) finalPrompt = applyAppearanceLocks(finalPrompt, people.flatMap((p) => (p.visualTags?.trim() ? [{ name: p.name, visualTags: p.visualTags.trim() }] : [])), target.tags ? "tags" : "sentences");
@@ -1248,7 +1319,7 @@ export const writeCalibrationRules = createAsyncThunk(
   "ai/writeCalibrationRules",
   async ({ refused, accepted, model }: { refused: { level: number; prompt: string }[]; accepted: { level: number; prompt: string }; model: string }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings);
+      const helper = await resolvePictureWriter((getState() as RootState).settings);
       tagPurpose("picture-prompt");
       const result = await helper.adapter.generateOnce(buildCalibrationPrompt(refused, accepted, model), helper.model, helper.config);
       return cleanCalibrationRules(result.text);

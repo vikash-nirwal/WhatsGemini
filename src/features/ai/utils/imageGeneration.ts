@@ -244,6 +244,58 @@ ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image C
   };
 };
 
+// With a separate picture prompt model (2026-12-11): the chat model only
+// writes the reply, and this model writes the picture's prompt from a short
+// brief of the scene (sceneBrief.ts) instead of the whole chat. Names are
+// swapped for labels as in deriveImagePrompt; a refusal or a blocked call
+// means no picture, and the reply stays.
+export const composeFromSceneBrief = async (
+  promptAdapter: ChatProviderAdapter,
+  promptConfig: ProviderRuntimeConfig,
+  promptModel: string,
+  {
+    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, safetySettings, signal,
+  }: {
+    brief: string;
+    target: ImagePromptTarget;
+    imageGenPrompt: string;
+    artStyle?: ArtStyle;
+    appearanceLocks?: AppearanceLock[];
+    people?: PromptPeople;
+    selfie: boolean;
+    safetySettings?: AISafetySettings;
+    signal?: AbortSignal;
+  }
+): Promise<Omit<ImageDerivationResult, "derivedSummary">> => {
+  const lockStyle = target.tags ? "tags" : "sentences";
+  const labels = people ? labelsFor(people, brief, appearanceLocks) : undefined;
+  const scene = labels ? withoutNames(brief, labels) : brief;
+  const locks = labels ? relabel(appearanceLocks, labels) : appearanceLocks;
+  let composed: Awaited<ReturnType<typeof composeImagePrompt>>;
+  try {
+    composed = await composeImagePrompt(promptAdapter, promptConfig, promptModel, {
+      target,
+      scene,
+      baseStyle: imageGenPrompt,
+      artStyleClause: ART_STYLE_CLAUSES[artStyle || DEFAULT_ART_STYLE],
+      lockInstruction: buildAppearanceLockInstruction(locks),
+      extra: soloRule(labels?.get((people?.references[0] || "").trim()), selfie),
+      safetySettings,
+      signal,
+    });
+  } catch (err) {
+    if (!(err instanceof ImagePromptRefusedError)) throw err;
+    return { derivedImagePrompt: "", derivedParams: {}, refused: true };
+  }
+  const written = labels ? withoutNames(composed.prompt || scene, labels) : composed.prompt || scene;
+  return {
+    derivedImagePrompt: applyAppearanceLocks(written, locks, lockStyle),
+    derivedParams: composed.params as SDImageParams,
+    usage: composed.usage,
+    labels: labels && Object.fromEntries(labels),
+  };
+};
+
 // The same rule for the prompt writer, who may still find other people in
 // the description: one person, and whose eyes the picture is seen through.
 export const soloRule = (label: string | undefined, selfie: boolean): string => {
