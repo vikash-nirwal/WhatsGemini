@@ -52,6 +52,8 @@ import IdeaDraftSection from "./CharacterEditorPage/IdeaDraftSection";
 import { buildCharacterDraftPrompt, parseCharacterDraft, CharacterDraftRequest, CharacterDraftError } from "../features/character/characterDraft";
 import { cleanLocalImageSettings } from "../features/ai/utils/localImageSettings";
 import { toast } from "sonner";
+import CharacterAiEdit from "src/components/organisms/CharacterAiEdit";
+import { editCardOf } from "../features/character/aiEdit";
 
 // Saved outfits: ones with a name or a look; the worn one must still exist.
 const cleanWardrobe = (outfits: Outfit[], currentId?: string): Pick<Character, "wardrobe" | "currentOutfitId"> => {
@@ -1110,6 +1112,32 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
                 onPortraitGenerated={handleAvatarGenerated}
               />
             )}
+          {/* Changing an existing character by saying what to change
+              (2026-12-13): it works on the form as it is now, and kept
+              changes go into the form, saved with the editor's own Save. */}
+          {editCharacter && (
+            <Card className="p-6 flex flex-col gap-2">
+              <h3 className="text-[15px] font-semibold text-foreground">Change with AI</h3>
+              <CharacterAiEdit
+                name={name}
+                worldId={editCharacter.worldId}
+                card={editCardOf({ name, description, prompt, personalityTraits, relationship, about: profile.about, scenario, first_mes: firstMes, mes_example: mesExample })}
+                applyLabel="Put in the form"
+                onApply={(patch) => {
+                  if (patch.name !== undefined) setName(patch.name);
+                  if ("description" in patch) setDescription(patch.description || "");
+                  if ("prompt" in patch) setPrompt(patch.prompt || "");
+                  if ("personalityTraits" in patch) setPersonalityTraits(patch.personalityTraits || []);
+                  if ("relationship" in patch) setRelationship(patch.relationship || "");
+                  if ("about" in patch) setProfile((p) => ({ ...p, about: patch.about || "" }));
+                  if ("scenario" in patch) setScenario(patch.scenario || "");
+                  if ("first_mes" in patch) setFirstMes(patch.first_mes || "");
+                  if ("mes_example" in patch) setMesExample(patch.mes_example || "");
+                  toast.success("The changes are in the form. Save to keep them.");
+                }}
+              />
+            </Card>
+          )}
           <Card className="p-6">
             <div className="flex flex-wrap gap-6">
               <div className="flex gap-3 flex-1 basis-[220px] min-w-0">

@@ -176,7 +176,7 @@ const unique = (items: string[]): string[] => {
 // The JSON object in the reply: inside a ```json fence when there is one,
 // otherwise from the first "{" to the last "}", which skips any sentence
 // the model put around it.
-const extractJsonObject = (text: string): string | null => {
+export const extractJsonObject = (text: string): string | null => {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const body = fenced ? fenced[1] : text;
   const start = body.indexOf("{");

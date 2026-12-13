@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FaBan, FaEdit, FaImages, FaStar } from "react-icons/fa";
+import { FaBan, FaEdit, FaImages, FaMagic, FaStar } from "react-icons/fa";
+import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "src/store/hooks";
 import { useModal } from "src/contexts/ModalContext";
 import { setBlocked } from "src/features/chatSlice";
@@ -17,6 +18,10 @@ import RelationshipsSection from "./RelationshipsSection";
 import PointsSection from "./PointsSection";
 import { featureOn } from "src/features/world/worldPrefs";
 import SecretsYouKnow from "./SecretsYouKnow";
+import CharacterAiEdit from "./CharacterAiEdit";
+import { patchCharacter } from "src/features/characterSlice";
+import { editCardOf, undoPatch } from "src/features/character/aiEdit";
+import { Character } from "src/types";
 
 // Contact info (#151), as on the revamp canvas: the character everywhere,
 // not just this chat - who they are at the top, then their life between
@@ -28,7 +33,19 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
   const dispatch = useAppDispatch();
   const { showConfirm } = useModal();
   const chat = useAppSelector((state) => state.chat.chats.find((c) => c.id === props.chatId));
+  const [changing, setChanging] = useState(false);
   if (!character) return null;
+  // Changing them with AI (2026-12-13): kept changes save at once through
+  // patchCharacter, like any edit, and the toast can put them back.
+  const saveChange = async (patch: Partial<Character>) => {
+    let previous: Partial<Character> = {};
+    const saved = await dispatch(patchCharacter(character.id, (latest) => {
+      previous = undoPatch(latest, patch);
+      return patch;
+    }));
+    setChanging(false);
+    toast.success(`${saved.name} changed`, { action: { label: "Undo", onClick: () => void dispatch(patchCharacter(character.id, previous)) } });
+  };
   // Blocking (#133), at the bottom like a messaging app's contact page.
   const toggleBlock = async () => {
     if (blockedByYou(chat)) {
@@ -65,6 +82,15 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
               </button>
             ))}
           </div>
+          {changing ? (
+            <div className="mt-2 w-full rounded-card bg-raised px-3.5 py-3 text-left ring-1 ring-inset ring-border">
+              <CharacterAiEdit name={character.name} worldId={character.worldId} card={editCardOf(character)} applyLabel="Save changes" onApply={saveChange} onCancel={() => setChanging(false)} />
+            </div>
+          ) : (
+            <button type="button" onClick={() => setChanging(true)} className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-primary-text hover:underline">
+              <FaMagic size={11} aria-hidden /> Change with AI
+            </button>
+          )}
           {status && (
             <div className="mt-2 w-full rounded-card bg-raised px-3.5 py-2.5 text-left ring-1 ring-inset ring-border">
               <div className="text-[12px] font-semibold text-subtle">Status · {formatRelativeTime(status.createdAt)}</div>
