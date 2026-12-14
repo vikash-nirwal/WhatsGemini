@@ -4,6 +4,7 @@ import { Button } from 'src/components/atoms/button';
 import { SettingsRow } from 'src/components/molecules/settings-card';
 import { SegmentedControl } from 'src/components/molecules/SegmentedControl';
 import {
+  adultBySceneOn,
   allTemplates,
   ArtStyleOptions,
   ComfyUISettings as Settings,
@@ -203,7 +204,11 @@ const ComfyUISettings: React.FC = () => {
   const textTemplates = templates.filter((t) => !usesReference(t.mappings));
   const referenceTemplate = templates.find((t) => t.id === settings.referenceTemplateId) || templates[0];
   const textTemplate = textTemplates.find((t) => t.id === settings.textTemplateId) || textTemplates[0];
-  const activeTemplates = referenceTemplate.id === textTemplate.id ? [referenceTemplate] : [referenceTemplate, textTemplate];
+  // The 18+ workflows (sceneRating.ts), when set; their checkpoints and
+  // LoRAs are set below like the others'.
+  const adultReference = settings.adultReferenceTemplateId ? templates.find((t) => t.id === settings.adultReferenceTemplateId) : undefined;
+  const adultText = settings.adultTextTemplateId ? textTemplates.find((t) => t.id === settings.adultTextTemplateId) : undefined;
+  const activeTemplates = [referenceTemplate, textTemplate, adultReference, adultText].filter((t, i, all): t is WorkflowTemplate => Boolean(t) && all.findIndex((o) => o?.id === t!.id) === i);
   const serverUrl = normalizeServerUrl(settings.serverUrl || DEFAULT_COMFYUI_URL);
   const sdxlLabels = templates.filter(takesStyleCheckpoint).map((t) => t.label).join(', ');
   const sdCheckpoints = modelLists[sourceKey(SD_CHECKPOINT_SOURCE)];
@@ -327,6 +332,8 @@ const ComfyUISettings: React.FC = () => {
     updateCustoms(customs.filter((c) => c.id !== id));
     if (settings.referenceTemplateId === id) update({ referenceTemplateId: DEFAULT_REFERENCE_TEMPLATE_ID });
     if (settings.textTemplateId === id) update({ textTemplateId: DEFAULT_TEXT_TEMPLATE_ID });
+    if (settings.adultReferenceTemplateId === id) update({ adultReferenceTemplateId: undefined });
+    if (settings.adultTextTemplateId === id) update({ adultTextTemplateId: undefined });
   };
 
   const runTest = async () => {
@@ -385,6 +392,43 @@ const ComfyUISettings: React.FC = () => {
         </Select>
         <p className="text-xs text-muted-foreground mt-1">{textTemplate.description}</p>
       </SettingsRow>
+
+      {/* The 18+ workflows (2026-12-14, sceneRating.ts). The same bundled
+          template can't be both, since a template keeps one checkpoint:
+          import your 18+ workflow to give it its own. */}
+      <SettingsRow className={ROW_CLASS} label="18+ with a reference photo" hint="Used instead of the one above for an explicit picture. None: always the normal one." align="start">
+        <Select aria-label="Workflow for 18+ pictures, with a photo" value={adultReference?.id || ''} onChange={(e) => update({ adultReferenceTemplateId: e.target.value || undefined })}>
+          <option value="">None</option>
+          {templates.map(templateOption)}
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow className={ROW_CLASS} label="18+ without a reference" hint="Used instead of the one above for an explicit picture. None: always the normal one." align="start">
+        <Select aria-label="Workflow for 18+ pictures, no photo" value={adultText?.id || ''} onChange={(e) => update({ adultTextTemplateId: e.target.value || undefined })}>
+          <option value="">None</option>
+          {textTemplates.map(templateOption)}
+        </Select>
+      </SettingsRow>
+
+      {(adultReference || adultText) && (
+        <SettingsRow className={ROW_CLASS} label="Choose 18+ by the scene" hint="The prompt writer rates each picture. The 18+ workflow is used only when it says explicit and the prompt it wrote agrees; anything less uses the normal one. Off: only chats set to 18+ use it. Never unless everyone in the picture is an 18+ character." align="start">
+          <SegmentedControl
+            aria-label="Choose 18+ by the scene"
+            value={adultBySceneOn(settings) ? 'on' : 'off'}
+            onChange={(v) => update({ adultByScene: v === 'on' })}
+            options={[
+              { value: 'on', label: 'On' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+          {adultReference && adultReference.id === referenceTemplate.id && (
+            <p className="text-xs text-warning mt-1">The 18+ workflow with a photo is the same as the normal one, so it draws the same way.</p>
+          )}
+          {adultText && adultText.id === textTemplate.id && (
+            <p className="text-xs text-warning mt-1">The 18+ workflow without a photo is the same as the normal one, so it draws the same way.</p>
+          )}
+        </SettingsRow>
+      )}
 
       {activeTemplates.map((t) => {
         const opts = templateOptionsFor(settings, t);

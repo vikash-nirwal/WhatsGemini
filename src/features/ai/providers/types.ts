@@ -79,6 +79,8 @@ export interface NamedReferenceImages {
 export interface ImageGenCallOptions {
   model: string;
   prompt: string;
+  // ComfyUI only: draw with the 18+ workflow (comfyui/sceneRating.ts).
+  adultWorkflow?: boolean;
   referenceImages?: NormalizedImage[];
   // Takes priority over `referenceImages` when present: one group per
   // character in the picture. Adapters that take a single list of images

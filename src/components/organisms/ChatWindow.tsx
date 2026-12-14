@@ -38,6 +38,9 @@ import ParticipantsPanel from "src/components/molecules/ParticipantsPanel";
 import EmotionSpritePanel from "src/components/molecules/EmotionSpritePanel";
 import EmotionPopup, { EmotionPopupTrigger } from "src/components/molecules/EmotionPopup";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
+import { SegmentedControl } from "../molecules/SegmentedControl";
+import { hasAdultWorkflow, loadComfySettings } from "../../features/ai/comfyui/settings";
+import type { PictureWorkflowChoice } from "../../features/ai/comfyui/sceneRating";
 import { updateChatOptions } from "../../features/chatSlice";
 import { OffscreenTalkCard } from "src/components/molecules/OffscreenTalkCard";
 import { LetterCard } from "src/components/molecules/LetterCard";
@@ -106,7 +109,7 @@ interface ChatWindowProps {
   onRegenerate?: (index: number) => void;
   onContinue?: (index: number) => void;
   onClearRefusal?: (index: number) => void;
-  onEdit?: (index: number, text: string, isImageRequest?: boolean, isVideoRequest?: boolean, imagePrompt?: string) => void;
+  onEdit?: (index: number, text: string, isImageRequest?: boolean, isVideoRequest?: boolean, imagePrompt?: string, pictureWorkflow?: PictureWorkflowChoice) => void;
   onSend?: (text: string, isImageRequest?: boolean, isVideoRequest?: boolean) => void;
   aiLoading?: boolean;
   isFollowupPending?: boolean;
@@ -241,6 +244,11 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
   // A reply's picture prompt, to change and draw again, or to write when the
   // model wouldn't (2026-11-19). Null for a message without a picture.
   const [editImagePrompt, setEditImagePrompt] = useState<string | null>(null);
+  // ComfyUI's 18+ workflow for this one picture (sceneRating.ts): null
+  // hides the choice, "auto" keeps the chat's or the scene's.
+  const [editWorkflow, setEditWorkflow] = useState<PictureWorkflowChoice | null>(null);
+  const [editWorkflowNote, setEditWorkflowNote] = useState("");
+  const imageProvider = useAppSelector((state) => state.settings.imageProvider);
   const [editIsImageRequest, setEditIsImageRequest] = useState(false);
   const [editIsVideoRequest, setEditIsVideoRequest] = useState(false);
   // Same "is Wan actually configured" check MessageInput does for its own
@@ -650,30 +658,36 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
     if (originalIndex !== -1) {
       setEditingIndex(originalIndex);
       setEditText(msg.txt || "");
-      setEditImagePrompt(msg.role !== "you" && (msg.imagePrompt || msg.imageRefused || msg.images?.length) ? msg.imagePrompt || "" : null);
+      const hasPicture = msg.role !== "you" && Boolean(msg.imagePrompt || msg.imageRefused || msg.images?.length);
+      setEditImagePrompt(hasPicture ? msg.imagePrompt || "" : null);
+      const canChoose = hasPicture && (Boolean(msg.pictureWorkflow) || (imageProvider === "comfyui" && hasAdultWorkflow(loadComfySettings())));
+      setEditWorkflow(canChoose ? "auto" : null);
+      setEditWorkflowNote(msg.pictureWorkflow ? `Last drawn with the ${msg.pictureWorkflow === "adult" ? "18+" : "normal"} workflow. ${msg.pictureWorkflowWhy || ""}`.trim() : "");
       setEditIsImageRequest(msg.isImageRequest || false);
       setEditIsVideoRequest(msg.isVideoRequest || false);
     }
-  }, [messages]);
+  }, [messages, imageProvider]);
 
   const cancelEdit = useCallback(() => {
     setEditingIndex(null);
     setEditText("");
     setEditImagePrompt(null);
+    setEditWorkflow(null);
     setEditIsImageRequest(false);
     setEditIsVideoRequest(false);
   }, []);
 
   const saveEdit = useCallback(() => {
     if (editText.trim() && onEdit && editingIndex !== null) {
-      onEdit(editingIndex, editText.trim(), editIsImageRequest, editIsVideoRequest, editImagePrompt ?? undefined);
+      onEdit(editingIndex, editText.trim(), editIsImageRequest, editIsVideoRequest, editImagePrompt ?? undefined, editWorkflow ?? undefined);
       setEditingIndex(null);
       setEditText("");
       setEditImagePrompt(null);
+      setEditWorkflow(null);
       setEditIsImageRequest(false);
       setEditIsVideoRequest(false);
     }
-  }, [editText, editIsImageRequest, editIsVideoRequest, editImagePrompt, editingIndex, onEdit]);
+  }, [editText, editIsImageRequest, editIsVideoRequest, editImagePrompt, editWorkflow, editingIndex, onEdit]);
 
   const handleCopyMessage = useCallback((text: string) => {
     navigator.clipboard.writeText(text);
@@ -1308,6 +1322,24 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
                 />
                 <span className="text-xs text-muted-foreground">Change it to draw the picture again. It goes to the image model as written, with names left out.</span>
               </label>
+            )}
+            {editImagePrompt !== null && editWorkflow !== null && (
+              <div className="mt-4 flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-foreground">ComfyUI workflow</span>
+                <SegmentedControl
+                  aria-label="ComfyUI workflow for this picture"
+                  value={editWorkflow}
+                  onChange={(v) => setEditWorkflow(v as PictureWorkflowChoice)}
+                  options={[
+                    { value: "auto", label: "As the chat says" },
+                    { value: "normal", label: "Normal" },
+                    { value: "adult", label: "18+" },
+                  ]}
+                />
+                <span className="text-xs text-muted-foreground" data-slot="picture-workflow-note">
+                  {editWorkflowNote ? `${editWorkflowNote} ` : ""}Pick the other one to draw it again with it. 18+ is only used when everyone in the picture is an 18+ character.
+                </span>
+              </div>
             )}
           </div>
 

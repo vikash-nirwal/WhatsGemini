@@ -89,6 +89,12 @@ export interface Message {
   // The text model wouldn't write this reply's picture prompt (2026-11-19);
   // the message offers to let you write it.
   imageRefused?: boolean;
+  // ComfyUI's 18+ workflow (2026-12-14, comfyui/sceneRating.ts): the prompt
+  // writer's rating, kept for redraws, and which workflow drew the picture
+  // and why. Unset while no 18+ workflow is set up.
+  pictureRating?: "explicit" | "safe" | "unsure";
+  pictureWorkflow?: "adult" | "normal";
+  pictureWorkflowWhy?: string;
   sampler_name?: string; // The specific sampler name used
   // Adventure mode only: the tappable options parsed out of the model's
   // trailing <<<CHOICES block on this message (and stripped from `txt`
@@ -590,6 +596,7 @@ export interface Chat {
   memoryScope?: "character" | "chat";
   replySuggestions?: boolean; // show 3 tappable reply ideas after each reply (#16)
   textingMode?: boolean; // this chat's texting mode (#6); unset = the app setting
+  pictureWorkflow?: "normal" | "adult"; // ComfyUI's workflow for this chat's pictures; unset = chosen by the scene (sceneRating.ts)
   sceneTracker?: boolean; // track location, time, outfit and two meters (#9)
   worldId?: number; // a World whose setting and lore this chat uses (#28)
   godTruths?: string[]; // god mode (#160), outside a world: what you made true in this chat

@@ -14,6 +14,7 @@ import { fetchCharacterById, updateCharacter, addCharacter, patchCharacter } fro
 import { withoutPictureWarnings } from "../features/ai/utils/imageGeneration";
 import ImageProgressBar from "src/components/molecules/ImageProgressBar";
 import CompressionNote from "src/components/molecules/CompressionNote";
+import type { PictureWorkflowChoice } from "../features/ai/comfyui/sceneRating";
 import { generateAIResponse, drawImage, PendingImage, compressChatHistory, compressChatInBackground, generateAvatarImage, summarizeChapter, generateAssistText, generateBackdropImage } from "../features/aiSlice";
 import { parseSlashCommand, SLASH_COMMANDS } from "../features/chat/slashCommands";
 import { buildStoryMarkdown, storyFileName } from "../features/chat/storyExport";
@@ -925,10 +926,13 @@ const ChatPage = () => {
     const pending = payloadObj?.pendingImage;
     if (pending) await drawPictureFor(chatId, messageId, pending, speaker, context);
   };
-  const drawPictureFor = async (chatId: number, messageId: string, pending: PendingImage, speaker: Character, context: PictureContext) => {
+  // `choice`: the workflow you picked for this one picture in the edit
+  // dialog; otherwise the chat's own, or chosen by the scene.
+  const drawPictureFor = async (chatId: number, messageId: string, pending: PendingImage, speaker: Character, context: PictureContext, choice?: PictureWorkflowChoice) => {
     const result = await dispatch(drawImage({
       chatId, prompt: pending.prompt, params: pending.params, labels: pending.labels,
       adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, localImageSettings: speaker.localImageSettings,
+      rating: pending.rating, workflow: choice ?? currentChat?.pictureWorkflow,
       ...context,
     })).unwrap().catch(() => undefined);
     if (!result) return;
@@ -940,6 +944,9 @@ const ChatPage = () => {
       imageParams: pending.params,
       imageRefused: result.images.length ? undefined : saved.imageRefused,
       txt: `${withoutPictureWarnings(saved.txt || "")}${result.warning || ""}`,
+      pictureRating: pending.rating,
+      pictureWorkflow: result.workflow ? (result.workflow.adult ? "adult" : "normal") : undefined,
+      pictureWorkflowWhy: result.workflow?.why,
     }) }));
     if (result.images.length) void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...result.images] })));
   };
@@ -1827,7 +1834,7 @@ const ChatPage = () => {
 
   // `imagePrompt`: a reply's picture prompt, edited or written by you
   // (2026-11-19); a changed one draws the picture again.
-  const handleEditMessage = async (index: number, newText: string, isImageRequest?: boolean, isVideoRequest?: boolean, imagePrompt?: string) => {
+  const handleEditMessage = async (index: number, newText: string, isImageRequest?: boolean, isVideoRequest?: boolean, imagePrompt?: string, pictureWorkflow?: PictureWorkflowChoice) => {
     if (!newText.trim() || !chatIdNum || !currentChat) return;
 
     setError(null);
@@ -1952,13 +1959,15 @@ const ChatPage = () => {
         const updatedTree = updateNodeMessage(tree, targetNodeId, { ...edited, txt: newText });
         const updatedContent = flattenPath(updatedTree, currentActiveLeafId);
         await dispatch(updateChatTree({ chatId: chatIdNum, content: updatedContent, tree: updatedTree, activeLeafId: currentActiveLeafId }));
-        // A reply's picture drawn again from the prompt you changed.
+        // A reply's picture drawn again from the prompt you changed, or
+        // with the other ComfyUI workflow you picked for it.
         const prompt = imagePrompt?.trim();
-        if (edited.role === AI && prompt && prompt !== (edited.imagePrompt || "").trim()) {
+        const otherWorkflow = Boolean(pictureWorkflow && pictureWorkflow !== "auto" && pictureWorkflow !== edited.pictureWorkflow);
+        if (edited.role === AI && prompt && (prompt !== (edited.imagePrompt || "").trim() || otherWorkflow)) {
           const speaker = roomCharacters.find((c) => c.id === edited.speakerId) || characterData;
           if (speaker) {
             const { characterImages, characterName, otherParticipantImages, hideNames } = turnContextFor(treeContent.slice(0, index), speaker);
-            void drawPictureFor(chatIdNum, targetNodeId, { prompt, params: edited.imageParams || {} }, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames });
+            void drawPictureFor(chatIdNum, targetNodeId, { prompt, params: edited.imageParams || {}, rating: edited.pictureRating }, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }, pictureWorkflow === "auto" ? undefined : pictureWorkflow);
           }
         }
       }
@@ -2029,7 +2038,7 @@ const ChatPage = () => {
       await recallFor(speaker, historyUpToTarget);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(historyUpToTarget, speaker, extraDirectives, replyLengthLimit);
       const regenVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
-      aiPromiseRef.current = dispatch(generateAIResponse({ prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;

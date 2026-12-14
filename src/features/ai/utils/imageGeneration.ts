@@ -12,6 +12,7 @@ import { IMAGE_PROVIDERS } from "../providers/registry";
 import { ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../../../utils/constants";
 import { AppearanceLock, applyAppearanceLocks, buildAppearanceLockInstruction } from "./appearanceLock";
 import { buildImagePromptRequest, ImagePromptTarget, parseImagePromptReply } from "./imagePromptGuide";
+import { RATING_RULE, SceneRating, takeRating } from "../comfyui/sceneRating";
 import { looksLikePromptRefusal, looksLikeRefusal } from "./refusal";
 
 // A room's OTHER participants (never the speaking character, who is passed
@@ -46,6 +47,9 @@ export interface ImageDerivationResult {
   // Who the prompt calls what ("Aria" -> "the woman"): the prompt has no
   // names left, and the picture's references get the same labels.
   labels?: Record<string, string>;
+  // How explicit the prompt writer says the picture is, when it was asked
+  // (an 18+ ComfyUI workflow to choose, comfyui/sceneRating.ts).
+  rating?: SceneRating;
 }
 
 // Everyone a picture's prompt may name, for keeping names from the prompt
@@ -127,7 +131,9 @@ export const deriveImagePrompt = async (
   people?: PromptPeople,
   // A selfie the character takes, when the user asked for one or it's an
   // auto-selfie; every other picture is seen through the user's eyes.
-  selfie = isAutoSelfie || /\bselfies?\b/i.test(prompt)
+  selfie = isAutoSelfie || /\bselfies?\b/i.test(prompt),
+  // Ask the prompt writer to rate the picture (sceneRating.ts).
+  askRating = false
 ): Promise<ImageDerivationResult> => {
   const lockStyle = target.tags ? "tags" : "sentences";
   // A refusal saved as an earlier picture's prompt isn't redrawn either.
@@ -225,6 +231,7 @@ ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image C
       extra: soloRule(labels?.get((people?.references[0] || "").trim()), selfie),
       safetySettings: turnConfig.safetySettings,
       signal,
+      askRating,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -241,6 +248,7 @@ ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image C
     derivedSummary: reply,
     usage: addUsage(sceneResult.usage, composed.usage),
     labels: labels && Object.fromEntries(labels),
+    rating: composed.rating,
   };
 };
 
@@ -254,7 +262,7 @@ export const composeFromSceneBrief = async (
   promptConfig: ProviderRuntimeConfig,
   promptModel: string,
   {
-    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, safetySettings, signal,
+    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, safetySettings, signal, askRating = false,
   }: {
     brief: string;
     target: ImagePromptTarget;
@@ -265,6 +273,7 @@ export const composeFromSceneBrief = async (
     selfie: boolean;
     safetySettings?: AISafetySettings;
     signal?: AbortSignal;
+    askRating?: boolean;
   }
 ): Promise<Omit<ImageDerivationResult, "derivedSummary">> => {
   const lockStyle = target.tags ? "tags" : "sentences";
@@ -282,6 +291,7 @@ export const composeFromSceneBrief = async (
       extra: soloRule(labels?.get((people?.references[0] || "").trim()), selfie),
       safetySettings,
       signal,
+      askRating,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -293,6 +303,7 @@ export const composeFromSceneBrief = async (
     derivedParams: composed.params as SDImageParams,
     usage: composed.usage,
     labels: labels && Object.fromEntries(labels),
+    rating: composed.rating,
   };
 };
 
@@ -335,17 +346,20 @@ export const composeImagePrompt = async (
   chatAdapter: ChatProviderAdapter,
   chatConfig: ProviderRuntimeConfig,
   model: string,
-  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal }
-): Promise<{ prompt: string; params: Record<string, unknown>; usage?: UsageInfo }> => {
+  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean }
+): Promise<{ prompt: string; params: Record<string, unknown>; usage?: UsageInfo; rating?: SceneRating }> => {
   try {
     tagPurpose("picture-prompt");
     const result = await chatAdapter.generateChat(
-      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra }), temperature: 0.7, safetySettings, signal },
+      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, askRating ? RATING_RULE : ""].filter(Boolean).join("\n") }), temperature: 0.7, safetySettings, signal },
       chatConfig
     );
-    const { prompt, params } = parseImagePromptReply(result.text || "", target.wantsParams);
+    // The rating tag comes out first, so it never reaches the image model
+    // or breaks the PARAMS JSON it may follow.
+    const { text, rating } = takeRating(result.text || "");
+    const { prompt, params } = parseImagePromptReply(text, target.wantsParams);
     if (looksLikePromptRefusal(prompt)) throw new ImagePromptRefusedError();
-    return { prompt: prompt || scene, params, usage: result.usage };
+    return { prompt: prompt || scene, params, usage: result.usage, rating: askRating ? rating : undefined };
   } catch (err) {
     if (signal?.aborted || err instanceof ImagePromptRefusedError) throw err;
     if (err instanceof ContentBlockedError) throw new ImagePromptRefusedError();
@@ -467,7 +481,7 @@ export const generateImage = async (
     }
 
     const result = await adapter.generateImage(
-      { model: imageModelName, prompt: derivedImagePrompt, referenceImages, referenceCharacters, signal, safetySettings, imageSize, aspectRatio: aspectRatio ?? framingOf(derivedParams), localImageSettings, characterName, artStyle, ...(overrides?.falLora ? { falLora: overrides.falLora } : {}) },
+      { model: imageModelName, prompt: derivedImagePrompt, referenceImages, referenceCharacters, signal, safetySettings, imageSize, aspectRatio: aspectRatio ?? framingOf(derivedParams), localImageSettings, characterName, artStyle, ...(overrides?.falLora ? { falLora: overrides.falLora } : {}), ...(overrides?.adultWorkflow ? { adultWorkflow: true } : {}) },
       imageConfig
     );
     return { images: result.images, usage: result.usage };

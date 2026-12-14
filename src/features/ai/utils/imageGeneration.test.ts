@@ -147,6 +147,18 @@ describe("a refused prompt", () => {
     await composeImagePrompt(adapter, {} as any, "m", { target: SDXL_COMFY, scene: "a cafe", safetySettings: { harassment: "BLOCK_NONE" } as any });
     expect(safety).toEqual([{ harassment: "BLOCK_NONE" }]);
   });
+  it("asks for a rating only when told to, and keeps the tag out of the prompt", async () => {
+    const seen: string[] = [];
+    const rated = await composeImagePrompt(fakeAdapter(["1girl, nude, bath\n[Rating: explicit]"], seen), {} as any, "m", { target: SDXL_COMFY, scene: "a bath", askRating: true });
+    expect(seen[0]).toContain("[Rating: explicit]");
+    expect(rated.prompt).toBe("1girl, nude, bath");
+    expect(rated.rating).toBe("explicit");
+    const plain: string[] = [];
+    const unrated = await composeImagePrompt(fakeAdapter(["1girl, cafe [Rating: safe]"], plain), {} as any, "m", { target: SDXL_COMFY, scene: "a cafe" });
+    expect(plain[0]).not.toContain("[Rating:");
+    expect(unrated.prompt).toBe("1girl, cafe");
+    expect(unrated.rating).toBeUndefined();
+  });
 });
 
 describe("deriveImagePrompt with a locked look", () => {

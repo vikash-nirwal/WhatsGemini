@@ -76,9 +76,13 @@ export const mockComfyUI = async (page: Page, options: MockComfyOptions = {}) =>
     if (url.pathname === `/history/${PROMPT_ID}`) {
       polls++;
       if (polls <= (options.pendingPolls ?? 1)) return json(route, {});
+      // The output goes on the queued workflow's own SaveImage node, so any
+      // template can be drawn, not only those saving from node 8.
+      const queued = [...requests].reverse().find((r) => r.path === "/prompt")?.body?.prompt || {};
+      const saveNode = Object.keys(queued).find((id) => queued[id]?.class_type === "SaveImage") || "8";
       return json(route, {
         [PROMPT_ID]: {
-          outputs: { "8": { images: [{ filename: "Kindred_00001_.png", subfolder: "", type: "output" }] } },
+          outputs: { [saveNode]: { images: [{ filename: "Kindred_00001_.png", subfolder: "", type: "output" }] } },
           status: { status_str: "success", completed: true, messages: [] },
         },
       });

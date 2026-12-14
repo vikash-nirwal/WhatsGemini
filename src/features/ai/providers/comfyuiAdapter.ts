@@ -61,7 +61,7 @@ export const createComfyUIAdapter = (adapterOptions: ComfyUIAdapterOptions = {})
     const character = opts.localImageSettings;
     const references = character?.referenceMode === "none" ? [] : pickReferences(opts);
     const customs = loadCustomWorkflows();
-    const template = templateForCharacter(settings, references.length > 0, character?.referenceMode, customs);
+    const template = templateForCharacter(settings, references.length > 0, character?.referenceMode, customs, opts.adultWorkflow);
     // The art style picks the checkpoint and the FaceID strength, if set.
     const options = templateOptionsFor(settings, template, opts.artStyle);
     // ComfyUI's LoRA list is only asked for when there's a LoRA to look for.

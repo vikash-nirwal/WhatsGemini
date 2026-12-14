@@ -103,6 +103,8 @@ export interface ImageOverrides {
   tone?: { level: ToneLevel; retry: boolean };
   falLora?: FalLoraSettings;
   calibration?: ImageCalibration;
+  // Not from a preset: this one picture is drawn with ComfyUI's 18+ workflow.
+  adultWorkflow?: boolean;
 }
 
 export const presetById = (id: string | undefined): ImagePreset | undefined => (id ? loadPresets().find((p) => p.id === id) : undefined);

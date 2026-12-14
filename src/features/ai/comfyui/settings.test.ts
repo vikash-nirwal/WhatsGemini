@@ -105,6 +105,14 @@ describe("templateForCharacter", () => {
   it("ignores the photo when the mode is none", () => {
     expect(templateForCharacter(settings, true, "none", []).id).toBe("z-image-turbo-txt2img");
   });
+  it("uses the 18+ workflow for its kind of picture, and the normal one where none is set", () => {
+    const adult = { ...settings, adultReferenceTemplateId: "sdxl-reactor", adultTextTemplateId: "sdxl-txt2img" };
+    expect(templateForCharacter(adult, true, "img2img", [], true).id).toBe("sdxl-reactor");
+    expect(templateForCharacter(adult, false, undefined, [], true).id).toBe("sdxl-txt2img");
+    expect(templateForCharacter(adult, true, "img2img", [], false).id).toBe("flux2-klein-4b-reference");
+    const textOnly = { ...settings, adultTextTemplateId: "sdxl-txt2img" };
+    expect(templateForCharacter(textOnly, true, "img2img", [], true).id).toBe("flux2-klein-4b-reference");
+  });
 });
 
 describe("per art style", () => {

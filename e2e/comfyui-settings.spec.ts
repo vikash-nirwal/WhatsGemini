@@ -84,6 +84,16 @@ test.describe("ComfyUI settings", () => {
     await expect(style).toContainText("Without a photo: Pony score tags");
   });
 
+  test("offers choosing 18+ by the scene once an 18+ workflow is set", async ({ page }) => {
+    await expect(page.getByRole("group", { name: "Choose 18+ by the scene" })).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Workflow for 18+ pictures, no photo" }).click();
+    await page.getByRole("option", { name: "SDXL text to image" }).click();
+    const choose = page.getByRole("group", { name: "Choose 18+ by the scene" });
+    await expect(choose.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
+    await choose.getByRole("button", { name: "Off" }).click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("comfyui_settings") || "{}"))).toMatchObject({ adultTextTemplateId: "sdxl-txt2img", adultByScene: false });
+  });
+
   test("keeps its choices after a reload", async ({ page }) => {
     await page.getByRole("textbox", { name: "ComfyUI seed" }).fill("777");
     await page.reload();

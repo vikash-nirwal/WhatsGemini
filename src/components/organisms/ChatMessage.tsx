@@ -941,6 +941,13 @@ const ChatMessage = React.memo(({
           {stickerSrc && (
             <DisplayImage srcContext={stickerSrc} alt={`Sticker: ${msg.sticker}`} className="mt-1 h-32 w-32 object-contain" data-slot="sticker" />
           )}
+          {/* ComfyUI's 18+ workflow drew this picture (sceneRating.ts); the
+              reason shows on hover, and Edit can draw it with the other. */}
+          {msg.pictureWorkflow === "adult" && (
+            <div data-slot="picture-workflow" title={msg.pictureWorkflowWhy} className="mt-1.5 inline-flex max-w-full items-center rounded-lg bg-foreground/[0.07] px-2 py-1 font-sans text-[12px] leading-[16px] opacity-80">
+              18+ workflow
+            </div>
+          )}
           {/* Tools the reply used (#266): what was rolled, checked or looked
               up, so a real result can be told from a made-up one. */}
           {msg.toolsUsed && msg.toolsUsed.length > 0 && (

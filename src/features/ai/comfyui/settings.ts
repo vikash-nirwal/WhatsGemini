@@ -37,6 +37,12 @@ export interface ComfyUISettings {
   // Used when the character has a reference photo, and when it has none.
   referenceTemplateId: string;
   textTemplateId: string;
+  // The 18+ workflows (sceneRating.ts), with and without a photo. Empty
+  // means none: that kind of picture always uses the normal one.
+  adultReferenceTemplateId?: string;
+  adultTextTemplateId?: string;
+  // Off: the 18+ workflow is used only in chats set to it, never by the scene.
+  adultByScene?: boolean;
   // 1024 for SDXL and FLUX, 512 or 768 for SD 1.5.
   baseSize: number;
   negativePrompt: string;
@@ -179,13 +185,32 @@ export const chooseTemplate = (
 // one when there's a photo to use, and "none" ignores the photo. The adapter
 // and the prompt guide both call this, so the prompt is written for the
 // workflow that actually runs.
+// Whether any 18+ workflow is set, so the prompt writer is asked to rate
+// the picture at all.
+export const hasAdultWorkflow = (settings: ComfyUISettings): boolean =>
+  Boolean(settings.adultReferenceTemplateId || settings.adultTextTemplateId);
+
+// On unless switched off, once there's an 18+ workflow to choose.
+export const adultBySceneOn = (settings: ComfyUISettings): boolean => settings.adultByScene !== false;
+
+// The 18+ workflow for this kind of picture, if one is set; it wins over the
+// character's reference mode, since it was chosen for this one picture.
+const adultTemplate = (settings: ComfyUISettings, withReference: boolean, customs?: CustomWorkflow[]): WorkflowTemplate | undefined => {
+  if (withReference) return settings.adultReferenceTemplateId ? findTemplate(settings.adultReferenceTemplateId, customs) : undefined;
+  const text = settings.adultTextTemplateId ? findTemplate(settings.adultTextTemplateId, customs) : undefined;
+  return text && !usesReference(text.mappings) ? text : undefined;
+};
+
 export const templateForCharacter = (
   settings: ComfyUISettings,
   hasReference: boolean,
   referenceMode: string | undefined,
-  customs?: CustomWorkflow[]
+  customs?: CustomWorkflow[],
+  adult = false
 ): WorkflowTemplate => {
   const withReference = hasReference && referenceMode !== "none";
+  const forAdults = adult ? adultTemplate(settings, withReference, customs) : undefined;
+  if (forAdults) return forAdults;
   const modeTemplateId = withReference && referenceMode ? REFERENCE_MODE_TEMPLATES[referenceMode] : undefined;
   return (modeTemplateId && findTemplate(modeTemplateId, customs)) || chooseTemplate(settings, withReference, customs);
 };

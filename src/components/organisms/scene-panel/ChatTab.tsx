@@ -16,6 +16,7 @@ import { cn } from "src/utils/cn";
 import { browserLanguageName, PRACTICE_LANGUAGES } from "src/features/chat/languagePractice";
 import { BOLDNESS_LABELS, STAGE_LABELS, STAGES } from "src/features/character/relationshipStages";
 import { ScenePanelTabProps } from "./types";
+import { hasAdultWorkflow, loadComfySettings } from "src/features/ai/comfyui/settings";
 import { AmbientSection } from "./AmbientSection";
 import { AliveSection, DramaSection, GroupFightsRow, MisremembersRow, MoodCarryRows, TextingSlipsRow } from "./BetweenMessagesSection";
 
@@ -35,6 +36,9 @@ const ChatTab: React.FC<ScenePanelTabProps & { groups?: ChatTabGroup[] }> = ({ c
   // this panel - surfaced here anyway (rather than the global Settings page)
   // since they're about how the chat you're actually looking at right now
   // renders, and this is the panel already open while you're looking at it.
+  // Only offered with ComfyUI and an 18+ workflow set in Settings.
+  const imageProvider = useAppSelector((state) => state.settings.imageProvider);
+  const comfyAdultReady = imageProvider === "comfyui" && hasAdultWorkflow(loadComfySettings());
   const emotionPanelEnabled = useAppSelector((state) => state.settings.emotionPanelEnabled);
   const emotionPopupEnabled = useAppSelector((state) => state.settings.emotionPopupEnabled);
   const emotionPopupDuration = useAppSelector((state) => state.settings.emotionPopupDuration);
@@ -82,6 +86,26 @@ const ChatTab: React.FC<ScenePanelTabProps & { groups?: ChatTabGroup[] }> = ({ c
                   { value: "off", label: "Off" },
                   { value: "day", label: "1 day" },
                   { value: "week", label: "1 week" },
+                ]}
+              />
+            </div>
+          )}
+          {/* ComfyUI's 18+ workflow (sceneRating.ts), per chat: chosen by
+              the scene unless this chat says otherwise. */}
+          {comfyAdultReady && (
+            <div className="flex flex-col gap-2">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-medium text-foreground">Picture workflow</div>
+                <div className="text-[11px] text-subtle">Which ComfyUI workflow draws this chat's pictures. By the scene uses 18+ only when the prompt writer rates a picture explicit and its prompt agrees. 18+ is never used unless everyone in the picture is an 18+ character.</div>
+              </div>
+              <SegmentedControl
+                aria-label="Picture workflow"
+                value={chat?.pictureWorkflow || "auto"}
+                onChange={(v) => dispatch(updateChatOptions({ chatId, patch: { pictureWorkflow: v === "auto" ? undefined : (v as "normal" | "adult") } }))}
+                options={[
+                  { value: "auto", label: "By the scene" },
+                  { value: "normal", label: "Normal" },
+                  { value: "adult", label: "18+" },
                 ]}
               />
             </div>
