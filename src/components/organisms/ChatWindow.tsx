@@ -143,7 +143,13 @@ interface ChatWindowProps {
   searchQuery?: string;
 }
 
-const TerminalCursorLine = ({ name, note }: { name?: string; note?: string }) => (
+// Focuses the edit dialog's message box once, when it opens. It has to be one
+// function for good: an inline ref is a new function on every render, so React
+// would call it again on each keystroke and pull focus back from the picture
+// prompt below it.
+const focusOnMount = (el: HTMLTextAreaElement | null) => { if (el) el.focus(); };
+
+const TerminalCursorLine =({ name, note }: { name?: string; note?: string }) => (
   <div className="flex items-center gap-1.5 mb-5 text-[12px] text-muted-foreground">
     <span>{name || "session"}@session:~$</span>
     {note ? <span># {note}</span> : <span className="term-cursor" />}
@@ -1274,7 +1280,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
 
           <div className="flex-1 p-4 md:p-6 overflow-hidden flex flex-col">
             <textarea
-              ref={(el) => { if (el) el.focus() }}
+              ref={focusOnMount}
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               className="flex-1 w-full p-4 rounded-md border border-border bg-background text-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none text-base disabled:opacity-50"

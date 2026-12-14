@@ -1,4 +1,4 @@
-import { test, expect, openRoute, ARIA } from "./fixtures";
+import { test, expect, openRoute, openChat, openContactInfo, ARIA } from "./fixtures";
 
 // Reset (#158): a character forgets everything that built up and keeps
 // their card; a world loses its progress, its people with it if you ask.
@@ -48,6 +48,27 @@ test("resetting a character clears what built up and keeps the card and messages
   expect(chat.memory).toBeUndefined();
   expect(chat.stage).toBeUndefined();
   expect(chat.content.length).toBeGreaterThan(0);
+});
+
+test("Contact info resets them too, keeping the card", async ({ page }) => {
+  await openRoute(page, "/");
+  await expect(page.getByRole("link", { name: /^AR Aria/ })).toBeVisible({ timeout: 30_000 });
+  await db(page, "characters", ARIA.id, { memory: ["You like tea"], diary: [{ at: 1, text: "Dear diary" }] });
+  await db(page, "chats", 1, { memory: ["Chat fact"] });
+  await page.reload();
+
+  await openChat(page);
+  await openContactInfo(page);
+  await page.getByRole("button", { name: "Reset Aria" }).click();
+  const dialog = page.getByRole("dialog", { name: "Reset Aria?" });
+  await dialog.getByRole("button", { name: "Reset" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect.poll(async () => (await db(page, "characters", ARIA.id)).memory).toBeUndefined();
+  const aria = await db(page, "characters", ARIA.id);
+  expect(aria).toMatchObject({ name: "Aria", prompt: ARIA.prompt });
+  expect(aria.diary).toBeUndefined();
+  expect((await db(page, "chats", 1)).memory).toBeUndefined();
 });
 
 test("resetting a world resets its people, and can delete its chats", async ({ page }) => {

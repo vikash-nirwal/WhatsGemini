@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FaBan, FaEdit, FaImages, FaMagic, FaStar } from "react-icons/fa";
+import { FaBan, FaEdit, FaImages, FaMagic, FaStar, FaUndo } from "react-icons/fa";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "src/store/hooks";
 import { useModal } from "src/contexts/ModalContext";
@@ -22,6 +22,8 @@ import CharacterAiEdit from "./CharacterAiEdit";
 import { patchCharacter } from "src/features/characterSlice";
 import { editCardOf, undoPatch } from "src/features/character/aiEdit";
 import { Character } from "src/types";
+import { ResetDialog } from "./ResetDialog";
+import { resetCharacterLife } from "src/features/life/reset";
 
 // Contact info (#151), as on the revamp canvas: the character everywhere,
 // not just this chat - who they are at the top, then their life between
@@ -34,6 +36,7 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
   const { showConfirm } = useModal();
   const chat = useAppSelector((state) => state.chat.chats.find((c) => c.id === props.chatId));
   const [changing, setChanging] = useState(false);
+  const [resetting, setResetting] = useState(false); // Reset (#158)
   if (!character) return null;
   // Changing them with AI (2026-12-13): kept changes save at once through
   // patchCharacter, like any edit, and the toast can put them back.
@@ -118,8 +121,27 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
               {blockedByYou(chat) ? `Unblock ${character.name}` : `Block ${character.name}`}
             </button>
           )}
+          {/* Reset (#158) here too, not only in the Characters page's card
+              menu: back to their card, with memories and everything that
+              built up gone. */}
+          <button type="button" onClick={() => setResetting(true)} className="flex min-h-12 items-center gap-3 rounded-card bg-raised px-4 text-left text-[14.5px] font-semibold text-destructive ring-1 ring-inset ring-border">
+            <FaUndo size={15} aria-hidden />
+            Reset {character.name}
+          </button>
         </div>
       </div>
+      <ResetDialog
+        open={resetting}
+        onOpenChange={setResetting}
+        title={`Reset ${character.name}?`}
+        description={`${character.name} forgets everything: memories and facts, statuses, letters, gifts, moods and diary. Their card (look, personality, prompt) stays.`}
+        options={[{ id: "chats", label: `Also delete your chats with ${character.name}` }]}
+        onReset={async (choices) => {
+          await dispatch(resetCharacterLife({ characterId: character.id, deleteChats: choices.chats }));
+          // This chat is gone with the others, so leave it.
+          if (choices.chats) navigate("/");
+        }}
+      />
     </ChatSidePanelShell>
   );
 };

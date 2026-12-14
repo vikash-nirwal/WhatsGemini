@@ -91,7 +91,11 @@ test("a reply's picture prompt can be changed and drawn again", async ({ page, m
   const dialog = page.getByRole("dialog", { name: "Edit Message" });
   const prompt = dialog.getByLabel("Picture prompt");
   await expect(prompt).toHaveValue("1girl, beach, sunset, waving");
-  await prompt.fill("1girl, beach at night, stars, waving");
+  // Typed key by key, as a person would: the message box above it used to
+  // take focus back after every keystroke.
+  await prompt.fill("");
+  await prompt.pressSequentially("1girl, beach at night, stars, waving");
+  await expect(prompt).toBeFocused();
   await dialog.getByRole("button", { name: "Save Changes" }).click();
 
   await expect.poll(() => comfy.requests.filter((r) => r.path === "/prompt").length, { timeout: 20_000 }).toBe(2);
