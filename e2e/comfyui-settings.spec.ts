@@ -16,7 +16,7 @@ const INTEGRATED = fs
 const IPADAPTER_NODES = {
   IPAdapterUnifiedLoaderFaceID: { input: { required: {} } },
   IPAdapterFaceID: { input: { required: {} } },
-  CheckpointLoaderSimple: { input: { required: { ckpt_name: [["juggernautXL_v9.safetensors"]] } } },
+  CheckpointLoaderSimple: { input: { required: { ckpt_name: [["juggernautXL_v9.safetensors", "ponyDiffusionV6XL.safetensors"]] } } },
   LoraLoader: { input: { required: { lora_name: [["aria_v1.safetensors"]] } } },
   UNETLoader: { input: { required: { unet_name: [["flux-2-klein-4b-fp8.safetensors", "z_image_turbo_bf16.safetensors"]] } } },
 };
@@ -74,13 +74,19 @@ test.describe("ComfyUI settings", () => {
   });
 
   test("shows how picture prompts are worded, following the checkpoint", async ({ page }) => {
+    // The checkpoint is picked from the server's installed files.
+    await mockComfyUI(page, { knownNodes: IPADAPTER_NODES });
+    await page.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.getByTestId("comfyui-connection-status")).toHaveText(/Connected to ComfyUI/);
     const style = page.getByTestId("prompt-style");
     await expect(style).toContainText('Without a photo: FLUX prose, for ComfyUI running the "Z-Image Turbo text to image" workflow');
     await expect(style).toContainText("With a reference photo: FLUX prose");
     await page.getByRole("combobox", { name: "Workflow without a reference" }).click();
     await page.getByRole("option", { name: "SDXL text to image" }).click();
     await expect(style).toContainText("Without a photo: SDXL phrases");
-    await page.getByRole("combobox", { name: "Checkpoint for SDXL text to image" }).fill("ponyDiffusionV6XL.safetensors");
+    // The installed files come as a dropdown once the server lists them.
+    await page.getByRole("combobox", { name: "Checkpoint for SDXL text to image" }).click();
+    await page.getByRole("option", { name: "ponyDiffusionV6XL.safetensors" }).click();
     await expect(style).toContainText("Without a photo: Pony score tags");
   });
 
