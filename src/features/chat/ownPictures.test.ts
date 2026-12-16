@@ -1,50 +1,39 @@
-import { extractSendPicture, narratorPictureThisTurn, offerPictureThisTurn, picturesFor, PICTURES_OFF, repliesSincePicture } from "./ownPictures";
-import type { Message } from "../../types";
+import { extractSendPicture, pictureThisTurn, picturesFor, PICTURES_OFF } from "./ownPictures";
 
-const ai = (extra: Partial<Message> = {}): Message => ({ role: "ai", txt: "hi", speakerId: 1, ...extra } as Message);
-const you = (extra: Partial<Message> = {}): Message => ({ role: "you", txt: "hey", ...extra } as Message);
 const always = () => 0;
-const never = () => 0.99;
+const never = () => 0.999;
 
 describe("picturesFor", () => {
-  it("reads the card's settings, or turns old auto-selfies into them", () => {
+  it("reads the slider, or the settings saved before it", () => {
     expect(picturesFor(undefined)).toEqual(PICTURES_OFF);
-    expect(picturesFor({ pictures: { often: "often", theySend: false, narrator: true } })).toEqual({ often: "often", theySend: false, narrator: true });
-    expect(picturesFor({ autoSelfie: { enabled: true, frequency: 15 } })).toEqual({ often: "sometimes", theySend: true, narrator: false });
-    expect(picturesFor({ autoSelfie: { enabled: true, frequency: 60 } }).often).toBe("often");
+    expect(picturesFor({ pictures: { frequency: 100, theySend: true, narrator: false } })).toEqual({ frequency: 100, theySend: true, narrator: false });
+    // The 2026-12-16 choices.
+    expect(picturesFor({ pictures: { often: "often", theySend: false, narrator: true } as any })).toEqual({ frequency: 50, theySend: false, narrator: true });
+    expect(picturesFor({ pictures: { often: "off", theySend: true, narrator: false } as any }).frequency).toBe(0);
+    // The first auto-selfie switch.
+    expect(picturesFor({ autoSelfie: { enabled: true, frequency: 60 } })).toEqual({ frequency: 60, theySend: true, narrator: false });
     expect(picturesFor({ autoSelfie: { enabled: false, frequency: 60 } })).toEqual(PICTURES_OFF);
   });
 });
 
-describe("repliesSincePicture", () => {
-  it("counts the character's replies after the last picture of any kind", () => {
-    expect(repliesSincePicture([ai(), you(), ai()], 1)).toBe(Number.POSITIVE_INFINITY);
-    expect(repliesSincePicture([ai({ images: ["x"] }), you(), ai(), you(), ai()], 1)).toBe(2);
-    expect(repliesSincePicture([you({ isNarration: true, narratorPicture: true }), ai()], 1)).toBe(1);
-    expect(repliesSincePicture([ai({ images: ["x"] }), ai({ speakerId: 2 }), ai()], 1)).toBe(1);
-  });
-});
+describe("pictureThisTurn", () => {
+  const both = { frequency: 30, theySend: true, narrator: true };
 
-describe("offering a picture", () => {
-  const sometimes = { often: "sometimes" as const, theySend: true, narrator: true };
-  const recent = (n: number) => [ai({ images: ["x"] }), ...Array.from({ length: n }, () => ai())];
-
-  it("waits a few replies after the last picture, then rolls", () => {
-    expect(offerPictureThisTurn(sometimes, recent(5), 1, always)).toBe(false);
-    expect(offerPictureThisTurn(sometimes, recent(6), 1, always)).toBe(true);
-    expect(offerPictureThisTurn(sometimes, recent(6), 1, never)).toBe(false);
-    expect(offerPictureThisTurn({ ...sometimes, often: "often" }, recent(3), 1, always)).toBe(true);
+  it("rolls at the frequency, and 100% always has one", () => {
+    expect(pictureThisTurn({ ...both, frequency: 0 }, always)).toBeUndefined();
+    expect(pictureThisTurn(both, () => 0.29)).toBeDefined();
+    expect(pictureThisTurn(both, () => 0.3)).toBeUndefined();
+    expect(pictureThisTurn({ ...both, frequency: 100, narrator: false }, never)).toBe("character");
   });
 
-  it("is never offered when off or when they don't send pictures", () => {
-    expect(offerPictureThisTurn({ ...sometimes, often: "off" }, recent(20), 1, always)).toBe(false);
-    expect(offerPictureThisTurn({ ...sometimes, theySend: false }, recent(20), 1, always)).toBe(false);
-  });
-
-  it("narrator pictures have their own switch and a longer wait", () => {
-    expect(narratorPictureThisTurn(sometimes, recent(7), 1, always)).toBe(false);
-    expect(narratorPictureThisTurn(sometimes, recent(8), 1, always)).toBe(true);
-    expect(narratorPictureThisTurn({ ...sometimes, narrator: false }, recent(20), 1, always)).toBe(false);
+  it("goes to whoever is switched on, mostly the character when both are", () => {
+    expect(pictureThisTurn({ ...both, theySend: false }, always)).toBe("narrator");
+    expect(pictureThisTurn({ ...both, narrator: false }, always)).toBe("character");
+    expect(pictureThisTurn({ ...both, theySend: false, narrator: false }, always)).toBeUndefined();
+    const rolls = [0, 0.1];
+    expect(pictureThisTurn(both, () => rolls.shift()!)).toBe("narrator");
+    const rolls2 = [0, 0.9];
+    expect(pictureThisTurn(both, () => rolls2.shift()!)).toBe("character");
   });
 });
 

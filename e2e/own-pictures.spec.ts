@@ -13,10 +13,6 @@ test.use({
   localStorageOverrides: { image_provider: "comfyui", comfyui_settings: JSON.stringify({ referenceTemplateId: "sdxl-faceid", textTemplateId: "sdxl-txt2img" }) },
 });
 
-// Rolls always pass, so a picture is offered (or shown) on every turn the
-// wait allows.
-const rollsPass = (page: Page) => page.addInitScript(() => { Math.random = () => 0.01; });
-
 const patchAria = async (page: Page, patch: Record<string, unknown>) => {
   await page.evaluate(async (fields) => {
     const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
@@ -33,9 +29,8 @@ const patchAria = async (page: Page, patch: Record<string, unknown>) => {
 
 test("the character sends a picture when it chooses to, framed as it said", async ({ page, mockAI }) => {
   const comfy = await mockComfyUI(page);
-  await rollsPass(page);
   await openChat(page);
-  await patchAria(page, { pictures: { often: "often", theySend: true, narrator: false } });
+  await patchAria(page, { pictures: { frequency: 100, theySend: true, narrator: false } });
 
   mockAI.replyOnce("Burnt the toast again 🙄 [Send picture: selfie - me in the kitchen pulling a face at burnt toast]", "1girl, kitchen, burnt toast, selfie");
   const before = mockAI.requests.length;
@@ -47,7 +42,7 @@ test("the character sends a picture when it chooses to, framed as it said", asyn
 
   const turn = mockAI.requests.slice(before);
   // The reply was told it may send one, not that it must.
-  expect(turn[0].prompt).toContain("You can send the user a picture with this reply if, and only if, it truly fits");
+  expect(turn[0].prompt).toContain("You're sending the user a picture with this reply");
   // The picture's prompt came from a brief of the scene, framed as a selfie.
   expect(turn[1].messages).toHaveLength(1);
   expect(turn[1].prompt).toContain("It's a selfie");
@@ -55,11 +50,19 @@ test("the character sends a picture when it chooses to, framed as it said", asyn
   expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(1);
 });
 
-test("a reply that doesn't send a picture has none, and no tag shows", async ({ page, mockAI }) => {
+test("at 100% a reply that forgot the tag still comes with a picture", async ({ page, mockAI }) => {
   const comfy = await mockComfyUI(page);
-  await rollsPass(page);
   await openChat(page);
-  await patchAria(page, { pictures: { often: "often", theySend: true, narrator: false } });
+  await patchAria(page, { pictures: { frequency: 100, theySend: true, narrator: false } });
+  mockAI.replyOnce("Pretty good, just coffee today.", "1girl, coffee, kitchen");
+  await sendMessage(page, "How's breakfast going?");
+  await expect(messageBubble(page, "Pretty good, just coffee today.").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(1);
+});
+
+test("with pictures off, a reply has none", async ({ page, mockAI }) => {
+  const comfy = await mockComfyUI(page);
+  await openChat(page);
   mockAI.replyOnce("Pretty good, just coffee today.");
   await sendMessage(page, "How's breakfast going?");
   await expect(messageBubble(page, "Pretty good, just coffee today.")).toBeVisible({ timeout: 20_000 });
@@ -70,9 +73,8 @@ test("a reply that doesn't send a picture has none, and no tag shows", async ({ 
 
 test("the narrator shows the moment, and the character never hears of it", async ({ page, mockAI }) => {
   await mockComfyUI(page);
-  await rollsPass(page);
   await openChat(page);
-  await patchAria(page, { pictures: { often: "often", theySend: false, narrator: true } });
+  await patchAria(page, { pictures: { frequency: 100, theySend: false, narrator: true } });
 
   mockAI.replyOnce("I'm curled up on the couch with a book.", "1girl, couch, reading, cozy lamp light");
   const before = mockAI.requests.length;
@@ -151,8 +153,12 @@ test("the editor sets how often pictures come", async ({ page }) => {
   await openRoute(page, "/characters/1/edit");
   await expect(page.getByRole("textbox", { name: "Character Name" })).toHaveValue("Aria", { timeout: 30_000 });
   await editorStep(page, "Look");
-  const often = page.getByRole("group", { name: "How often pictures come" });
-  await expect(often).toBeVisible({ timeout: 30_000 });
-  await often.getByRole("button", { name: "Now and then" }).click();
-  await expect(page.getByText("Narrator moments")).toBeVisible();
+  const block = page.locator('[data-slot="pictures-on-their-own"]');
+  await expect(block.getByTestId("pictures-frequency")).toHaveText("Off");
+  await block.getByRole("slider").focus();
+  await page.keyboard.press("End");
+  await expect(block.getByTestId("pictures-frequency")).toHaveText("100%");
+  await expect(block.getByText("Narrator moments")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Character saved")).toBeVisible();
 });

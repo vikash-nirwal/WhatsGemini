@@ -15,7 +15,7 @@ import { AI, getModelPricing, ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../ut
 import { getProviderApiKey, getOllamaBaseUrl, getWanBaseUrl } from "./ai/utils/settings";
 import { extractAndSaveBase64ImagesLocally, stripLeakedBase64 } from "./ai/utils/apiUtils";
 import { buildSceneBrief, pictureReplyNote } from "./ai/utils/sceneBrief";
-import { extractSendPicture, PICTURE_OFFER_NOTE } from "./chat/ownPictures";
+import { extractSendPicture, PICTURE_SEND_NOTE } from "./chat/ownPictures";
 import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, IMAGE_PROMPT_REFUSED_MESSAGE, IMAGE_PROMPT_REFUSED_WARNING, ImagePromptRefusedError, RoomReferenceCharacter } from "./ai/utils/imageGeneration";
 import { ImagePromptTarget, resolveImagePromptTarget } from "./ai/utils/imagePromptGuide";
 import { startImageProgress } from "./ai/imageProgress";
@@ -215,7 +215,7 @@ const toneRewriter = (settings: RootState["settings"]) => async (prompt: string,
 
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
-  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, deferImage = false, sceneStateNow, offerPicture = false, existingImageRating, pictureWorkflow }: { prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; offerPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[] }, { getState, dispatch, rejectWithValue, signal }) => {
+  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow }: { prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[] }, { getState, dispatch, rejectWithValue, signal }) => {
     try {
       const state = getState() as RootState;
       const settings = state.settings;
@@ -438,9 +438,9 @@ export const generateAIResponse = createAsyncThunk(
         const toolSection = buildToolSection(commandsFor(toolGroups));
         const systemWithTools = toolSection ? [turnConfig.systemInstruction, toolSection].filter(Boolean).join("\n\n") : turnConfig.systemInstruction;
         const withNote = postHistoryNote ? `${fullPrompt}\n\n${postHistoryNote}` : fullPrompt;
-        // Pictures on their own (2026-12-16): the character may send one if
-        // it fits, with [Send picture: ...]; most replies have none.
-        const offerNote = offerPicture && !isImageRequest && !isVideoRequest ? `\n\n${PICTURE_OFFER_NOTE}` : "";
+        // Pictures on their own (2026-12-16): a picture goes with this reply,
+        // and the character says what kind and what it shows ([Send picture:]).
+        const offerNote = sendPicture && !isImageRequest && !isVideoRequest ? `\n\n${PICTURE_SEND_NOTE}` : "";
         const basePrompt = pictureWriter ? `${withNote}\n\n${pictureReplyNote(Boolean(isCharacterInitiated || isAutoSelfie), selfiePicture, Boolean(isVideoRequest))}` : `${withNote}${offerNote}`;
         const callChat = (promptText: string) => {
           tagPurpose("reply");
@@ -560,7 +560,12 @@ export const generateAIResponse = createAsyncThunk(
 
       // A picture the character chose to send ([Send picture: ...]). The tag
       // becomes the reply's [Image Context] so later turns remember it.
-      const sent = offerPicture && !isImageRequest && !isVideoRequest ? extractSendPicture(responseWithoutTags) : { text: responseWithoutTags };
+      // A reply that should have a picture but forgot the tag still gets
+      // one: a selfie of the moment the reply describes.
+      const tagged = sendPicture && !isImageRequest && !isVideoRequest ? extractSendPicture(responseWithoutTags) : { text: responseWithoutTags };
+      const sent = sendPicture && !isImageRequest && !isVideoRequest && !tagged.picture && !looksLikeRefusal(tagged.text)
+        ? { text: tagged.text, picture: { kind: "selfie" as const, what: "" } }
+        : tagged;
       let replyText = sent.picture ? `${sent.text}${sent.picture.what ? `\n[Image Context: ${sent.picture.what}]` : ""}` : sent.text;
       let pictureKind: PictureKind | undefined;
       // The picture's prompt from a brief of this one scene, on the picture

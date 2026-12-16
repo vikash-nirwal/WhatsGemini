@@ -130,7 +130,7 @@ import PersonaModal from "src/components/organisms/PersonaModal";
 import { FaSearch, FaCompressArrowsAlt, FaDownload, FaClock, FaBolt, FaSlidersH, FaHistory, FaUserCircle, FaTimes, FaUsers, FaBookmark, FaDiceD20, FaLayerGroup, FaGamepad, FaCodeBranch, FaPhoneAlt, FaBookOpen, FaImages, FaTheaterMasks, FaForward, FaGift, FaBalanceScale, FaEye, FaHourglassStart, FaGlobe, FaFilm, FaExchangeAlt, FaPoll } from "react-icons/fa";
 import { Button } from "src/components/atoms/button";
 import { AI, YOU, getModelContextWindow, CHARACTER_SWATCHES } from "../utils/constants";
-import { narratorPictureThisTurn, offerPictureThisTurn, picturesFor } from "../features/chat/ownPictures";
+import { pictureThisTurn, picturesFor } from "../features/chat/ownPictures";
 import type { ChatMessage as AIChatMessage } from "../features/ai/types";
 import type { AppearanceLock } from "../features/ai/utils/appearanceLock";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -933,9 +933,8 @@ const ChatPage = () => {
   // reply that has no picture of its own: a narration message of its own,
   // which the characters never get (buildChatHistory leaves it out), so
   // nobody in the story knows it was shown.
-  const maybeNarratorPicture = async (speaker: Character, before: Message[], payloadObj: any, replyText: string, history: AIChatMessage[], appearanceLocks: AppearanceLock[] | undefined, context: PictureContext) => {
+  const maybeNarratorPicture = async (speaker: Character, payloadObj: any, replyText: string, history: AIChatMessage[], appearanceLocks: AppearanceLock[] | undefined, context: PictureContext) => {
     if (!chatIdNum || payloadObj?.pendingImage || payloadObj?.images?.length || payloadObj?.videos?.length || payloadObj?.isRefusal) return;
-    if (!narratorPictureThisTurn(picturesFor(speaker), before, speaker.id)) return;
     const chatId = chatIdNum;
     const written: any = await dispatch(writeNarratorPicture({
       characterName: speaker.name, recent: history, reply: replyText, emotion: payloadObj?.emotion, sceneStateNow: currentChat?.sceneState,
@@ -1167,7 +1166,8 @@ const ChatPage = () => {
 
     // Pictures on their own (2026-12-16): the character may send one if it
     // fits; it's never made to.
-    const offerPicture = !echoesUserImage && !echoesUserVideo && offerPictureThisTurn(picturesFor(speaker), freshMessages, speaker.id);
+    const pictureBy = !echoesUserImage && !echoesUserVideo ? pictureThisTurn(picturesFor(speaker)) : undefined;
+    const sendPicture = pictureBy === "character";
     const includeImage = echoesUserImage;
     const includeVideo = echoesUserVideo;
 
@@ -1204,7 +1204,7 @@ const ChatPage = () => {
     const aiResponse = await dispatch(generateAIResponse({
       prompt: followupPrompt,
       history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle,
-      isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, offerPicture,
+      isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, sendPicture,
       customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings,
       deferImage: true, sceneStateNow: currentChat?.sceneState,
     }));
@@ -1247,7 +1247,7 @@ const ChatPage = () => {
     // a visible tab, so they only notify if the user has left meanwhile.
     notifyIfAway(speaker, notificationText(followupText, followupIsVoiceNote), generatedImages);
     void afterReplySaved(((aiAddResult.payload as Message[]) || []).slice(-1)[0]?.id, payloadObj, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames })
-      .then(() => maybeNarratorPicture(speaker, freshMessages, payloadObj, followupText, history, appearanceLocks, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }));
+      .then(() => pictureBy === "narrator" ? maybeNarratorPicture(speaker, payloadObj, followupText, history, appearanceLocks, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }) : undefined);
 
     // Await the refresh before the caller can act on it (e.g. bump followupCount) -
     // otherwise the scheduling effect below can still be looking at the previous
@@ -1762,7 +1762,8 @@ const ChatPage = () => {
 
       // Pictures on their own (2026-12-16): the character may send one if it
       // fits; it's never made to.
-      const offerPicture = !isImageRequest && !isVideoRequest && offerPictureThisTurn(picturesFor(speaker), contextMessages, speaker.id);
+      const pictureBy = !isImageRequest && !isVideoRequest ? pictureThisTurn(picturesFor(speaker)) : undefined;
+      const sendPicture = pictureBy === "character";
 
       // A realistic routine (#7): busy or asleep, they take a while to see it.
       const wait = replyDelayMs(speaker.schedule, Date.now(), Math.random, zoneOf(speaker));
@@ -1784,7 +1785,7 @@ const ChatPage = () => {
       const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
       // Matches the "(voice note)" mark buildChatHistory puts on the same
       // message, so it's recognized as the prompt and not sent twice.
-      aiPromiseRef.current = dispatch(generateAIResponse({ prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, offerPicture, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -1823,7 +1824,7 @@ const ChatPage = () => {
         }));
         notifyIfAway(speaker, notificationText(replyText, replyVoiceNote), generatedImages);
         void afterReplySaved(((aiAddResult.payload as Message[]) || []).slice(-1)[0]?.id, payloadObj, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames })
-          .then(() => maybeNarratorPicture(speaker, contextMessages, payloadObj, replyText, history, appearanceLocks, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }));
+          .then(() => pictureBy === "narrator" ? maybeNarratorPicture(speaker, payloadObj, replyText, history, appearanceLocks, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }) : undefined);
 
         if (generatedImages && generatedImages.length > 0) {
           void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...generatedImages] })));

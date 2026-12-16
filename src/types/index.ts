@@ -316,9 +316,13 @@ export interface ImportantDate {
 export type PictureKind = "selfie" | "photo" | "pov" | "narrator";
 
 export interface PictureSettings {
-  often: "off" | "sometimes" | "often";
-  theySend: boolean; // the character may send pictures when it fits
-  narrator: boolean; // the narrator now and then shows the moment
+  // The chance, 0-100, that a reply comes with a picture (2026-12-17: a
+  // slider again, so a chat can have one with every reply).
+  frequency: number;
+  theySend: boolean; // the character sends it: a selfie or a photo, its choice
+  narrator: boolean; // the narrator shows the moment instead, now and then
+  // Saved by the 2026-12-16 version, before the slider; read as a frequency.
+  often?: "off" | "sometimes" | "often";
 }
 
 export interface SceneState {

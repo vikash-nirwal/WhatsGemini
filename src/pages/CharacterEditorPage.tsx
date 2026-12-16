@@ -23,7 +23,7 @@ import { backgroundCallsPerDay, LIFE_PRESETS, lifeOf, LifeValues, presetOf } fro
 import { CostMarker } from "src/components/molecules/SettingRow";
 
 import { CHARACTER_SWATCHES, MAX_MEMORY_ENTRIES, EMOTIONS, DEFAULT_ART_STYLE, RELATIONSHIP_PRESETS, TAG_PRESETS, PERSONALITY_TRAIT_PRESETS } from "../utils/constants";
-import { SegmentedControl } from "src/components/molecules/SegmentedControl";
+import { Slider } from "src/components/molecules/form-controls";
 import { PICTURES_OFF, picturesFor } from "../features/chat/ownPictures";
 import type { PictureSettings } from "../types";
 import { estimateTokens } from "../features/ai/utils/tokenEstimator";
@@ -1350,21 +1350,18 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
           <Card className="p-6">
               <div data-slot="pictures-on-their-own">
                 <div className="text-sm font-medium text-foreground">Pictures on their own</div>
-                <p className="text-xs text-subtle mt-1">
-                  Now and then they're reminded they can send a picture, and they decide whether the moment calls for one: a selfie or a photo. The narrator can also show the moment, in a picture they don't know about. Fewer saves AI credits.
-                </p>
-                <div className="mt-3">
-                  <SegmentedControl
-                    value={pictures.often}
-                    onChange={(v) => setPictures({ ...pictures, often: v as PictureSettings["often"] })}
-                    options={[{ value: "off", label: "Off" }, { value: "sometimes", label: "Now and then" }, { value: "often", label: "Often" }]}
-                    aria-label="How often pictures come"
-                  />
+                <div className="mt-3 max-w-sm">
+                  <div className="flex justify-between text-xs text-muted-foreground mb-2">
+                    <span>Frequency</span>
+                    <span className="font-mono" data-testid="pictures-frequency">{pictures.frequency === 0 ? "Off" : `${pictures.frequency}%`}</span>
+                  </div>
+                  <Slider value={pictures.frequency} min={0} max={100} step={5} onChange={(frequency) => setPictures({ ...pictures, frequency })} />
+                  <p className="text-xs text-subtle mt-1.5">Chance each of their replies comes with a picture; 100% gives every reply one. Lower saves AI credits.</p>
                 </div>
-                {pictures.often !== "off" && (
+                {pictures.frequency > 0 && (
                   <div className="mt-3 space-y-2">
-                    <ToggleSwitch checked={pictures.theySend} onChange={(v) => setPictures({ ...pictures, theySend: v })} label="They send pictures" title="They may send a selfie or a photo when it fits the moment." />
-                    <ToggleSwitch checked={pictures.narrator} onChange={(v) => setPictures({ ...pictures, narrator: v })} label="Narrator moments" title="The narrator now and then shows the moment in a picture; the character doesn't know about it." />
+                    <ToggleSwitch checked={pictures.theySend} onChange={(v) => setPictures({ ...pictures, theySend: v })} label="They send pictures" title="They send it and choose: a selfie or a photo, showing how they look and feel right now." />
+                    <ToggleSwitch checked={pictures.narrator} onChange={(v) => setPictures({ ...pictures, narrator: v })} label="Narrator moments" title="Now and then the narrator shows the moment instead, in a picture the character doesn't know about." />
                   </div>
                 )}
               </div>

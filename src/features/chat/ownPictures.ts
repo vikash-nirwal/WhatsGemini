@@ -1,60 +1,42 @@
-// Pictures on their own (2026-12-16). Auto-selfies rolled a dice before the
-// reply and then made the character send a selfie, so pictures came at odd
-// moments, always as selfies, and read as forced. Now the dice only decides
-// whether the character is reminded that it may send a picture this turn;
-// the character decides whether one fits, and which kind ([Send picture:]).
-// Separately, the narrator now and then shows the moment, as a picture the
-// character never learns about.
+// Pictures on their own (2026-12-16, a slider again 2026-12-17). The
+// frequency is the chance that a reply comes with a picture, so 100% gives
+// every reply one. On a hit the character sends it and decides what kind
+// (a selfie or a photo) and what it shows ([Send picture:]); with the
+// narrator on, now and then the narrator shows the moment instead, in a
+// picture the character never learns about.
 
-import type { Character, Message, PictureKind, PictureSettings } from "../../types";
-import { AI } from "../../utils/constants";
+import type { Character, PictureKind, PictureSettings } from "../../types";
 
-export const PICTURES_OFF: PictureSettings = { often: "off", theySend: true, narrator: false };
+export const PICTURES_OFF: PictureSettings = { frequency: 0, theySend: true, narrator: false };
 
-// The card's settings, or its old auto-selfie ones: on at 40% or more was
-// "often", any lower frequency "sometimes".
+// What the 2026-12-16 choices were as a frequency.
+const LEGACY_OFTEN = { off: 0, sometimes: 20, often: 50 } as const;
+
+// The card's settings, or its older ones: the pre-slider choice, or the
+// first auto-selfie switch and its frequency.
 export const picturesFor = (c: Pick<Character, "pictures" | "autoSelfie"> | undefined): PictureSettings => {
-  if (c?.pictures) return c.pictures;
-  if (c?.autoSelfie?.enabled) return { often: (c.autoSelfie.frequency ?? 0) >= 40 ? "often" : "sometimes", theySend: true, narrator: false };
+  const p = c?.pictures;
+  if (p) return { frequency: typeof p.frequency === "number" ? p.frequency : LEGACY_OFTEN[p.often || "off"], theySend: p.theySend, narrator: p.narrator };
+  if (c?.autoSelfie?.enabled) return { frequency: c.autoSelfie.frequency ?? 15, theySend: true, narrator: false };
   return PICTURES_OFF;
 };
 
-// How many of the character's replies must come between pictures, and the
-// chance of the offer (or a narrator picture) once that many have.
-const OFFER = { sometimes: { gap: 6, chance: 0.35 }, often: { gap: 3, chance: 0.7 } };
-const NARRATOR = { sometimes: { gap: 8, chance: 0.15 }, often: { gap: 4, chance: 0.3 } };
+// Of the pictures, the share the narrator shows when both are on.
+const NARRATOR_SHARE = 0.25;
 
-const hasPicture = (m: Message) => Boolean(m.images?.length || m.isImageRequest || m.narratorPicture);
-
-// The character's replies since the last picture in the chat, of any kind.
-export const repliesSincePicture = (messages: Message[], speakerId?: number): number => {
-  let count = 0;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (hasPicture(m)) return count;
-    if (m.role === AI && !m.isSystem && (speakerId == null || m.speakerId == null || m.speakerId === speakerId)) count++;
-  }
-  return Number.POSITIVE_INFINITY;
+// Who shows a picture with this reply, if anyone: one roll at the
+// frequency, then the character or the narrator.
+export const pictureThisTurn = (settings: PictureSettings, random: () => number = Math.random): "character" | "narrator" | undefined => {
+  if (settings.frequency <= 0 || (!settings.theySend && !settings.narrator)) return undefined;
+  if (random() * 100 >= settings.frequency) return undefined;
+  if (settings.theySend && settings.narrator) return random() < NARRATOR_SHARE ? "narrator" : "character";
+  return settings.theySend ? "character" : "narrator";
 };
 
-const roll = (settings: PictureSettings, table: typeof OFFER, messages: Message[], speakerId: number | undefined, random: () => number): boolean => {
-  if (settings.often === "off") return false;
-  const { gap, chance } = table[settings.often];
-  return repliesSincePicture(messages, speakerId) >= gap && random() < chance;
-};
-
-// Whether the character is told this turn that it may send a picture.
-export const offerPictureThisTurn = (settings: PictureSettings, messages: Message[], speakerId?: number, random: () => number = Math.random): boolean =>
-  settings.theySend && roll(settings, OFFER, messages, speakerId, random);
-
-// Whether the narrator shows the moment after this reply.
-export const narratorPictureThisTurn = (settings: PictureSettings, messages: Message[], speakerId?: number, random: () => number = Math.random): boolean =>
-  settings.narrator && roll(settings, NARRATOR, messages, speakerId, random);
-
-// What the character is told when it may send a picture. Most replies
-// shouldn't have one; the kind and what it shows are the character's call.
-export const PICTURE_OFFER_NOTE =
-  "(INTERNAL DIRECTIVE) You can send the user a picture with this reply if, and only if, it truly fits this moment: something you'd really share right now, showing how you look and what you want to express. Most replies have none; don't send one just because you can, and never because you were told you could. To send one, end your reply with [Send picture: selfie - <what it shows>] for a selfie you take, or [Send picture: photo - <what it shows>] for a photo of you that isn't a selfie (a mirror shot, one a friend took, on a timer). Say what it shows in a few words: you, what you're doing, where, your expression.";
+// What the character is told when a picture goes with its reply. It must
+// send one, but the kind and what it shows are its call, to fit the moment.
+export const PICTURE_SEND_NOTE =
+  "(INTERNAL DIRECTIVE) You're sending the user a picture with this reply, as people do while texting: pick what fits this moment, showing how you look right now and what you want to express. End your reply with [Send picture: selfie - <what it shows>] for a selfie you take, or [Send picture: photo - <what it shows>] for a photo of you that isn't a selfie (a mirror shot, one a friend took, on a timer). Say what it shows in a few words: you, what you're doing, where, your expression. Mention it only if you naturally would.";
 
 const SEND_PICTURE = /\[\s*Send picture\s*:\s*(selfie|photo)\s*(?:[-–—:]\s*([^\]]*))?\]/i;
 

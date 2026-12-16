@@ -32,15 +32,13 @@ test("a regenerated picture reply has its picture", async ({ page, mockAI }) => 
 // without one.
 test("a regenerated selfie the character chose to send has its picture", async ({ page, mockAI }) => {
   await mockComfyUI(page);
-  // The offer's roll always passes.
-  await page.addInitScript(() => { Math.random = () => 0.01; });
   await openChat(page);
   await page.evaluate(async () => {
     const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
     const tx = db.transaction("characters", "readwrite");
     const store = tx.objectStore("characters");
     const aria: any = await new Promise((resolve) => { const r = store.get(1); r.onsuccess = () => resolve(r.result); });
-    store.put({ ...aria, pictures: { often: "often", theySend: true, narrator: false } });
+    store.put({ ...aria, pictures: { frequency: 100, theySend: true, narrator: false } });
     await new Promise<void>((resolve) => { tx.oncomplete = () => resolve(); });
     db.close();
   });
