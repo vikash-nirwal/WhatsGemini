@@ -31,7 +31,7 @@ const Photo = ({ src, label, locked, lockNote }: { src: string; label: string; l
       aria-label={locked ? `${label}, locked: ${lockNote}` : shown ? `Hide ${label}` : `Show ${label}`}
       className="relative aspect-square w-full overflow-hidden rounded-lg border border-border/60 bg-muted"
     >
-      <DisplayImage srcContext={src} alt={label} className={cn("h-full w-full object-cover transition", (!shown || locked) && "blur-xl scale-110")} />
+      <DisplayImage lazy thumbnail={360} srcContext={src} alt={label} className={cn("h-full w-full object-cover transition", (!shown || locked) && "blur-xl scale-110")} />
       {locked ? (
         <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-background/40 text-[11px] font-medium text-foreground">
           <FaLock size={14} aria-hidden /> {lockNote}

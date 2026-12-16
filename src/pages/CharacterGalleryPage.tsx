@@ -16,6 +16,9 @@ import { useWorldChats, useWorldCharacters } from "src/hooks/useWorld";
 import { useModal } from "src/contexts/ModalContext";
 import { deletePictures } from "src/features/media/mediaCleanup";
 
+// A tile's small copy: the widest tile, at twice its size for sharp screens.
+const TILE_PX = 360;
+
 const CharacterGalleryPage = () => {
   const { characterId } = useParams();
   const navigate = useNavigate();
@@ -269,7 +272,7 @@ const CharacterGalleryPage = () => {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pb-20">
             {images.map((src, idx) => (
               <div
-                key={idx}
+                key={src}
                 role={selecting ? "checkbox" : undefined}
                 aria-checked={selecting ? picked.has(src) : undefined}
                 aria-label={selecting ? `Picture ${idx + 1}` : undefined}
@@ -284,7 +287,9 @@ const CharacterGalleryPage = () => {
                   </span>
                 )}
                 <NsfwBlur active={blurred} revealAll={showAll} resetKey={reblurKey} className="w-full h-full">
-                  <DisplayImage srcContext={src} alt={`${character.name} generated image ${idx + 1}`} className="w-full h-full object-cover" />
+                  {/* Small copies, loaded as they're scrolled near: a big gallery drawn
+                      whole at full size stopped the page answering. */}
+                  <DisplayImage lazy thumbnail={TILE_PX} srcContext={src} alt={`${character.name} generated image ${idx + 1}`} className="w-full h-full object-cover" />
                 </NsfwBlur>
               </div>
             ))}

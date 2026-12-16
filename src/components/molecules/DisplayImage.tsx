@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { dbService } from '../../services/dbService';
 import { isMediaRef } from '../../features/media/mediaRefs';
+import { thumbnailUrl, whenNearScreen } from '../../features/media/thumbnails';
 
 interface DisplayImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   srcContext: string | undefined;
@@ -9,81 +10,73 @@ interface DisplayImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   // (e.g. an avatar circle) fall back to something that fits their shape
   // instead of unreadable tiny text.
   renderError?: React.ReactNode;
+  // For a picture in a long grid: load it only once it's scrolled near.
+  lazy?: boolean;
+  // Show a small copy, about this many pixels on its shorter side, rather
+  // than the whole picture (a gallery tile).
+  thumbnail?: number;
 }
 
-export const DisplayImage: React.FC<DisplayImageProps> = ({ srcContext, className, alt, renderError, ...props }) => {
+// Where the picture's bytes are, when it's one the app keeps: in the save
+// folder, the stored pictures, or inside the text as a data: URL. Anything
+// else (a web address) is shown as it is.
+const readPicture = async (src: string): Promise<Blob | null | undefined> => {
+  if (src.startsWith('local:')) {
+    // With no save folder set it can't be read now; it waits as before.
+    const dirHandle = await dbService.getSetting("image_save_directory");
+    if (!dirHandle) return undefined;
+    return (await dirHandle.getFileHandle(src.substring(6))).getFile();
+  }
+  // Kept apart from its chat (features/media/mediaRefs.ts).
+  if (isMediaRef(src)) return dbService.getMediaBlob(src);
+  // The browser decodes a data: URL itself, away from the page; decoding it
+  // here a character at a time held the page up for every big picture.
+  if (src.startsWith('data:image')) return (await fetch(src)).blob();
+  return null;
+};
+
+export const DisplayImage: React.FC<DisplayImageProps> = ({ srcContext, className, alt, renderError, lazy = false, thumbnail, ...props }) => {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [error, setError] = useState<boolean>(false);
+  // A picture in a long grid waits until it's scrolled near (thumbnails.ts).
+  const [near, setNear] = useState(!lazy);
+  const placeholder = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let currentUrl: string | null = null;
+    if (near || !placeholder.current) return;
+    return whenNearScreen(placeholder.current, () => setNear(true));
+  }, [near]);
+
+  useEffect(() => {
+    if (!near || !srcContext) return;
+    let ownUrl: string | null = null;
     let isMounted = true;
+    setError(false);
 
-    const loadLocalImage = async (filename: string) => {
-      try {
-        const dirHandle = await dbService.getSetting("image_save_directory");
-        if (dirHandle) {
-          const fileHandle = await dirHandle.getFileHandle(filename);
-          const file = await fileHandle.getFile();
-          
-          if (isMounted) {
-            currentUrl = URL.createObjectURL(file);
-            setObjectUrl(currentUrl);
-          }
-        }
-      } catch (err) {
-        console.error(`Failed to load local image: ${filename}`, err);
-        if (isMounted) setError(true);
-      }
-    };
-
-    if (srcContext?.startsWith('local:')) {
-      const filename = srcContext.substring(6);
-      loadLocalImage(filename);
-    } else if (srcContext && isMediaRef(srcContext)) {
-      // Kept apart from its chat (features/media/mediaRefs.ts).
-      dbService.getMediaBlob(srcContext).then(
-        (blob) => {
-          if (!isMounted) return;
-          currentUrl = URL.createObjectURL(blob);
-          setObjectUrl(currentUrl);
-        },
-        (err) => {
-          console.error("Failed to load a stored picture", err);
-          if (isMounted) setError(true);
-        }
-      );
-    } else if (srcContext?.startsWith('data:image')) {
-      // It's already base64, but we convert it to Object URL for better DOM performance
-      try {
-        const arr = srcContext.split(',');
-        const mimeMatch = arr[0].match(/:(.*?);/);
-        if (mimeMatch) {
-          const mime = mimeMatch[1];
-          const bstr = atob(arr[1]);
-          let n = bstr.length;
-          const u8arr = new Uint8Array(n);
-          while (n--) {
-            u8arr[n] = bstr.charCodeAt(n);
-          }
-          const blob = new Blob([u8arr], { type: mime });
-          currentUrl = URL.createObjectURL(blob);
-          setObjectUrl(currentUrl);
-        } else {
-            setObjectUrl(srcContext); // Fallback
-        }
-      } catch (e) {
-        setObjectUrl(srcContext); // Fallback
-      }
-    } else if (srcContext) {
-      setObjectUrl(srcContext); // Use as is (external URL?)
-    }
+    readPicture(srcContext)
+      .then(async (blob) => {
+        if (!isMounted || blob === undefined) return;
+        if (!blob) return setObjectUrl(srcContext); // a web address, as it is
+        // A small copy for a tile, kept for the visit; the original otherwise.
+        const small = thumbnail ? await thumbnailUrl(srcContext, blob, thumbnail) : null;
+        if (!isMounted) return;
+        if (small) return setObjectUrl(small);
+        ownUrl = URL.createObjectURL(blob);
+        setObjectUrl(ownUrl);
+      })
+      .catch((err) => {
+        console.error("Failed to load a picture", err);
+        if (!isMounted) return;
+        // A data: URL the browser won't fetch still shows as it is.
+        if (srcContext.startsWith('data:')) setObjectUrl(srcContext);
+        else setError(true);
+      });
 
     return () => {
       isMounted = false;
-      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      if (ownUrl) URL.revokeObjectURL(ownUrl);
     };
-  }, [srcContext]);
+  }, [srcContext, near, thumbnail]);
 
   if (error || !srcContext) {
     if (renderError) return <>{renderError}</>;
@@ -91,8 +84,8 @@ export const DisplayImage: React.FC<DisplayImageProps> = ({ srcContext, classNam
   }
 
   return objectUrl ? (
-    <img src={objectUrl} alt={alt || "Image"} className={className} {...props} />
+    <img src={objectUrl} alt={alt || "Image"} className={className} decoding="async" {...props} />
   ) : (
-    <div className={`animate-pulse bg-muted rounded ${className}`} />
+    <div ref={placeholder} className={`animate-pulse bg-muted rounded ${className}`} />
   );
 };
