@@ -406,7 +406,7 @@ export const useReplyEffects = ({
       toast.info("This model can't see photos, so the character was told there's one it can't see. Pick a vision model, or a vision-capable helper model in Settings > Text.");
     }
     if (!payload?.photoDescription || !chatIdNum) return;
-    const target = [...answered].reverse().find((m) => m.role === YOU && m.images && m.images.length > 0);
+    const target = [...answered].reverse().find((m) => m.role === YOU && !m.narratorPicture && m.images && m.images.length > 0);
     if (target?.id) await dispatch(updateChatMessage({ chatId: chatIdNum, messageId: target.id, patch: { photoDescription: payload.photoDescription } }));
   };
 

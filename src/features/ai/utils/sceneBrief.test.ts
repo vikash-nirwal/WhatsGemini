@@ -34,7 +34,7 @@ describe("buildSceneBrief", () => {
   it("says selfie when it is one, and doesn't repeat the user's message", () => {
     const brief = buildSceneBrief({ name: "Aria", recent: [{ role: "user", text: "selfie?" }], userMessage: "selfie?", reply: "ok", selfie: true });
     expect(brief.match(/The user: selfie\?/g)).toHaveLength(1);
-    expect(brief).toContain("It's a selfie Aria takes at arm's length.");
+    expect(brief).toContain("It's a selfie Aria takes at arm's length and sends.");
   });
 
   it("clips long lines and drops pictures' data", () => {
@@ -57,5 +57,15 @@ describe("pictureReplyNote", () => {
     expect(pictureReplyNote(false, true)).toContain("A selfie goes with this reply");
     expect(pictureReplyNote(false, false, true)).toContain("what the video shows");
     expect(pictureReplyNote(false, false)).toContain("[Image Context:");
+  });
+});
+
+describe("picture kinds in the brief", () => {
+  const base = { name: "Aria", recent: [], reply: "ok", emotion: "sad" };
+  it("frames each kind and gives the mood", () => {
+    expect(buildSceneBrief({ ...base, kind: "photo" })).toContain("not a selfie: a mirror shot");
+    expect(buildSceneBrief({ ...base, kind: "narrator" })).toContain("Aria doesn't know about this picture");
+    expect(buildSceneBrief({ ...base, kind: "pov" })).toContain("through the user's own eyes");
+    expect(buildSceneBrief({ ...base, kind: "selfie" })).toContain("How Aria feels right now: sad");
   });
 });

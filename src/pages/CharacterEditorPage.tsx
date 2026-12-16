@@ -11,7 +11,6 @@ import { buildVisualTagsDraftPrompt, cleanVisualTags } from "../features/ai/util
 import { buildLookPrompt, parseLookReply } from "../features/character/lookReader";
 import { LookHelperProps } from "./CharacterEditorPage/LookHelper";
 import { DisplayImage } from "src/components/molecules/DisplayImage";
-import { Slider } from "src/components/molecules/form-controls";
 import { CharacterAvatar } from "src/components/molecules/CharacterAvatar";
 import { Button } from "src/components/atoms/button";
 import { Card } from "src/components/atoms/card";
@@ -23,7 +22,10 @@ import LifeStep from "./CharacterEditorPage/steps/LifeStep";
 import { backgroundCallsPerDay, LIFE_PRESETS, lifeOf, LifeValues, presetOf } from "../features/character/lifePresets";
 import { CostMarker } from "src/components/molecules/SettingRow";
 
-import { CHARACTER_SWATCHES, MAX_MEMORY_ENTRIES, DEFAULT_AUTO_SELFIE_FREQUENCY, EMOTIONS, DEFAULT_ART_STYLE, RELATIONSHIP_PRESETS, TAG_PRESETS, PERSONALITY_TRAIT_PRESETS } from "../utils/constants";
+import { CHARACTER_SWATCHES, MAX_MEMORY_ENTRIES, EMOTIONS, DEFAULT_ART_STYLE, RELATIONSHIP_PRESETS, TAG_PRESETS, PERSONALITY_TRAIT_PRESETS } from "../utils/constants";
+import { SegmentedControl } from "src/components/molecules/SegmentedControl";
+import { PICTURES_OFF, picturesFor } from "../features/chat/ownPictures";
+import type { PictureSettings } from "../types";
 import { estimateTokens } from "../features/ai/utils/tokenEstimator";
 import AvatarGenerateButton from "src/components/molecules/AvatarGenerateButton";
 import { parseSize, autoCoverCropToBlob, savePortraitBlob, removeChromaKeyBackground, blobToDataUrl, dataUrlToBlob } from "../features/ai/utils/portraitUtils";
@@ -177,8 +179,8 @@ const CharacterEditorPage = () => {
   const [appearanceImages, setAppearanceImages] = useState<string[]>([]);
   const [artStyle, setArtStyle] = useState<ArtStyle>(DEFAULT_ART_STYLE);
   const [accentIndex, setAccentIndex] = useState(0);
-  const [autoSelfieEnabled, setAutoSelfieEnabled] = useState(false);
-  const [autoSelfieFrequency, setAutoSelfieFrequency] = useState(DEFAULT_AUTO_SELFIE_FREQUENCY);
+  // Pictures on their own (2026-12-16), in place of the auto-selfie switch.
+  const [pictures, setPictures] = useState<PictureSettings>(PICTURES_OFF);
   const [emotionPortraitsEnabled, setEmotionPortraitsEnabled] = useState(false);
   const [emotionPortraitImages, setEmotionPortraitImages] = useState<Record<string, string>>({});
   const [customEmotions, setCustomEmotions] = useState<string[]>([]);
@@ -240,8 +242,7 @@ const CharacterEditorPage = () => {
       setAppearanceImages(source.appearanceImages || []);
       setArtStyle(source.artStyle || DEFAULT_ART_STYLE);
       setAccentIndex(findSwatchIndex(source.accent));
-      setAutoSelfieEnabled(source.autoSelfie?.enabled || false);
-      setAutoSelfieFrequency(source.autoSelfie?.frequency ?? DEFAULT_AUTO_SELFIE_FREQUENCY);
+      setPictures(picturesFor(source));
       setEmotionPortraitsEnabled(source.emotionPortraits?.enabled || false);
       setEmotionPortraitImages(source.emotionPortraits?.images || {});
       setCustomEmotions(source.emotionPortraits?.customEmotions || []);
@@ -280,8 +281,7 @@ const CharacterEditorPage = () => {
       setAppearanceImages([]);
       setArtStyle(DEFAULT_ART_STYLE);
       setAccentIndex(0);
-      setAutoSelfieEnabled(false);
-      setAutoSelfieFrequency(DEFAULT_AUTO_SELFIE_FREQUENCY);
+      setPictures(PICTURES_OFF);
       setEmotionPortraitsEnabled(false);
       setEmotionPortraitImages({});
       setCustomEmotions([]);
@@ -501,7 +501,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
       return;
     }
     if (!checkContentRating()) return;
-    dispatch(addCharacter({ name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], autoSelfie: { enabled: autoSelfieEnabled, frequency: autoSelfieFrequency }, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    dispatch(addCharacter({ name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
     navigate("/characters");
   };
 
@@ -519,7 +519,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
     // Spread the stored record first: db.put replaces the whole row, so any
     // field this form doesn't own (memory, pinnedMemory, avatar, creatorNotes)
     // was being wiped on every save.
-    dispatch(updateCharacter({ ...editCharacter, id: editCharacter.id, name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], gallery: editCharacter.gallery, autoSelfie: { enabled: autoSelfieEnabled, frequency: autoSelfieFrequency }, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    dispatch(updateCharacter({ ...editCharacter, id: editCharacter.id, name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], gallery: editCharacter.gallery, pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
     if (options?.stay) {
       toast.success("Character saved");
     } else {
@@ -1348,22 +1348,26 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
                   emotionGenError={emotionGenError}
                 />
           <Card className="p-6">
-              <ToggleSwitch
-                checked={autoSelfieEnabled}
-                onChange={setAutoSelfieEnabled}
-                label="Sends selfies on their own"
-                title="Let this character spontaneously attach a selfie-style picture to their replies, without you asking for one."
-              />
-              {autoSelfieEnabled && (
-                <div className="mt-3 max-w-sm">
-                  <div className="flex justify-between text-xs text-muted-foreground mb-2">
-                    <span>Frequency</span>
-                    <span className="font-mono">{autoSelfieFrequency}%</span>
-                  </div>
-                  <Slider value={autoSelfieFrequency} min={5} max={100} step={5} onChange={setAutoSelfieFrequency} />
-                  <p className="text-xs text-subtle mt-1.5">Chance each of their replies includes a spontaneous selfie - lower saves AI credits.</p>
+              <div data-slot="pictures-on-their-own">
+                <div className="text-sm font-medium text-foreground">Pictures on their own</div>
+                <p className="text-xs text-subtle mt-1">
+                  Now and then they're reminded they can send a picture, and they decide whether the moment calls for one: a selfie or a photo. The narrator can also show the moment, in a picture they don't know about. Fewer saves AI credits.
+                </p>
+                <div className="mt-3">
+                  <SegmentedControl
+                    value={pictures.often}
+                    onChange={(v) => setPictures({ ...pictures, often: v as PictureSettings["often"] })}
+                    options={[{ value: "off", label: "Off" }, { value: "sometimes", label: "Now and then" }, { value: "often", label: "Often" }]}
+                    aria-label="How often pictures come"
+                  />
                 </div>
-              )}
+                {pictures.often !== "off" && (
+                  <div className="mt-3 space-y-2">
+                    <ToggleSwitch checked={pictures.theySend} onChange={(v) => setPictures({ ...pictures, theySend: v })} label="They send pictures" title="They may send a selfie or a photo when it fits the moment." />
+                    <ToggleSwitch checked={pictures.narrator} onChange={(v) => setPictures({ ...pictures, narrator: v })} label="Narrator moments" title="The narrator now and then shows the moment in a picture; the character doesn't know about it." />
+                  </div>
+                )}
+              </div>
           </Card>
                   <Card className="p-6">
                     <WardrobeSection outfits={wardrobe} currentId={currentOutfitId} onChange={(outfits, id) => { setWardrobe(outfits); setCurrentOutfitId(id); }} />

@@ -27,6 +27,10 @@ import { VoiceNote } from "src/components/molecules/VoiceNote";
 import { isSpeechSupported, speak, stopSpeaking, toSpokenText } from "../../features/voice/speech";
 import { useSpeakingFor } from "../../features/voice/useSpeech";
 
+// Chat pictures stay small (2026-12-16), like a messaging app's: tap one
+// to see it full size.
+const CHAT_IMAGE = "w-auto max-w-[min(100%,280px)] max-h-80 object-cover";
+
 // The site a source link points at, for a source with no title (#270).
 const hostOfLink = (url: string): string => {
   try {
@@ -62,6 +66,8 @@ interface ChatMessageProps {
   onDeleteBranch?: (nodeId: string) => void;
   onClearRefusal?: (msg: Message) => void;
   blurMedia?: boolean; // Privacy > Blur NSFW images, for a chat with an NSFW character
+  // Changes when the fullscreen picture closes, so a revealed picture blurs again.
+  reblurKey?: number;
   chapterNumber?: number; // for a summary made by "End chapter": its position among the chapters
   onToggleBookmark?: (msg: Message) => void; // star / unstar (#21)
   onUndoSummary?: (msg: Message) => void; // take a compression or chapter back out
@@ -190,6 +196,7 @@ const ChatMessage = React.memo(({
   onDeleteBranch,
   onClearRefusal,
   blurMedia = false,
+  reblurKey,
   chapterNumber,
   onToggleBookmark,
   onUndoSummary,
@@ -514,6 +521,26 @@ const ChatMessage = React.memo(({
     );
   }
 
+  // A narrator's picture (2026-12-16): the moment shown, centered like
+  // narration, with nobody in the story having sent it.
+  if (msg.narratorPicture) {
+    return (
+      <div data-slot="narrator-picture" className="flex w-full flex-col items-center mt-3.5 mb-1">
+        <span className="font-serif italic text-[12px] text-muted-foreground">The narrator shows the moment</span>
+        {msg.images?.length ? msg.images.map((imgSrc, idx) => (
+          <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
+            <DisplayImage
+              srcContext={imgSrc}
+              alt="Narrator's picture"
+              onClick={() => setFullscreenImage(imgSrc)}
+              className={cn("mt-1.5 rounded-xl cursor-zoom-in hover:opacity-90 transition-opacity", CHAT_IMAGE)}
+            />
+          </NsfwBlur>
+        )) : <div className="mt-1.5 h-40 w-32 animate-pulse rounded-xl bg-muted" aria-label="Drawing the picture" />}
+      </div>
+    );
+  }
+
   if (is("terminal")) {
     if (msg.isRoomEvent) {
       return <div className="mb-4 text-[12px] text-muted-foreground"># {msg.txt}</div>;
@@ -639,17 +666,17 @@ const ChatMessage = React.memo(({
           )}
           {viewOnceBadge}
           {!viewOnceBadge && msg.images && msg.images.map((imgSrc, idx) => (
-            <NsfwBlur key={idx} active={blurMedia} className="w-fit max-w-full">
+            <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
               <DisplayImage
                 srcContext={imgSrc}
                 alt={isUser ? "Sent by you" : "Generated"}
                 onClick={() => setFullscreenImage(imgSrc)}
-                className="mt-2 max-w-full md:max-w-[70%] border border-border-bright cursor-zoom-in hover:opacity-90 transition-opacity"
+                className={cn("mt-2 border border-border-bright cursor-zoom-in hover:opacity-90 transition-opacity", CHAT_IMAGE)}
               />
             </NsfwBlur>
           ))}
           {msg.videos && msg.videos.map((vidSrc, idx) => (
-            <NsfwBlur key={idx} active={blurMedia} className="w-fit max-w-full">
+            <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
               <DisplayVideo
                 srcContext={vidSrc}
                 className="mt-2 max-w-full md:max-w-[70%] border border-border-bright"
@@ -1012,18 +1039,18 @@ const ChatMessage = React.memo(({
           {secretNote}
 
           {viewOnceBadge || (msg.images && msg.images.map((imgSrc, idx) => (
-            <NsfwBlur key={idx} active={blurMedia} className="w-fit max-w-full">
+            <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
               <DisplayImage
                 srcContext={imgSrc}
                 alt={isUser ? "Sent by you" : "Generated"}
                 onClick={() => setFullscreenImage(imgSrc)}
-                className="mt-1.5 max-w-full rounded-xl cursor-zoom-in hover:opacity-90 transition-opacity"
+                className={cn("mt-1.5 rounded-xl cursor-zoom-in hover:opacity-90 transition-opacity", CHAT_IMAGE)}
               />
             </NsfwBlur>
           )))}
 
           {msg.videos && msg.videos.map((vidSrc, idx) => (
-            <NsfwBlur key={idx} active={blurMedia} className="w-fit max-w-full">
+            <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
               <DisplayVideo
                 srcContext={vidSrc}
                 className="mt-1.5 max-w-full rounded-xl"

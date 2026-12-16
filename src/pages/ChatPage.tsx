@@ -15,7 +15,7 @@ import { withoutPictureWarnings } from "../features/ai/utils/imageGeneration";
 import ImageProgressBar from "src/components/molecules/ImageProgressBar";
 import CompressionNote from "src/components/molecules/CompressionNote";
 import type { PictureWorkflowChoice } from "../features/ai/comfyui/sceneRating";
-import { generateAIResponse, drawImage, PendingImage, compressChatHistory, compressChatInBackground, generateAvatarImage, summarizeChapter, generateAssistText, generateBackdropImage } from "../features/aiSlice";
+import { generateAIResponse, drawImage, writeNarratorPicture, PendingImage, compressChatHistory, compressChatInBackground, generateAvatarImage, summarizeChapter, generateAssistText, generateBackdropImage } from "../features/aiSlice";
 import { parseSlashCommand, SLASH_COMMANDS } from "../features/chat/slashCommands";
 import { buildStoryMarkdown, storyFileName } from "../features/chat/storyExport";
 import { CharacterModelOverride, resolveTurnModel } from "../features/ai/modelResolution";
@@ -129,7 +129,10 @@ import AutoReplyModal from "src/components/organisms/AutoReplyModal";
 import PersonaModal from "src/components/organisms/PersonaModal";
 import { FaSearch, FaCompressArrowsAlt, FaDownload, FaClock, FaBolt, FaSlidersH, FaHistory, FaUserCircle, FaTimes, FaUsers, FaBookmark, FaDiceD20, FaLayerGroup, FaGamepad, FaCodeBranch, FaPhoneAlt, FaBookOpen, FaImages, FaTheaterMasks, FaForward, FaGift, FaBalanceScale, FaEye, FaHourglassStart, FaGlobe, FaFilm, FaExchangeAlt, FaPoll } from "react-icons/fa";
 import { Button } from "src/components/atoms/button";
-import { AI, YOU, DEFAULT_AUTO_SELFIE_FREQUENCY, getModelContextWindow, CHARACTER_SWATCHES } from "../utils/constants";
+import { AI, YOU, getModelContextWindow, CHARACTER_SWATCHES } from "../utils/constants";
+import { narratorPictureThisTurn, offerPictureThisTurn, picturesFor } from "../features/chat/ownPictures";
+import type { ChatMessage as AIChatMessage } from "../features/ai/types";
+import type { AppearanceLock } from "../features/ai/utils/appearanceLock";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { Message, Chat, Character, WhatIfChat } from "../types";
 import { stripLeakedBase64 } from "../features/ai/utils/apiUtils";
@@ -869,7 +872,7 @@ const ChatPage = () => {
       lateReplyRef.current = true;
       try {
         await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { leftOnReadUntil: undefined } }));
-        const lastYours = [...messages].reverse().find((m) => m.role === YOU);
+        const lastYours = [...messages].reverse().find((m) => m.role === YOU && !m.isNarration);
         const minutes = lastYours?.timestamp ? (Date.now() - lastYours.timestamp) / 60_000 : 0;
         await sendCharacterFollowup(undefined, buildLateReplyDirective(characterData.name, activePersona?.name?.trim() || "the user", minutes), { answering: true });
       } finally {
@@ -926,6 +929,27 @@ const ChatPage = () => {
     const pending = payloadObj?.pendingImage;
     if (pending) await drawPictureFor(chatId, messageId, pending, speaker, context);
   };
+  // A narrator's picture of the moment (2026-12-16), now and then after a
+  // reply that has no picture of its own: a narration message of its own,
+  // which the characters never get (buildChatHistory leaves it out), so
+  // nobody in the story knows it was shown.
+  const maybeNarratorPicture = async (speaker: Character, before: Message[], payloadObj: any, replyText: string, history: AIChatMessage[], appearanceLocks: AppearanceLock[] | undefined, context: PictureContext) => {
+    if (!chatIdNum || payloadObj?.pendingImage || payloadObj?.images?.length || payloadObj?.videos?.length || payloadObj?.isRefusal) return;
+    if (!narratorPictureThisTurn(picturesFor(speaker), before, speaker.id)) return;
+    const chatId = chatIdNum;
+    const written: any = await dispatch(writeNarratorPicture({
+      characterName: speaker.name, recent: history, reply: replyText, emotion: payloadObj?.emotion, sceneStateNow: currentChat?.sceneState,
+      characterImages: context.characterImages, adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, appearanceLocks,
+      otherRoomCharacters: context.otherRoomCharacters, hideNames: context.hideNames, localImageSettings: speaker.localImageSettings,
+    })).unwrap().catch(() => undefined);
+    if (!written) return;
+    await trackUsage(written.tokenCount, written.costEstimate);
+    if (!written.pending) return;
+    const added = await dispatch(addMessage({ chatId, role: YOU, text: "", isNarration: true, narratorPicture: true, pictureKind: "narrator", imagePrompt: written.pending.prompt, speakerId: speaker.id }));
+    const id = ((added.payload as Message[]) || []).slice(-1)[0]?.id;
+    if (id) await drawPictureFor(chatId, id, written.pending, speaker, context);
+  };
+
   // `choice`: the workflow you picked for this one picture in the edit
   // dialog; otherwise the chat's own, or chosen by the scene.
   const drawPictureFor = async (chatId: number, messageId: string, pending: PendingImage, speaker: Character, context: PictureContext, choice?: PictureWorkflowChoice) => {
@@ -1141,10 +1165,10 @@ const ChatPage = () => {
     const echoesUserImage = lastUserIndex >= 0 && Boolean(freshMessages[lastUserIndex].isImageRequest) && aiMessagesSinceLastUser === 1;
     const echoesUserVideo = lastUserIndex >= 0 && Boolean(freshMessages[lastUserIndex].isVideoRequest) && aiMessagesSinceLastUser === 1;
 
-    const autoSelfieCfg = speaker.autoSelfie;
-    const shouldAutoSelfie = !echoesUserImage && !echoesUserVideo && !!autoSelfieCfg?.enabled &&
-      Math.random() * 100 < (autoSelfieCfg.frequency ?? DEFAULT_AUTO_SELFIE_FREQUENCY);
-    const includeImage = echoesUserImage || shouldAutoSelfie;
+    // Pictures on their own (2026-12-16): the character may send one if it
+    // fits; it's never made to.
+    const offerPicture = !echoesUserImage && !echoesUserVideo && offerPictureThisTurn(picturesFor(speaker), freshMessages, speaker.id);
+    const includeImage = echoesUserImage;
     const includeVideo = echoesUserVideo;
 
     // generateAIResponse's history prep (trimTrailingUserMessages) always pops
@@ -1180,7 +1204,7 @@ const ChatPage = () => {
     const aiResponse = await dispatch(generateAIResponse({
       prompt: followupPrompt,
       history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle,
-      isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, isAutoSelfie: shouldAutoSelfie,
+      isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, offerPicture,
       customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings,
       deferImage: true, sceneStateNow: currentChat?.sceneState,
     }));
@@ -1222,7 +1246,8 @@ const ChatPage = () => {
     // Manual follow-ups go through here too, but they start from a click in
     // a visible tab, so they only notify if the user has left meanwhile.
     notifyIfAway(speaker, notificationText(followupText, followupIsVoiceNote), generatedImages);
-    void afterReplySaved(((aiAddResult.payload as Message[]) || []).slice(-1)[0]?.id, payloadObj, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames });
+    void afterReplySaved(((aiAddResult.payload as Message[]) || []).slice(-1)[0]?.id, payloadObj, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames })
+      .then(() => maybeNarratorPicture(speaker, freshMessages, payloadObj, followupText, history, appearanceLocks, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }));
 
     // Await the refresh before the caller can act on it (e.g. bump followupCount) -
     // otherwise the scheduling effect below can still be looking at the previous
@@ -1565,7 +1590,8 @@ const ChatPage = () => {
     const content = currentChat?.content || [];
     if (content.length === 0) return;
 
-    const lastMessage = content[content.length - 1];
+    // A narrator's picture (2026-12-16) isn't a turn: the reply before it is.
+    const lastMessage = [...content].reverse().find((m) => !m.narratorPicture) || content[content.length - 1];
     if (lastMessage.role !== AI) return;
 
     const lastTimestamp = lastMessage.timestamp || currentChat?.timestamp || Date.now();
@@ -1734,9 +1760,9 @@ const ChatPage = () => {
         followers = lively.followers;
       }
 
-      const autoSelfieCfg = speaker.autoSelfie;
-      const shouldAutoSelfie = !isImageRequest && !isVideoRequest && !!autoSelfieCfg?.enabled &&
-        Math.random() * 100 < (autoSelfieCfg.frequency ?? DEFAULT_AUTO_SELFIE_FREQUENCY);
+      // Pictures on their own (2026-12-16): the character may send one if it
+      // fits; it's never made to.
+      const offerPicture = !isImageRequest && !isVideoRequest && offerPictureThisTurn(picturesFor(speaker), contextMessages, speaker.id);
 
       // A realistic routine (#7): busy or asleep, they take a while to see it.
       const wait = replyDelayMs(speaker.schedule, Date.now(), Math.random, zoneOf(speaker));
@@ -1755,10 +1781,10 @@ const ChatPage = () => {
 
       await recallFor(speaker, [...contextMessages, { role: YOU, txt: text } as Message]);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(contextMessages, speaker, undefined, replyLengthLimit);
-      const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest || shouldAutoSelfie));
+      const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
       // Matches the "(voice note)" mark buildChatHistory puts on the same
       // message, so it's recognized as the prompt and not sent twice.
-      aiPromiseRef.current = dispatch(generateAIResponse({ prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest: isImageRequest || shouldAutoSelfie, isVideoRequest, isAutoSelfie: shouldAutoSelfie, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, offerPicture, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -1796,7 +1822,8 @@ const ChatPage = () => {
           isVoiceNote: replyVoiceNote,
         }));
         notifyIfAway(speaker, notificationText(replyText, replyVoiceNote), generatedImages);
-        void afterReplySaved(((aiAddResult.payload as Message[]) || []).slice(-1)[0]?.id, payloadObj, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames });
+        void afterReplySaved(((aiAddResult.payload as Message[]) || []).slice(-1)[0]?.id, payloadObj, speaker, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames })
+          .then(() => maybeNarratorPicture(speaker, contextMessages, payloadObj, replyText, history, appearanceLocks, { characterImages, characterName, otherRoomCharacters: otherParticipantImages, hideNames }));
 
         if (generatedImages && generatedImages.length > 0) {
           void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...generatedImages] })));
@@ -1840,7 +1867,7 @@ const ChatPage = () => {
     setError(null);
 
     try {
-      const isLastUserMessage = messages[index].role === YOU && messages.slice(index + 1).every(m => m.role !== YOU);
+      const isLastUserMessage = messages[index].role === YOU && messages.slice(index + 1).every(m => m.role !== YOU || m.narratorPicture);
       const { tree, activeLeafId: currentActiveLeafId, content: treeContent } = getOrBuildTree(currentChat);
       const targetNodeId = treeContent[index]?.id;
 
@@ -2397,7 +2424,7 @@ const ChatPage = () => {
     for (let i = treeContent.length - 1; i >= 0; i--) {
       // A compression summary is stored as a user turn, but rewinding to it
       // would delete everything after it.
-      if (treeContent[i].role === YOU && !treeContent[i].isCompressionSummary) {
+      if (treeContent[i].role === YOU && !treeContent[i].isCompressionSummary && !treeContent[i].narratorPicture) {
         targetIndex = i;
         break;
       }

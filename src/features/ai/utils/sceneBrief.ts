@@ -6,7 +6,7 @@
 // (hideNames.ts), the same as the scene the chat model writes.
 
 import type { ChatMessage } from "../types";
-import type { SceneState } from "../../../types";
+import type { PictureKind, SceneState } from "../../../types";
 
 // How many chat lines before the reply go in, and how long each may be.
 export const BRIEF_RECENT_LINES = 4;
@@ -24,7 +24,13 @@ export interface SceneBriefInput {
   // The reply that goes with the picture, and what it says the picture shows.
   reply: string;
   imageContext?: string;
-  selfie: boolean;
+  // The picture's kind (2026-12-16); a bare selfie flag means a selfie or
+  // the user's view, as before.
+  selfie?: boolean;
+  kind?: PictureKind;
+  // How the character feels in the reply ([Emotion: ...]), so the picture
+  // shows the mood of the moment rather than a stock pose.
+  emotion?: string;
 }
 
 const IMAGE_CONTEXT = /\[Image Context:\s*([^\]]+)\]/i;
@@ -44,8 +50,18 @@ const cleanLine = (text: string): string =>
 
 export const imageContextOf = (reply: string): string | undefined => reply.match(IMAGE_CONTEXT)?.[1].trim() || undefined;
 
+// Who is behind the picture, and so how it's framed.
+const BRIEF_FRAMING: Record<PictureKind, (name: string) => string> = {
+  selfie: (name) => `It's a selfie ${name} takes at arm's length and sends.`,
+  photo: (name) => `It's a photo of ${name} that ${name} sends, not a selfie: a mirror shot, one a friend took or on a timer, whichever fits.`,
+  pov: (name) => `It's seen through the user's own eyes: ${name} as the user sees them right now, not a selfie, and the user isn't in it.`,
+  narrator: (name) =>
+    `Nobody is taking a photo, and ${name} doesn't know about this picture: it's the narrator showing the moment, like a film still. If the chat has the user there with ${name} in person, show it through the user's own eyes (the user not shown); if they're apart, show ${name} where they are, unposed and not looking at the camera.`,
+};
+
 export const buildSceneBrief = (input: SceneBriefInput): string => {
-  const { name, look, sceneState, recent, userMessage, reply, selfie } = input;
+  const { name, look, sceneState, recent, userMessage, reply, emotion } = input;
+  const kind: PictureKind = input.kind ?? (input.selfie ? "selfie" : "pov");
   const imageContext = input.imageContext || imageContextOf(reply);
   const lines = recent
     .map((m) => ({ who: m.role === "user" ? "The user" : name, text: clip(cleanLine(m.text)) }))
@@ -67,10 +83,9 @@ export const buildSceneBrief = (input: SceneBriefInput): string => {
     lines.length ? `The last lines of the chat:\n${lines.map((l) => `${l.who}: ${l.text}`).join("\n")}` : "",
     replyText ? `${name}'s reply, which the picture goes with:\n${replyText}` : "",
     imageContext ? `What the picture shows: ${imageContext}` : "",
-    selfie
-      ? `It's a selfie ${name} takes at arm's length.`
-      : `It's seen through the user's own eyes: ${name} as the user sees them right now, not a selfie, and the user isn't in it.`,
-    "Show this one moment as it is now. Anything the chat hasn't settled (the place, the light, the pose) can be chosen to fit the mood.",
+    emotion?.trim() ? `How ${name} feels right now: ${emotion.trim()}. Let the face, pose and light show it.` : "",
+    BRIEF_FRAMING[kind](name),
+    "Show this one moment as it is now: how they look and what they want to get across. Anything the chat hasn't settled (the place, the light, the pose) can be chosen to fit the mood.",
   ]
     .filter(Boolean)
     .join("\n\n");

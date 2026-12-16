@@ -127,6 +127,7 @@ const CharacterPage = () => {
       tags: char.tags || [],
       accent: char.accent,
       autoSelfie: char.autoSelfie,
+      pictures: char.pictures,
     };
 
     const jsonString = JSON.stringify(dataToExport, null, 2);

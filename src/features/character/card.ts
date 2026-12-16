@@ -12,7 +12,7 @@ export const CARD_FIELDS = [
   "intimacy", "secrets", "importantDates", "schedule", "wardrobe", "stickers", "emotionPortraits", "loreEntries",
   "innerThoughts", "writesLetters", "textsFirst", "firstTextLimit", "dreams", "badDays", "dayLogs", "textingSlips",
   "preoccupations", "spreadsRumors", "postsStatuses", "statusPhotos", "viewOncePhotos", "profileChanges",
-  "leavesOnRead", "misremembers", "autoSelfie", "diaryEnabled",
+  "leavesOnRead", "misremembers", "autoSelfie", "pictures", "diaryEnabled",
 ] as const satisfies readonly (keyof Character)[];
 
 type Card = Pick<Character, (typeof CARD_FIELDS)[number]>;

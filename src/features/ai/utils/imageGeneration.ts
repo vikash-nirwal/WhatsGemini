@@ -1,6 +1,6 @@
 import { tagPurpose } from "../../spending/tokenUsage";
 import { nameLabels, namesIn, PersonKind, withoutNames } from "./hideNames";
-import { AISafetySettings, SDImageParams, ArtStyle, LocalImageSettings } from "../../../types";
+import { AISafetySettings, SDImageParams, ArtStyle, LocalImageSettings, PictureKind } from "../../../types";
 import { appendCharacterImages } from "./imageProcessing";
 import { generateSDImage } from "./sdWebuiUtils";
 import { UsageInfo } from "../types";
@@ -262,7 +262,7 @@ export const composeFromSceneBrief = async (
   promptConfig: ProviderRuntimeConfig,
   promptModel: string,
   {
-    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, safetySettings, signal, askRating = false,
+    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false,
   }: {
     brief: string;
     target: ImagePromptTarget;
@@ -270,7 +270,9 @@ export const composeFromSceneBrief = async (
     artStyle?: ArtStyle;
     appearanceLocks?: AppearanceLock[];
     people?: PromptPeople;
-    selfie: boolean;
+    // The picture's kind; a bare selfie flag means a selfie or your view.
+    selfie?: boolean;
+    kind?: PictureKind;
     safetySettings?: AISafetySettings;
     signal?: AbortSignal;
     askRating?: boolean;
@@ -288,7 +290,7 @@ export const composeFromSceneBrief = async (
       baseStyle: imageGenPrompt,
       artStyleClause: ART_STYLE_CLAUSES[artStyle || DEFAULT_ART_STYLE],
       lockInstruction: buildAppearanceLockInstruction(locks),
-      extra: soloRule(labels?.get((people?.references[0] || "").trim()), selfie),
+      extra: soloRule(labels?.get((people?.references[0] || "").trim()), kind ?? Boolean(selfie)),
       safetySettings,
       signal,
       askRating,
@@ -309,14 +311,21 @@ export const composeFromSceneBrief = async (
 
 // The same rule for the prompt writer, who may still find other people in
 // the description: one person, and whose eyes the picture is seen through.
-export const soloRule = (label: string | undefined, selfie: boolean): string => {
+export const soloRule = (label: string | undefined, kind: boolean | PictureKind): string => {
   const who = label || "the main character";
-  return `Only one person is in the picture: ${who}. Leave out everyone else the description mentions, even in the background (for tag-based models, say solo). ${
-    selfie
-      ? `It's a selfie ${who} is taking at arm's length.`
-      : `It's seen through the viewer's own eyes (first-person point of view, POV): ${who} as the viewer sees them, usually looking at the viewer. Not a selfie, and the viewer isn't shown.`
-  }`;
+  const shot = pictureKindOf(kind);
+  const framing: Record<PictureKind, string> = {
+    selfie: `It's a selfie ${who} is taking at arm's length.`,
+    photo: `It's a photo of ${who} that ${who} is sending: a mirror shot, one a friend took, or on a timer, whichever fits; ${who} knows it's being taken. Not a selfie at arm's length, and the viewer isn't shown.`,
+    pov: `It's seen through the viewer's own eyes (first-person point of view, POV): ${who} as the viewer sees them, usually looking at the viewer. Not a selfie, and the viewer isn't shown.`,
+    narrator: `Nobody is taking a photo: it's a still of this moment, like a frame from a film. If the description has the viewer there with ${who} in person, show it through the viewer's own eyes (POV, the viewer not shown); otherwise show ${who} wherever they are, unposed and not looking at the camera.`,
+  };
+  return `Only one person is in the picture: ${who}. Leave out everyone else the description mentions, even in the background (for tag-based models, say solo). ${framing[shot]}`;
 };
+
+// A selfie flag from older callers is a selfie or the viewer's own eyes.
+export const pictureKindOf = (kind: boolean | PictureKind | undefined): PictureKind =>
+  typeof kind === "string" ? kind : kind ? "selfie" : "pov";
 
 // The SCENE and REPLY sections of the in-character call. Older models
 // sometimes answer PROMPT/SUMMARY or skip the labels; whatever comes back,

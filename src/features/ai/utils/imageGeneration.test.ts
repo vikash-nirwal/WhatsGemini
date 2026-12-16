@@ -1,4 +1,4 @@
-import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, ImagePromptRefusedError, parseSceneReply } from "./imageGeneration";
+import { composeFromSceneBrief, composeImagePrompt, soloRule, deriveImagePrompt, generateImage, ImagePromptRefusedError, parseSceneReply } from "./imageGeneration";
 import { resolveImagePromptTarget } from "./imagePromptGuide";
 import { LS_COMFYUI_SETTINGS } from "../comfyui/settings";
 import { ChatProviderAdapter, ContentBlockedError } from "../providers/types";
@@ -295,5 +295,14 @@ describe("composeFromSceneBrief", () => {
     });
     expect(result.refused).toBe(true);
     expect(result.derivedImagePrompt).toBe("");
+  });
+});
+
+describe("soloRule kinds", () => {
+  it("keeps the selfie flag and frames photos and narrator stills", () => {
+    expect(soloRule("the woman", true)).toContain("selfie the woman is taking");
+    expect(soloRule("the woman", false)).toContain("first-person point of view");
+    expect(soloRule("the woman", "photo")).toContain("mirror shot");
+    expect(soloRule("the woman", "narrator")).toContain("Nobody is taking a photo");
   });
 });

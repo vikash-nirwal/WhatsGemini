@@ -127,7 +127,9 @@ export const buildChatHistory = (
   // A god-mode change (#160) is in the truths, not the conversation: sent as
   // a line of narration it read as a scene to answer, and the reply took it
   // over (2026-10-28).
-  for (const msg of messages.filter((m) => !m.isRefusal && !m.godMode)) {
+  // A narrator's picture (2026-12-16) is never sent: the characters don't
+  // know it was shown.
+  for (const msg of messages.filter((m) => !m.isRefusal && !m.godMode && !m.narratorPicture)) {
     const turn = toTurn(msg);
     if (msg.role === YOU && !msg.isNarration && reactionNotes.length > 0) {
       mapped.push({ ...turn, text: `${reactionNotes.join("\n")}\n\n${turn.text}` });

@@ -27,6 +27,14 @@ const CharacterGalleryPage = () => {
   const chats = useWorldChats();
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  // Show or blur every picture at once (2026-12-16); a picture you showed
+  // on its own blurs again when its fullscreen view closes.
+  const [showAll, setShowAll] = useState(false);
+  const [reblurKey, setReblurKey] = useState(0);
+  const closeViewer = () => {
+    setSelectedImage(null);
+    setReblurKey((k) => k + 1);
+  };
 
   useEffect(() => {
     if (characterIdNum) {
@@ -38,6 +46,8 @@ const CharacterGalleryPage = () => {
   const goBackInfo = () => {
     navigate(-1);
   };
+
+  const blurred = Boolean(blurNsfwMedia && character && isNsfwCharacter(character));
 
   const images = useMemo(() => {
     if (!character) return [];
@@ -107,8 +117,8 @@ const CharacterGalleryPage = () => {
         onBack={goBackInfo}
       />
       {/* Fullscreen Image Viewer */}
-      <Dialog open={selectedImage !== null} onOpenChange={(open) => !open && setSelectedImage(null)}>
-        <DialogContent size="full">
+      <Dialog open={selectedImage !== null} onOpenChange={(open) => !open && closeViewer()}>
+        <DialogContent size="full" onClick={(e) => { if (e.target === e.currentTarget) closeViewer(); }}>
           <DialogTitle asChild>
             <span className="sr-only">{character.name}'s gallery image</span>
           </DialogTitle>
@@ -163,6 +173,11 @@ const CharacterGalleryPage = () => {
             {character.name}'s Gallery
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Images generated in conversation with {character.name}.</p>
+          {blurred && images.length > 0 && (
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll}>
+              {showAll ? "Blur all" : "Show all"}
+            </Button>
+          )}
         </div>
 
         {/* Gallery Grid */}
@@ -179,7 +194,7 @@ const CharacterGalleryPage = () => {
                 className="relative aspect-square w-full rounded-lg overflow-hidden bg-muted border border-border shadow-sm cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => setSelectedImage(src)}
               >
-                <NsfwBlur active={blurNsfwMedia && isNsfwCharacter(character)} className="w-full h-full">
+                <NsfwBlur active={blurred} revealAll={showAll} resetKey={reblurKey} className="w-full h-full">
                   <DisplayImage srcContext={src} alt={`${character.name} generated image ${idx + 1}`} className="w-full h-full object-cover" />
                 </NsfwBlur>
               </div>

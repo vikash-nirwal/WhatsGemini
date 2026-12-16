@@ -45,6 +45,10 @@ export interface Message {
   isImpersonated?: boolean; // role AI, but the user wrote it themselves (Impersonate mode) - not a real generation
   godMode?: boolean; // a god-mode change (#160): shown as a narration line, kept as a truth
   isNarration?: boolean; // a /narrate line: neither the user nor a character speaking (stored with role "you")
+  // A narrator's picture of the moment (2026-12-16): stored as narration,
+  // shown as a picture, and never sent to the characters, who don't know it.
+  narratorPicture?: boolean;
+  pictureKind?: PictureKind;
   bookmarked?: boolean; // starred by the user to find again (#21)
   // Heuristically detected out-of-character refusal ("I can't continue this
   // roleplay..."). Kept visible, but left out of the context sent to the
@@ -306,6 +310,17 @@ export interface ImportantDate {
 }
 
 // The scene's tracked state (#9): kept on the chat, updated by each reply.
+// What kind of picture it is (2026-12-16): a selfie or a photo the
+// character sends, the moment through your eyes, or a narrator's still of
+// the moment the character doesn't know about. Sets the picture's framing.
+export type PictureKind = "selfie" | "photo" | "pov" | "narrator";
+
+export interface PictureSettings {
+  often: "off" | "sometimes" | "often";
+  theySend: boolean; // the character may send pictures when it fits
+  narrator: boolean; // the narrator now and then shows the moment
+}
+
 export interface SceneState {
   location?: string;
   time?: string;
@@ -849,6 +864,11 @@ export interface Character {
     enabled: boolean;
     frequency: number; // 1-100, % chance each of the character's own replies spontaneously includes a selfie
   };
+  // Pictures on their own (2026-12-16), in place of autoSelfie: how often
+  // the character is reminded it may send a picture (it decides whether one
+  // fits), and whether the narrator now and then shows the moment. A card
+  // with only autoSelfie reads as theySend (ownPictures.ts picturesFor).
+  pictures?: PictureSettings;
   // Per-emotion portraits (see EMOTIONS in utils/constants.ts) shown in place
   // of the initials avatar as the AI's reported mood shifts, "neutral"
   // included. Keys are a subset of EMOTIONS plus any of this character's own

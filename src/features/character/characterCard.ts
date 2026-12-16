@@ -34,6 +34,7 @@ export interface CharacterCardV2 {
         appearance?: string;
         accent?: [string, string];
         autoSelfie?: Character["autoSelfie"];
+        pictures?: Character["pictures"];
         artStyle?: Character["artStyle"];
         loreEntries?: Character["loreEntries"];
         personalityTraits?: Character["personalityTraits"];
@@ -128,6 +129,7 @@ export const characterToCardV2 = (char: Character): CharacterCardV2 => ({
         appearance: char.appearance,
         accent: char.accent,
         autoSelfie: char.autoSelfie,
+        pictures: char.pictures,
         artStyle: char.artStyle,
         loreEntries: char.loreEntries,
         personalityTraits: char.personalityTraits,
@@ -254,6 +256,7 @@ export const parseCharacterCardJson = (parsed: any): ParsedCharacterCard => {
       appearance: ext.appearance || "",
       accent: ext.accent,
       autoSelfie: ext.autoSelfie,
+      pictures: ext.pictures,
       artStyle: ext.artStyle,
       loreEntries: ext.loreEntries || (bookEntries ? mapCharacterBookEntries(bookEntries) : undefined),
       personalityTraits: ext.personalityTraits,

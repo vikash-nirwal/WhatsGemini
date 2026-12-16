@@ -268,6 +268,13 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
     return () => { cancelled = true; };
   }, []);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
+  // Counts closes of the fullscreen picture: an NSFW picture you revealed to
+  // open it blurs again once it's closed (2026-12-16).
+  const [reblurKey, setReblurKey] = useState(0);
+  const closeFullscreen = useCallback(() => {
+    setFullscreenImage(null);
+    setReblurKey((k) => k + 1);
+  }, []);
   const fullscreenMsg = hostBridge.active ? generatedMessageFor(messages, fullscreenImage, YOU) : undefined;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -379,6 +386,12 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
 
     return sliced;
   }, [messages, startIndex]);
+  // A narrator's picture after a reply (2026-12-16) doesn't end the turn:
+  // the reply before it keeps Continue and its last-message actions.
+  const lastRealIndex = useMemo(() => {
+    for (let k = filteredMessages.length - 1; k >= 0; k--) if (!filteredMessages[k].narratorPicture) return k;
+    return filteredMessages.length - 1;
+  }, [filteredMessages]);
 
   // Texting mode (#6): a reply that arrives while the chat is open is shown
   // one text at a time, with the typing dots in between. Messages already
@@ -1037,7 +1050,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
                     onCopy={handleCopyMessage}
                     onRegenerate={handleRegenerate}
                     onContinue={handleContinue}
-                    isLastMessage={i === filteredMessages.length - 1}
+                    isLastMessage={i === lastRealIndex}
                     onStartEdit={startEdit}
                     setFullscreenImage={setFullscreenImage}
                     siblingInfo={siblingInfo && siblingInfo.total > 1 ? siblingInfo : undefined}
@@ -1045,6 +1058,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
                     onDeleteBranch={onDeleteBranch}
                     onClearRefusal={onClearRefusal ? handleClearRefusal : undefined}
                     blurMedia={blurMedia}
+                    reblurKey={reblurKey}
                     chapterNumber={msg.chapterTitle ? chapterNumbers.get(msg.id || "") : undefined}
                     onToggleBookmark={onToggleBookmark}
                     onUndoSummary={onUndoSummary}
@@ -1422,8 +1436,10 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
 
       {/* Fullscreen Image Modal. Inside a host app (#264) a generated
           picture can go to the host's library from here. */}
-      <Dialog open={fullscreenImage !== null} onOpenChange={(open) => !open && setFullscreenImage(null)}>
-        <DialogContent size="full">
+      <Dialog open={fullscreenImage !== null} onOpenChange={(open) => !open && closeFullscreen()}>
+        {/* The frame fills the screen, so a click beside the picture lands
+            on it rather than the backdrop: that closes it too. */}
+        <DialogContent size="full" data-slot="fullscreen-image" onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
           <DialogTitle asChild>
             <span className="sr-only">Fullscreen image</span>
           </DialogTitle>
