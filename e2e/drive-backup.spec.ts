@@ -17,17 +17,25 @@ test("a backup is encrypted, uploaded to the app folder, and restored with its p
     };
   });
   let stored: Buffer | null = null;
-  let uploadBody = "";
+  let uploadStart = "";
   let auth = "";
+  const pieces: Buffer[] = [];
+  const cors = { "access-control-allow-origin": "*", "access-control-expose-headers": "Location" };
+  // A resumable upload: a POST names the file and gets the upload address,
+  // then PUTs send the file; the last one gets the saved file back.
   await page.route("https://www.googleapis.com/upload/drive/v3/files**", async (route) => {
-    const body = route.request().postDataBuffer()!;
-    uploadBody = body.toString("latin1");
-    auth = (await route.request().allHeaders())["authorization"];
-    // The file part is between its header and the closing boundary.
-    const start = body.indexOf("Content-Type: application/octet-stream\r\n\r\n") + "Content-Type: application/octet-stream\r\n\r\n".length;
-    const end = body.lastIndexOf("\r\n--");
-    stored = body.subarray(start, end);
-    return route.fulfill({ json: { id: "f1", name: "backup.wgbk", createdTime: "2026-10-21T08:00:00Z" } });
+    const request = route.request();
+    if (request.method() === "POST") {
+      uploadStart = request.postData() || "";
+      auth = (await request.allHeaders())["authorization"];
+      return route.fulfill({ status: 200, headers: { ...cors, location: "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=u1" }, body: "" });
+    }
+    pieces.push(request.postDataBuffer()!);
+    const range = (await request.allHeaders())["content-range"];
+    const [, end, total] = range.match(/-(\d+)\/(\d+)$/)!;
+    if (Number(end) + 1 < Number(total)) return route.fulfill({ status: 308, headers: { ...cors, range: `bytes=0-${end}` }, body: "" });
+    stored = Buffer.concat(pieces);
+    return route.fulfill({ headers: cors, json: { id: "f1", name: "backup.wgbk", createdTime: "2026-10-21T08:00:00Z" } });
   });
   await page.route("https://www.googleapis.com/drive/v3/files**", (route) => {
     const url = route.request().url();
@@ -43,8 +51,8 @@ test("a backup is encrypted, uploaded to the app folder, and restored with its p
   await expect(page.getByText("Backed up to Google Drive")).toBeVisible({ timeout: 20_000 });
 
   expect(auth).toBe("Bearer test-token");
-  expect(uploadBody).toContain('"parents":["appDataFolder"]');
-  expect(stored!.subarray(0, 5).toString()).toBe("WGBK1");
+  expect(uploadStart).toContain('"parents":["appDataFolder"]');
+  expect(stored!.subarray(0, 5).toString()).toBe("WGBK2");
   // Encrypted: none of the zip's own file names are readable.
   expect(stored!.toString("latin1")).not.toContain("backup.json");
   expect(stored!.toString("latin1")).not.toContain("Aria");

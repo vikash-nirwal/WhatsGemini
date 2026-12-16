@@ -1,4 +1,5 @@
-import { remapIdArray, remapMessageSpeaker, remapTree } from "./backupService";
+import JSZip from "jszip";
+import { remapIdArray, remapMessageSpeaker, remapTree, zipToBlob } from "./backupService";
 import { Message, ConversationTree } from "../types";
 import { YOU, AI } from "../utils/constants";
 
@@ -73,5 +74,22 @@ describe("remapTree", () => {
     expect(result?.nodes.a.parentId).toBe("root");
     expect(result?.nodes.a.childIds).toEqual(["b"]);
     expect(result?.nodes.b.message.speakerId).toBe(102);
+  });
+});
+
+describe("zipToBlob", () => {
+  it("builds the zip in parts that still open as one archive", async () => {
+    const zip = new JSZip();
+    zip.file("backup.json", JSON.stringify({ chats: [] }));
+    // Bigger than one 8 MB part, so the file is made of several.
+    const big = new Uint8Array(9 * 1024 * 1024).map((_, i) => i % 251);
+    zip.file("media/m1", big);
+    const blob = await zipToBlob(zip);
+    expect(blob.type).toBe("application/zip");
+    const opened = await JSZip.loadAsync(blob);
+    expect(await opened.file("backup.json")!.async("string")).toBe('{"chats":[]}');
+    const back = await opened.file("media/m1")!.async("uint8array");
+    expect(back.length).toBe(big.length);
+    expect(back[1000]).toBe(1000 % 251);
   });
 });

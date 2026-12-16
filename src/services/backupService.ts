@@ -19,6 +19,38 @@ export const BACKUP_ZIP_MEDIA_TYPES = "media-types.json";
 // Read a few at a time, so a big library isn't loaded all at once.
 const MEDIA_BATCH = 20;
 
+// JSZip's own blob output gathers the whole archive into one array before
+// handing it to the browser, and with many pictures or any videos the
+// browser refuses a block that size ("Bug : can't construct the Blob.").
+// Streamed out instead, every few MB becomes a Blob of its own, which the
+// browser keeps outside the page's memory, and the parts make the file.
+const ZIP_PART_BYTES = 8 * 1024 * 1024;
+export const zipToBlob = (zip: JSZip, type = "application/zip"): Promise<Blob> =>
+  new Promise((resolve, reject) => {
+    const parts: Blob[] = [];
+    let pending: Uint8Array[] = [];
+    let pendingBytes = 0;
+    const flush = () => {
+      if (!pending.length) return;
+      parts.push(new Blob(pending as BlobPart[]));
+      pending = [];
+      pendingBytes = 0;
+    };
+    zip
+      .generateInternalStream({ type: "uint8array", streamFiles: true })
+      .on("data", (chunk: Uint8Array) => {
+        pending.push(chunk);
+        pendingBytes += chunk.length;
+        if (pendingBytes >= ZIP_PART_BYTES) flush();
+      })
+      .on("error", reject)
+      .on("end", () => {
+        flush();
+        resolve(new Blob(parts, { type }));
+      })
+      .resume();
+  });
+
 export interface BackupData {
   type: typeof BACKUP_FILE_TYPE;
   version: typeof BACKUP_FILE_VERSION;
@@ -376,7 +408,7 @@ export const getFullBackupZip = async (
   imagesSkipped += mediaIds.length - Object.keys(types).length;
   if (mediaIds.length > 0) zip.file(BACKUP_ZIP_MEDIA_TYPES, JSON.stringify(types));
 
-  const blob = await zip.generateAsync({ type: "blob" });
+  const blob = await zipToBlob(zip);
   return { blob, chats: backupData.chats, characters: backupData.characters, worlds: backupData.worlds || [], adventures: backupData.adventures || [], imagesIncluded, imagesSkipped };
 };
 

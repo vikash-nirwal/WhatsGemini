@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { driveAutoOn, driveBackupDue, lastBackupAt, markBackupDone, settingsFromStorage } from "src/features/backup/autoBackup";
-import { cachedDriveToken, encryptBackup, pruneDriveBackups, rememberedPassphrase, uploadDriveBackup } from "src/services/driveBackup";
+import { cachedDriveToken, encryptBackupBlob, pruneDriveBackups, rememberedPassphrase, uploadDriveBackup } from "src/services/driveBackup";
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 const FIRST_CHECK_MS = 90 * 1000;
@@ -23,7 +23,7 @@ const AutoBackup = () => {
         try {
           const { getFullBackupZip } = await import("src/services/backupService");
           const { blob } = await getFullBackupZip(settingsFromStorage());
-          const sealed = await encryptBackup(await blob.arrayBuffer(), passphrase);
+          const sealed = await encryptBackupBlob(blob, passphrase);
           await uploadDriveBackup(token, sealed, `kindred_backup_${new Date(now).toISOString().replace(/[:.]/g, "-")}.wgbk`);
           await pruneDriveBackups(token).catch(() => 0);
           markBackupDone(now);

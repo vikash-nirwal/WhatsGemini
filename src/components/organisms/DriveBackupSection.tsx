@@ -7,10 +7,10 @@ import { Button } from "src/components/atoms/button";
 import { TextInput } from "src/components/molecules/form-controls";
 import { formatRelativeTime } from "src/utils/formatRelativeTime";
 import {
-  decryptBackup,
+  decryptBackupBlob,
   DriveBackup,
   downloadDriveBackup,
-  encryptBackup,
+  encryptBackupBlob,
   rememberPassphrase,
   getDriveToken,
   KEEP_BACKUPS,
@@ -73,7 +73,7 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({ buildBackup, re
   const handleBackup = () =>
     run("backup", async (token) => {
       const zip = await buildBackup();
-      const sealed = await encryptBackup(await zip.arrayBuffer(), passphrase);
+      const sealed = await encryptBackupBlob(zip, passphrase);
       const name = `kindred_backup_${new Date().toISOString().replace(/[:.]/g, "-")}.wgbk`;
       await uploadDriveBackup(token, sealed, name);
       // Daily backups while the app is open (#198) reuse this visit's passphrase.
@@ -90,7 +90,7 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({ buildBackup, re
     setError(null);
     try {
       const token = await getDriveToken(clientId.trim());
-      const opened = await decryptBackup(await downloadDriveBackup(token, backup.id), passphrase);
+      const opened = await decryptBackupBlob(await downloadDriveBackup(token, backup.id), passphrase);
       await restoreBackup(new File([opened], backup.name.replace(/\.wgbk$/, ".zip"), { type: "application/zip" }));
     } catch (err: any) {
       setError(err?.message || "Couldn't restore that backup.");
