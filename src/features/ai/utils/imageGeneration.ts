@@ -11,7 +11,7 @@ import { ChatProviderAdapter, ContentBlockedError, ImageProviderAdapter, NamedRe
 import { IMAGE_PROVIDERS } from "../providers/registry";
 import { ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../../../utils/constants";
 import { AppearanceLock, applyAppearanceLocks, buildAppearanceLockInstruction } from "./appearanceLock";
-import { buildImagePromptRequest, ImagePromptTarget, parseImagePromptReply } from "./imagePromptGuide";
+import { ADULT_PICTURE_RULE, adultGuideFor, buildImagePromptRequest, ImagePromptTarget, parseImagePromptReply } from "./imagePromptGuide";
 import { RATING_RULE, SceneRating, takeRating } from "../comfyui/sceneRating";
 import { looksLikePromptRefusal, looksLikeRefusal } from "./refusal";
 
@@ -93,6 +93,12 @@ export const withoutPictureWarnings = (text: string): string =>
     .replace(/\n*\[Warning: Image generation failed[^\]]*\]/g, "")
     .replace(/\n*\[Note: the picture was toned down[^\]]*\]/g, "");
 
+// The in-character SCENE in an 18+ chat: the chat model knows the content
+// rule from its system prompt, but still described sex scenes in soft focus,
+// and the prompt writer can only draw what the scene says.
+export const ADULT_SCENE_NOTE =
+  " This is an adult chat: if the moment is nude or sexual, say plainly what is showing and what is happening (bare body parts, the act, the position) instead of softening it or cutting away; if it isn't, don't make it so.";
+
 // Step 1 of an image request: the text model writes the picture's prompt and
 // the character's reply. Two calls, because one call doing both did neither
 // well and, when it broke the PROMPT/SUMMARY format, sent the user's own
@@ -133,7 +139,9 @@ export const deriveImagePrompt = async (
   // auto-selfie; every other picture is seen through the user's eyes.
   selfie = isAutoSelfie || /\bselfies?\b/i.test(prompt),
   // Ask the prompt writer to rate the picture (sceneRating.ts).
-  askRating = false
+  askRating = false,
+  // An 18+ chat: the picture may be as explicit as the scene (ADULT_PICTURE_RULE).
+  adult = false
 ): Promise<ImageDerivationResult> => {
   const lockStyle = target.tags ? "tags" : "sentences";
   // A refusal saved as an earlier picture's prompt isn't redrawn either.
@@ -182,7 +190,7 @@ export const deriveImagePrompt = async (
 Write two sections, formatted exactly like this:
 
 SCENE:
-<What the picture shows, in plain sentences: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}>
+<What the picture shows, in plain sentences: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}${adult ? ADULT_SCENE_NOTE : ""}>
 
 REPLY:
 ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image Context: <short visual description of the picture>] so you can remember what you sent in future turns.>`;
@@ -232,6 +240,7 @@ ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image C
       safetySettings: turnConfig.safetySettings,
       signal,
       askRating,
+      adult,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -262,7 +271,7 @@ export const composeFromSceneBrief = async (
   promptConfig: ProviderRuntimeConfig,
   promptModel: string,
   {
-    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false,
+    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false, adult = false,
   }: {
     brief: string;
     target: ImagePromptTarget;
@@ -276,6 +285,7 @@ export const composeFromSceneBrief = async (
     safetySettings?: AISafetySettings;
     signal?: AbortSignal;
     askRating?: boolean;
+    adult?: boolean; // an 18+ chat (ADULT_PICTURE_RULE)
   }
 ): Promise<Omit<ImageDerivationResult, "derivedSummary">> => {
   const lockStyle = target.tags ? "tags" : "sentences";
@@ -294,6 +304,7 @@ export const composeFromSceneBrief = async (
       safetySettings,
       signal,
       askRating,
+      adult,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -355,12 +366,12 @@ export const composeImagePrompt = async (
   chatAdapter: ChatProviderAdapter,
   chatConfig: ProviderRuntimeConfig,
   model: string,
-  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean }
+  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false, adult = false }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean; adult?: boolean }
 ): Promise<{ prompt: string; params: Record<string, unknown>; usage?: UsageInfo; rating?: SceneRating }> => {
   try {
     tagPurpose("picture-prompt");
     const result = await chatAdapter.generateChat(
-      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, askRating ? RATING_RULE : ""].filter(Boolean).join("\n") }), temperature: 0.7, safetySettings, signal },
+      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, askRating ? RATING_RULE : ""].filter(Boolean).join("\n"), adult }), temperature: 0.7, safetySettings, signal },
       chatConfig
     );
     // The rating tag comes out first, so it never reaches the image model
@@ -385,7 +396,7 @@ export const rewordForTarget = async (
   chatAdapter: ChatProviderAdapter,
   chatConfig: ProviderRuntimeConfig,
   model: string,
-  { prompt, from, to, safetySettings, signal }: { prompt: string; from: ImagePromptTarget; to: ImagePromptTarget; safetySettings?: any; signal?: AbortSignal }
+  { prompt, from, to, safetySettings, signal, adult = false }: { prompt: string; from: ImagePromptTarget; to: ImagePromptTarget; safetySettings?: any; signal?: AbortSignal; adult?: boolean }
 ): Promise<{ prompt: string; usage?: UsageInfo }> => {
   if (from.dialect === to.dialect && from.guide === to.guide) return { prompt };
   try {
@@ -393,10 +404,11 @@ export const rewordForTarget = async (
     const request = [
       `Rewrite this prompt for another image generator: ${to.engine}.`,
       `The prompt, written for ${from.engine}:\n"""\n${prompt.trim()}\n"""`,
-      `How to write it for this model: ${to.guide}`,
+      `How to write it for this model: ${to.guide}${adult ? ` ${adultGuideFor(to.dialect)}` : ""}`,
+      adult ? ADULT_PICTURE_RULE : "",
       "Keep everything it shows: the same people, called the same way ('the woman', 'the man'), their looks, clothes, pose, expression, the setting, lighting and framing. Change only how it's worded. Never give anyone a name.",
       "Reply with only the prompt: no label, quotes or explanation.",
-    ].join("\n\n");
+    ].filter(Boolean).join("\n\n");
     const result = await chatAdapter.generateChat({ model, history: [], prompt: request, temperature: 0.4, safetySettings, signal }, chatConfig);
     const { prompt: reworded } = parseImagePromptReply(takeRating(result.text || "").text, false);
     return { prompt: reworded && !looksLikePromptRefusal(reworded) ? reworded : prompt, usage: result.usage };

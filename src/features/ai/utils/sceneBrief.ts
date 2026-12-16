@@ -11,6 +11,9 @@ import type { PictureKind, SceneState } from "../../../types";
 // How many chat lines before the reply go in, and how long each may be.
 export const BRIEF_RECENT_LINES = 4;
 export const BRIEF_LINE_CHARS = 400;
+// In an 18+ chat a reply's explicit part was often past the cut, so the
+// prompt writer drew the tamer start of it (2026-12-16); lines run longer.
+export const ADULT_BRIEF_LINE_CHARS = 700;
 
 export interface SceneBriefInput {
   name: string;
@@ -31,6 +34,9 @@ export interface SceneBriefInput {
   // How the character feels in the reply ([Emotion: ...]), so the picture
   // shows the mood of the moment rather than a stock pose.
   emotion?: string;
+  // Every character is a confirmed adult (allAdults): the picture may be as
+  // explicit as the scene, and the brief says so.
+  adult?: boolean;
 }
 
 const IMAGE_CONTEXT = /\[Image Context:\s*([^\]]+)\]/i;
@@ -60,21 +66,22 @@ const BRIEF_FRAMING: Record<PictureKind, (name: string) => string> = {
 };
 
 export const buildSceneBrief = (input: SceneBriefInput): string => {
-  const { name, look, sceneState, recent, userMessage, reply, emotion } = input;
+  const { name, look, sceneState, recent, userMessage, reply, emotion, adult } = input;
+  const max = adult ? ADULT_BRIEF_LINE_CHARS : BRIEF_LINE_CHARS;
   const kind: PictureKind = input.kind ?? (input.selfie ? "selfie" : "pov");
   const imageContext = input.imageContext || imageContextOf(reply);
   const lines = recent
-    .map((m) => ({ who: m.role === "user" ? "The user" : name, text: clip(cleanLine(m.text)) }))
+    .map((m) => ({ who: m.role === "user" ? "The user" : name, text: clip(cleanLine(m.text), max) }))
     .filter((l) => l.text)
     .slice(-BRIEF_RECENT_LINES);
-  const said = userMessage ? clip(cleanLine(userMessage)) : "";
+  const said = userMessage ? clip(cleanLine(userMessage), max) : "";
   if (said && !lines.some((l) => l.who === "The user" && l.text === said)) lines.push({ who: "The user", text: said });
-  const replyText = clip(cleanLine(reply), BRIEF_LINE_CHARS * 2);
+  const replyText = clip(cleanLine(reply), max * 2);
 
   const where = [
     sceneState?.location?.trim() && `Where: ${sceneState.location.trim()}`,
     sceneState?.time?.trim() && `When: ${sceneState.time.trim()}`,
-    sceneState?.outfit?.trim() && `${name} is wearing: ${sceneState.outfit.trim()}`,
+    sceneState?.outfit?.trim() && `${name} is wearing: ${sceneState.outfit.trim()}${adult ? " (unless the reply shows them in less, or nothing)" : ""}`,
   ].filter(Boolean);
 
   return [
@@ -86,6 +93,7 @@ export const buildSceneBrief = (input: SceneBriefInput): string => {
     emotion?.trim() ? `How ${name} feels right now: ${emotion.trim()}. Let the face, pose and light show it.` : "",
     BRIEF_FRAMING[kind](name),
     "Show this one moment as it is now: how they look and what they want to get across. Anything the chat hasn't settled (the place, the light, the pose) can be chosen to fit the mood.",
+    adult ? "This is an adult chat between consenting adults. If the moment is nude or sexual, the picture shows it as plainly as the reply does: what is bare, what they're doing and how, not a softer or covered-up version. If it isn't, keep it that way." : "",
   ]
     .filter(Boolean)
     .join("\n\n");

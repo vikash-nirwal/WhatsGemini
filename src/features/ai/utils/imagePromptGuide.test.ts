@@ -1,4 +1,4 @@
-import { buildImagePromptRequest, dialectForCheckpoint, guessStyleCheckpoint, parseImagePromptReply, resolveImagePromptTarget } from "./imagePromptGuide";
+import { ADULT_PICTURE_RULE, buildImagePromptRequest, dialectForCheckpoint, guessStyleCheckpoint, parseImagePromptReply, resolveImagePromptTarget } from "./imagePromptGuide";
 import { LS_COMFYUI_SETTINGS } from "../comfyui/settings";
 
 afterEach(() => localStorage.clear());
@@ -142,5 +142,23 @@ describe("what the user says about a ComfyUI model", () => {
     const adult = resolveImagePromptTarget({ providerId: "comfyui", adultWorkflow: true });
     expect(adult.dialect).toBe("pony");
     expect(adult.engine).toContain("SDXL text to image");
+  });
+});
+
+describe("18+ pictures", () => {
+  const scene = "The woman lies naked on the bed.";
+  it("tells the prompt writer it's adult fiction, with the model's own explicit wording", () => {
+    const pony = buildImagePromptRequest({ target: resolveImagePromptTarget({ providerId: "sdwebui", sdWebuiModel: "ponyDiffusionV6XL" }), scene, adult: true });
+    expect(pony).toContain(ADULT_PICTURE_RULE);
+    expect(pony).toContain("rating_explicit");
+    expect(pony).toMatch(/never .*under 18/i);
+    const flux = buildImagePromptRequest({ target: resolveImagePromptTarget({ providerId: "fal", imageModel: "fal-ai/flux/dev" }), scene, adult: true });
+    expect(flux).toContain("never euphemisms");
+  });
+
+  it("says nothing of it in other chats", () => {
+    const request = buildImagePromptRequest({ target: resolveImagePromptTarget({ providerId: "openai" }), scene });
+    expect(request).not.toContain(ADULT_PICTURE_RULE);
+    expect(request).not.toContain("For explicit content");
   });
 });

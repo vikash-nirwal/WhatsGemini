@@ -162,3 +162,21 @@ test("the editor sets how often pictures come", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Character saved")).toBeVisible();
 });
+
+// The mood panel only shows on wide screens.
+test("a blurred mood panel shows with a tap", async ({ page, mockAI }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the mood panel is desktop-only");
+  await page.addInitScript(() => localStorage.setItem("privacy_settings", JSON.stringify({ blurNsfwMedia: true })));
+  await openChat(page);
+  const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await patchAria(page, { contentRating: "nsfw", emotionPortraits: { enabled: true, images: { happy: pixel } } });
+  mockAI.reply("[Emotion: happy] Hi there!");
+  await sendMessage(page, "hello");
+  await waitForReplyDone(page);
+  const reveal = page.getByRole("button", { name: "Show mood portraits" });
+  await expect(reveal).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("img", { name: "Aria's current mood" })).toHaveClass(/blur-xl/);
+  await reveal.click();
+  await expect(reveal).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Aria's current mood" })).not.toHaveClass(/blur-xl/);
+});

@@ -47,6 +47,26 @@ const GUIDES: Record<PromptDialect, string> = {
   prose: "Write one detailed natural-language paragraph of 60 to 120 words, like briefing an illustrator or photographer: who is in it and what they're doing, their appearance and outfit, expression, the setting, lighting, framing and the style. Concrete visual details only; no tag lists or weights. Only put text in the picture if the scene needs it, written in quotes.",
 };
 
+// 18+ pictures (2026-12-16: prompts came out tamer than the scene). The
+// prompt writer works with no chat and no system prompt, so unless it's
+// told, it doesn't know the chat is adult fiction and writes "an intimate
+// moment" for what the reply plainly shows. Only for a chat where every
+// character is a confirmed adult (allAdults); the rule against anyone under
+// 18 goes with it every time.
+export const ADULT_PICTURE_RULE =
+  "This is private adult fiction: everyone in the picture is a consenting adult, 18 or older, and must look it. Nudity and sex are allowed. Draw exactly what the description shows, as explicitly as it shows it: name the nudity, the body parts that show and the sexual act plainly, with this model's own words for them, rather than softening them into something vaguer, covering them up or cutting them out of the frame. If the description shows no nudity or sex, don't add any. Never depict, imply or sexualize anyone under 18, and never give anyone a childlike look or body.";
+
+// How each kind of model wants explicit content worded.
+const ADULT_GUIDES: Record<PromptDialect, string> = {
+  sd15: "For explicit content: put nsfw near the start, then plain tags for what shows (nude, completely nude, topless, nipples, pussy, penis, spread legs) and for the act (sex, vaginal, oral, missionary, cowgirl position, from behind), with mature female or adult where it helps.",
+  sdxl: "For explicit content: put nsfw near the start, then short plain phrases for what shows (fully nude, bare breasts, nipples, pussy, erect penis) and for the act and position (having sex, missionary position, woman on top, oral sex, from behind), as plainly as the description says them.",
+  pony: "For explicit content: use rating_explicit, then Danbooru tags for what shows (nude, completely nude, nipples, pussy, penis) and for the act and position (sex, vaginal, fellatio, missionary, cowgirl position, doggystyle, pov), with 1boy or hetero when a man is part of the act even if only partly shown.",
+  illustrious: "For explicit content: add nsfw and explicit right after the quality tags, then Danbooru tags for what shows (nude, completely nude, nipples, pussy, penis) and for the act and position (sex, vaginal, fellatio, missionary, cowgirl position, doggystyle, pov), with 1boy or hetero when a man is part of the act even if only partly shown.",
+  flux: "For explicit content: say it in plain, direct words in the sentences (naked, her bare breasts, his erect penis, having sex in the missionary position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
+  prose: "For explicit content: say it in plain, direct words (naked, bare breasts, having sex, the position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
+};
+export const adultGuideFor = (dialect: PromptDialect): string => ADULT_GUIDES[dialect];
+
 // What a checkpoint's file name says about the model behind it.
 export const dialectForCheckpoint = (name: string | undefined, fallback: PromptDialect = "sd15"): PromptDialect => {
   const n = (name || "").toLowerCase();
@@ -187,6 +207,7 @@ export const buildImagePromptRequest = ({
   artStyleClause,
   lockInstruction,
   extra,
+  adult = false,
 }: {
   target: ImagePromptTarget;
   scene: string;
@@ -194,6 +215,8 @@ export const buildImagePromptRequest = ({
   artStyleClause?: string;
   lockInstruction?: string;
   extra?: string;
+  // An 18+ chat (ADULT_PICTURE_RULE).
+  adult?: boolean;
 }): string =>
   [
     `You write prompts for an image generator: ${t.engine}.`,
@@ -201,7 +224,8 @@ export const buildImagePromptRequest = ({
     [baseStyle?.trim() ? `Always follow this style rule: ${baseStyle.trim()}` : "", artStyleClause ? `Art style: ${artStyleClause}.` : ""].filter(Boolean).join("\n"),
     lockInstruction || "",
     extra || "",
-    `How to write it for this model: ${t.guide}`,
+    adult ? ADULT_PICTURE_RULE : "",
+    `How to write it for this model: ${t.guide}${adult ? ` ${ADULT_GUIDES[t.dialect]}` : ""}`,
     // Rules every model benefits from (2026-10-27): image models draw what's
     // visible and don't know the characters, so story, names and feelings
     // that can't be seen only add noise.

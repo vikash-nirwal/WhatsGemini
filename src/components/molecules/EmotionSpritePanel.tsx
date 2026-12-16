@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { FaTimes } from "react-icons/fa";
 import { DisplayImage } from "./DisplayImage";
 import { useColorTheme } from "src/hooks/useColorTheme";
@@ -16,6 +16,22 @@ interface EmotionSpritePanelProps {
   onClose?: () => void; // renders a close control docked inside the panel itself when provided
   blurred?: boolean; // Privacy > Blur NSFW images
 }
+
+// The blur over a portrait, and the tap that lifts it (2026-12-16: there was
+// no way to see the panel short of turning blurring off everywhere). One tap
+// shows every portrait in the panel until the chat is left: the parent keys
+// the panel by chat, so the next chat starts blurred again. The rest of the
+// panel stays click-through; only this button takes the tap.
+const RevealOverlay: React.FC<{ onReveal: () => void }> = ({ onReveal }) => (
+  <button
+    type="button"
+    onClick={onReveal}
+    className="pointer-events-auto absolute inset-0 flex items-center justify-center text-white text-xs font-medium bg-black/20"
+    aria-label="Show mood portraits"
+  >
+    Tap to show
+  </button>
+);
 
 // Docks the room's current mood portraits beside the chat, larger than the
 // per-message avatar - a SillyTavern-style presence rather than a UI
@@ -50,8 +66,11 @@ interface EmotionSpritePanelProps {
 // Stacked vertically (not a side-by-side row) so a group room's whole roster
 // stays readably sized as it grows - `overflow-y-auto` lets extra characters
 // scroll instead of every portrait shrinking to fit one screen's height.
-const EmotionSpritePanel: React.FC<EmotionSpritePanelProps> = ({ sprites, showNames, onClose, blurred }) => {
+const EmotionSpritePanel: React.FC<EmotionSpritePanelProps> = ({ sprites, showNames, onClose, blurred: blurSetting }) => {
   const { is } = useColorTheme();
+  const [revealed, setRevealed] = useState(false);
+  const blurred = Boolean(blurSetting) && !revealed;
+  const reveal = () => setRevealed(true);
   if (sprites.length === 0) return null;
   const namesOn = showNames ?? sprites.length > 1;
 
@@ -76,12 +95,13 @@ const EmotionSpritePanel: React.FC<EmotionSpritePanelProps> = ({ sprites, showNa
         </div>
         {sprites.map((sprite, i) => (
           <div key={i} className="flex-none border border-border-bright p-2 flex flex-col gap-2.5">
-            <div className="aspect-[3/4] overflow-hidden flex items-end justify-center">
+            <div className="relative aspect-[3/4] overflow-hidden flex items-end justify-center">
               <DisplayImage
                 srcContext={sprite.imageSrc}
                 alt={`${sprite.characterName || "Character"}'s current mood`}
                 className={`max-w-full max-h-full object-contain object-bottom${blurred ? " blur-xl" : ""}`}
               />
+              {blurred && <RevealOverlay onReveal={reveal} />}
             </div>
             <div className="flex items-center justify-between gap-2 min-w-0">
               <span className="text-xs font-bold text-foreground truncate">{sprite.characterName}</span>
@@ -120,11 +140,14 @@ const EmotionSpritePanel: React.FC<EmotionSpritePanelProps> = ({ sprites, showNa
               {sprite.emotion && <span className="text-[11px] font-medium text-subtle capitalize">{sprite.emotion}</span>}
             </div>
           )}
-          <DisplayImage
-            srcContext={sprite.imageSrc}
-            alt={`${sprite.characterName || "Character"}'s current mood`}
-            className={`w-full max-h-[42vh] object-contain object-bottom${blurred ? " blur-xl" : ""}`}
-          />
+          <div className="relative w-full">
+            <DisplayImage
+              srcContext={sprite.imageSrc}
+              alt={`${sprite.characterName || "Character"}'s current mood`}
+              className={`w-full max-h-[42vh] object-contain object-bottom${blurred ? " blur-xl" : ""}`}
+            />
+            {blurred && <RevealOverlay onReveal={reveal} />}
+          </div>
         </div>
       ))}
     </aside>

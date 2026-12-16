@@ -119,7 +119,8 @@ const promptForWorkflow = async (
   const to = resolveImagePromptTarget({ ...targetInput, adultWorkflow: true });
   if (from.dialect === to.dialect && from.guide === to.guide) return { prompt };
   const writer = await pictureWriterFor(settings);
-  const out = await rewordForTarget(writer.adapter, writer.config, writer.model, { prompt, from, to, safetySettings: settings.safetySettings, signal });
+  // Only the 18+ workflow gets here, and it only runs for an all-adult chat.
+  const out = await rewordForTarget(writer.adapter, writer.config, writer.model, { prompt, from, to, safetySettings: settings.safetySettings, signal, adult: true });
   return { ...out, providerId: writer.providerId, model: writer.model };
 };
 
@@ -446,7 +447,7 @@ export const generateAIResponse = createAsyncThunk(
           chatAdapter, chatConfig, selectedModel, turnConfig, historyForSdk, fullPrompt,
           imageSettings.imageGenPrompt, pictureTarget,
           existingImagePrompt, existingImageParams, signal, isCharacterInitiated, isAutoSelfie, artStyle, ownLocks,
-          promptPeople, undefined, !isVideoRequest && ratingWanted(imageProviderId, adultImages)
+          promptPeople, undefined, !isVideoRequest && ratingWanted(imageProviderId, adultImages), Boolean(adultImages)
         );
         trackUsage(derivation.usage, chatProviderId, selectedModel);
         response = derivation.derivedSummary;
@@ -621,11 +622,13 @@ export const generateAIResponse = createAsyncThunk(
           reply: replyText,
           kind: pictureKind,
           emotion,
+          adult: adultImages,
         });
         const written = await composeFromSceneBrief(briefWriter.adapter, briefWriter.config, briefWriter.model, {
           brief, target: pictureTarget, imageGenPrompt: imageSettings.imageGenPrompt, artStyle, appearanceLocks: ownLocks, people: promptPeople,
           kind: pictureKind, safetySettings: settings.safetySettings, signal,
           askRating: !isVideoRequest && ratingWanted(imageProviderId, adultImages),
+          adult: adultImages,
         });
         trackUsage(written.usage, briefWriter.providerId, briefWriter.model);
         replyText += await usePicturePrompt(written);
@@ -728,6 +731,7 @@ export const writeNarratorPicture = createAsyncThunk(
         reply,
         kind: "narrator",
         emotion,
+        adult: adultImages,
       });
       const ownLocks = appearanceLocks ? appearanceLocks.filter((l) => l.name.trim() === characterName.trim()) : appearanceLocks;
       const written = await composeFromSceneBrief(writer.adapter, writer.config, writer.model, {
@@ -742,6 +746,7 @@ export const writeNarratorPicture = createAsyncThunk(
         },
         kind: "narrator", safetySettings: settings.safetySettings, signal,
         askRating: ratingWanted(imageSettings.imageProvider, adultImages),
+        adult: adultImages,
       });
       const usage = written.usage;
       const pricing = getModelPricing(writer.providerId, writer.model);

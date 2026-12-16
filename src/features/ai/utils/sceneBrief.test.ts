@@ -1,4 +1,4 @@
-import { buildSceneBrief, BRIEF_RECENT_LINES, imageContextOf, pictureReplyNote } from "./sceneBrief";
+import { ADULT_BRIEF_LINE_CHARS, buildSceneBrief, BRIEF_LINE_CHARS, BRIEF_RECENT_LINES, imageContextOf, pictureReplyNote } from "./sceneBrief";
 
 const recent = Array.from({ length: 10 }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", text: `line ${i}` }));
 
@@ -67,5 +67,23 @@ describe("picture kinds in the brief", () => {
     expect(buildSceneBrief({ ...base, kind: "narrator" })).toContain("Aria doesn't know about this picture");
     expect(buildSceneBrief({ ...base, kind: "pov" })).toContain("through the user's own eyes");
     expect(buildSceneBrief({ ...base, kind: "selfie" })).toContain("How Aria feels right now: sad");
+  });
+});
+
+describe("the brief for an 18+ chat", () => {
+  const long = `${"She leans in close. ".repeat(50)}Then she drops the towel.`;
+  it("keeps more of the reply and asks for the moment as plainly as it's told", () => {
+    const brief = buildSceneBrief({ name: "Aria", recent: [], reply: long, sceneState: { outfit: "a towel" }, adult: true });
+    expect(long.length).toBeGreaterThan(BRIEF_LINE_CHARS * 2);
+    expect(long.length).toBeLessThan(ADULT_BRIEF_LINE_CHARS * 2);
+    expect(brief).toContain("drops the towel");
+    expect(brief).toContain("unless the reply shows them in less");
+    expect(brief).toContain("adult chat between consenting adults");
+  });
+
+  it("stays as it was otherwise", () => {
+    const brief = buildSceneBrief({ name: "Aria", recent: [], reply: long, sceneState: { outfit: "a towel" } });
+    expect(brief).not.toContain("drops the towel");
+    expect(brief).not.toContain("adult chat");
   });
 });

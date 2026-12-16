@@ -161,6 +161,17 @@ describe("a refused prompt", () => {
   });
 });
 
+describe("composeImagePrompt in an 18+ chat", () => {
+  it("gives the prompt writer the adult rule only when the chat is 18+", async () => {
+    const adult: string[] = [];
+    await composeImagePrompt(fakeAdapter(["1girl, nude"], adult), {} as any, "m", { target: SDXL_COMFY, scene: "a bath", adult: true });
+    expect(adult[0]).toContain("private adult fiction");
+    const plain: string[] = [];
+    await composeImagePrompt(fakeAdapter(["1girl, cafe"], plain), {} as any, "m", { target: SDXL_COMFY, scene: "a cafe" });
+    expect(plain[0]).not.toContain("private adult fiction");
+  });
+});
+
 describe("deriveImagePrompt with a locked look", () => {
   it("tells the prompt writer the locked look and keeps its wording when it complied", async () => {
     const seen: string[] = [];

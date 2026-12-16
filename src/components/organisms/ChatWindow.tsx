@@ -1244,7 +1244,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
       </div>
 
       {emotionPanelEnabled && dockedSprites.length > 0 && (
-        <EmotionSpritePanel sprites={dockedSprites} blurred={blurMedia} onClose={() => dispatch(setEmotionPanelEnabled(false))} />
+        <EmotionSpritePanel key={chatId ?? "none"} sprites={dockedSprites} blurred={blurMedia} onClose={() => dispatch(setEmotionPanelEnabled(false))} />
       )}
       {/* A full-screen mood flash is exactly what a blurred-media user doesn't want. */}
       {!blurMedia && <EmotionPopup trigger={popupTrigger} durationMs={emotionPopupDuration} />}
