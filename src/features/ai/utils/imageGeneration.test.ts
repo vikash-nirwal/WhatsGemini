@@ -346,3 +346,37 @@ describe("rewordForTarget", () => {
     expect((await rewordForTarget(fakeAdapter(["I can't help with that."], []), {} as any, "m", { prompt: "p", from: flux, to: pony() })).prompt).toBe("p");
   });
 });
+
+describe("composeImagePrompt for a series of shots", () => {
+  it("returns every shot with its own rating, the first as the prompt", async () => {
+    const seen: string[] = [];
+    const out = await composeImagePrompt(fakeAdapter(["SHOT 1:\n1girl, towel\n[Rating: unsure]\nSHOT 2:\n1girl, nude, bath\n[Rating: explicit]"], seen), {} as any, "m", { target: SDXL_COMFY, scene: "a bath", askRating: true, shots: 2 });
+    expect(seen[0]).toContain("After each shot's prompt");
+    expect(out.prompt).toBe("1girl, towel");
+    expect(out.rating).toBe("unsure");
+    expect(out.shots).toEqual([{ prompt: "1girl, towel", rating: "unsure" }, { prompt: "1girl, nude, bath", rating: "explicit" }]);
+  });
+
+  it("is one picture when the writer gave only one shot", async () => {
+    const out = await composeImagePrompt(fakeAdapter(["1girl, cafe"], []), {} as any, "m", { target: SDXL_COMFY, scene: "a cafe", shots: 3 });
+    expect(out.prompt).toBe("1girl, cafe");
+    expect(out.shots).toBeUndefined();
+  });
+
+  it("still throws on a refusal", async () => {
+    await expect(composeImagePrompt(fakeAdapter(["I cannot create a sexually explicit image prompt."], []), {} as any, "m", { target: SDXL_COMFY, scene: "a cafe", shots: 2 })).rejects.toBeInstanceOf(ImagePromptRefusedError);
+  });
+});
+
+describe("deriveImagePrompt for a series", () => {
+  it("asks the scene to unfold, and redraws every saved shot", async () => {
+    const seen: string[] = [];
+    const written = await deriveImagePrompt(fakeAdapter([SCENE_REPLY, "SHOT 1:\n1girl, cafe window\nSHOT 2:\n1girl, cafe door"], seen), {} as any, "m", {}, [], "Send me a selfie", "", SDXL_COMFY, undefined, undefined, undefined, false, false, undefined, [], undefined, undefined, false, { shots: 2 });
+    expect(seen[0]).toContain("a series of 2 shots a few moments apart");
+    expect(written.shots?.map((s) => s.prompt)).toEqual(["1girl, cafe window", "1girl, cafe door"]);
+
+    const redrawn = await deriveImagePrompt(fakeAdapter([], []), {} as any, "m", {}, [], "again", "", SDXL_COMFY, "1girl, cafe window", undefined, undefined, false, false, undefined, [], undefined, undefined, false, { existingShots: written.shots });
+    expect(redrawn.derivedImagePrompt).toBe("1girl, cafe window");
+    expect(redrawn.shots?.map((s) => s.prompt)).toEqual(["1girl, cafe window", "1girl, cafe door"]);
+  });
+});

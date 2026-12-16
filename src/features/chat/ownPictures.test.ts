@@ -47,3 +47,10 @@ describe("extractSendPicture", () => {
     expect(extractSendPicture("no picture here")).toEqual({ text: "no picture here" });
   });
 });
+
+describe("shots per picture", () => {
+  it("keeps a series setting, and drops one shot as the default", () => {
+    expect(picturesFor({ pictures: { frequency: 50, theySend: true, narrator: false, shots: 3 } }).shots).toBe(3);
+    expect(picturesFor({ pictures: { frequency: 50, theySend: true, narrator: false, shots: 1 } }).shots).toBeUndefined();
+  });
+});

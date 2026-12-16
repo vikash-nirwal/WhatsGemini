@@ -1,4 +1,5 @@
-import { ADULT_PICTURE_RULE, buildImagePromptRequest, dialectForCheckpoint, guessStyleCheckpoint, parseImagePromptReply, resolveImagePromptTarget } from "./imagePromptGuide";
+import { takeRating } from "../comfyui/sceneRating";
+import { ADULT_PICTURE_RULE, parseShotsReply, buildImagePromptRequest, dialectForCheckpoint, guessStyleCheckpoint, parseImagePromptReply, resolveImagePromptTarget } from "./imagePromptGuide";
 import { LS_COMFYUI_SETTINGS } from "../comfyui/settings";
 
 afterEach(() => localStorage.clear());
@@ -160,5 +161,35 @@ describe("18+ pictures", () => {
     const request = buildImagePromptRequest({ target: resolveImagePromptTarget({ providerId: "openai" }), scene });
     expect(request).not.toContain(ADULT_PICTURE_RULE);
     expect(request).not.toContain("For explicit content");
+  });
+});
+
+describe("a series of shots", () => {
+  const sdxl = resolveImagePromptTarget({ providerId: "openai" });
+  it("asks for every shot under its own label, moving the moment on", () => {
+    const request = buildImagePromptRequest({ target: sdxl, scene: "She gets ready for the party.", shots: 3 });
+    expect(request).toContain("a series of 3 shots of the same scene");
+    expect(request).toMatch(/SHOT 1:\n<the prompt>\nSHOT 2:\n<the prompt>\nSHOT 3:\n<the prompt>/);
+    expect(buildImagePromptRequest({ target: sdxl, scene: "A cat." })).not.toContain("SHOT 1:");
+  });
+
+  it("puts one PARAMS object after every shot for SD WebUI", () => {
+    const request = buildImagePromptRequest({ target: resolveImagePromptTarget({ providerId: "sdwebui" }), scene: "A cat.", shots: 2 });
+    expect(request).toContain("SHOT 2:\n<the prompt>\nPARAMS:\n<one JSON object for every shot");
+  });
+
+  it("reads the shots, their ratings and the params back", () => {
+    const reply = 'Here are the shots:\nSHOT 1:\n1girl, mirror, dress\n[Rating: safe]\n**SHOT 2:**\n1girl, mirror, lipstick\n[Rating: unsure]\nSHOT 3:\n1girl, doorway, coat\nPARAMS:\n{"steps": 30}';
+    const { shots, params } = parseShotsReply(reply, true, takeRating);
+    expect(shots).toEqual([
+      { prompt: "1girl, mirror, dress", rating: "safe" },
+      { prompt: "1girl, mirror, lipstick", rating: "unsure" },
+      { prompt: "1girl, doorway, coat", rating: undefined },
+    ]);
+    expect(params).toEqual({ steps: 30 });
+  });
+
+  it("takes a reply without labels as one shot", () => {
+    expect(parseShotsReply("1girl, mirror", false, takeRating).shots).toEqual([{ prompt: "1girl, mirror", rating: undefined }]);
   });
 });

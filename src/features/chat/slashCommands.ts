@@ -14,13 +14,13 @@ export const SLASH_COMMANDS: SlashCommandInfo[] = [
   { name: "scene", usage: "/scene the rooftop at night", description: "Move the story to a new scene" },
   { name: "narrate", usage: "/narrate The rain stops.", description: "Add a narrator line (no reply)" },
   { name: "ooc", usage: "/ooc be more playful", description: "An out-of-character direction to the AI" },
-  { name: "image", usage: "/image us at the beach", description: "Ask for a picture with this message" },
+  { name: "image", usage: "/image us at the beach", description: "Ask for a picture with this message; /image 3 ... for a series of 3 shots (ComfyUI and SD WebUI)" },
   { name: "summarize", usage: "/summarize", description: "Summarize older messages to save tokens" },
   { name: "help", usage: "/help", description: "List these commands" },
 ];
 
 export type SlashAction =
-  | { kind: "send"; text: string; isImageRequest?: boolean }
+  | { kind: "send"; text: string; isImageRequest?: boolean; shots?: number }
   | { kind: "narrate"; text: string }
   | { kind: "summarize" }
   | { kind: "help" }
@@ -58,6 +58,15 @@ export const describeRoll = (roll: DiceRoll): string => {
 // Returns null when the text isn't a command at all (doesn't start with "/"),
 // so ordinary messages - and things like "/me" typos - aren't swallowed:
 // an unknown command comes back as an error to show, not a silent send.
+// "/image 3 her getting ready" asks for a series of 3 shots of the scene
+// (2026-12-17); local image providers only, so elsewhere it's one picture.
+// Only 2 to 4 is a count: "/image 1990s diner" or "/image 10 cats" stay
+// as written.
+const imageCommand = (rest: string): SlashAction => {
+  const counted = rest.match(/^([2-4])\s+(\S[\s\S]*)$/);
+  return counted ? { kind: "send", text: counted[2], isImageRequest: true, shots: Number(counted[1]) } : { kind: "send", text: rest, isImageRequest: true };
+};
+
 export const parseSlashCommand = (input: string, random: () => number = Math.random): SlashAction | null => {
   const text = input.trim();
   if (!text.startsWith("/")) return null;
@@ -90,7 +99,7 @@ export const parseSlashCommand = (input: string, random: () => number = Math.ran
       return { kind: "narrate", text: rest };
     case "image":
       if (!rest) return { kind: "error", message: "Describe the picture, e.g. /image us at the beach." };
-      return { kind: "send", text: rest, isImageRequest: true };
+      return imageCommand(rest);
     case "summarize":
       return { kind: "summarize" };
     case "help":

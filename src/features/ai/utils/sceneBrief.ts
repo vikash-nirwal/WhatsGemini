@@ -37,6 +37,9 @@ export interface SceneBriefInput {
   // Every character is a confirmed adult (allAdults): the picture may be as
   // explicit as the scene, and the brief says so.
   adult?: boolean;
+  // A series of this many shots (2026-12-17): the brief asks how the moment
+  // unfolds across them.
+  shots?: number;
 }
 
 const IMAGE_CONTEXT = /\[Image Context:\s*([^\]]+)\]/i;
@@ -66,7 +69,7 @@ const BRIEF_FRAMING: Record<PictureKind, (name: string) => string> = {
 };
 
 export const buildSceneBrief = (input: SceneBriefInput): string => {
-  const { name, look, sceneState, recent, userMessage, reply, emotion, adult } = input;
+  const { name, look, sceneState, recent, userMessage, reply, emotion, adult, shots = 1 } = input;
   const max = adult ? ADULT_BRIEF_LINE_CHARS : BRIEF_LINE_CHARS;
   const kind: PictureKind = input.kind ?? (input.selfie ? "selfie" : "pov");
   const imageContext = input.imageContext || imageContextOf(reply);
@@ -93,6 +96,7 @@ export const buildSceneBrief = (input: SceneBriefInput): string => {
     emotion?.trim() ? `How ${name} feels right now: ${emotion.trim()}. Let the face, pose and light show it.` : "",
     BRIEF_FRAMING[kind](name),
     "Show this one moment as it is now: how they look and what they want to get across. Anything the chat hasn't settled (the place, the light, the pose) can be chosen to fit the mood.",
+    shots > 1 ? `The picture is a series of ${shots} shots of this moment, a few moments apart, following it as it unfolds from what the reply describes.` : "",
     adult ? "This is an adult chat between consenting adults. If the moment is nude or sexual, the picture shows it as plainly as the reply does: what is bare, what they're doing and how, not a softer or covered-up version. If it isn't, keep it that way." : "",
   ]
     .filter(Boolean)

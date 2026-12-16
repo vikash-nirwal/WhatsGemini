@@ -4,7 +4,9 @@ import { addCharacter, updateCharacter } from "../features/characterSlice";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { FaUpload, FaEdit, FaPlus, FaArrowLeft, FaArrowRight, FaCheck, FaCrop, FaSlidersH } from "react-icons/fa";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { Character, CharacterSchedule, CharacterHome, CharacterVoice, WritingStyle, LoreEntry, ArtStyle, ContentRating, LocalImageSettings, ImportantDate, Outfit, IntimacyProfile, CharacterSecret } from "../types";
+import { presetById } from "../features/ai/imagePresets";
+import { LOCAL_IMAGE_PROVIDERS } from "../features/ai/utils/pictureSeries";
+import { MAX_SHOTS, Character, CharacterSchedule, CharacterHome, CharacterVoice, WritingStyle, LoreEntry, ArtStyle, ContentRating, LocalImageSettings, ImportantDate, Outfit, IntimacyProfile, CharacterSecret } from "../types";
 import { dbService } from "../services/dbService";
 import { generateAssistText, generateAssistTextWithImage, generateAvatarImage } from "../features/aiSlice";
 import { buildVisualTagsDraftPrompt, cleanVisualTags } from "../features/ai/utils/appearanceLock";
@@ -146,6 +148,7 @@ const CharacterEditorPage = () => {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const characters = useAppSelector((state) => state.character.characters);
   const loading = useAppSelector((state) => state.character.loading);
+  const appImageProvider = useAppSelector((state) => state.settings.imageProvider);
   const portraitSaveSize = useAppSelector((state) => parseSize(state.settings.portraitSaveSize));
   const portraitResizeEnabled = useAppSelector((state) => state.settings.portraitResizeEnabled);
 
@@ -1362,6 +1365,18 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
                   <div className="mt-3 space-y-2">
                     <ToggleSwitch checked={pictures.theySend} onChange={(v) => setPictures({ ...pictures, theySend: v })} label="They send pictures" title="They send it and choose: a selfie or a photo, showing how they look and feel right now." />
                     <ToggleSwitch checked={pictures.narrator} onChange={(v) => setPictures({ ...pictures, narrator: v })} label="Narrator moments" title="Now and then the narrator shows the moment instead, in a picture the character doesn't know about." />
+                  </div>
+                )}
+                {/* Series of shots (2026-12-17): local image providers only, so
+                    it shows only when this character's pictures are drawn locally. */}
+                {pictures.frequency > 0 && LOCAL_IMAGE_PROVIDERS.includes(presetById(imagePresetId)?.provider ?? appImageProvider) && (
+                  <div className="mt-3 max-w-sm" data-slot="pictures-shots">
+                    <div className="flex justify-between text-xs text-muted-foreground mb-2">
+                      <span>Shots per picture</span>
+                      <span className="font-mono" data-testid="pictures-shots">{(pictures.shots || 1) === 1 ? "1 picture" : `${pictures.shots} shots`}</span>
+                    </div>
+                    <Slider value={pictures.shots || 1} min={1} max={MAX_SHOTS} step={1} onChange={(shots) => setPictures({ ...pictures, shots: shots > 1 ? shots : undefined })} />
+                    <p className="text-xs text-subtle mt-1.5">More than one gives a short series of the same scene, a few moments apart. Each shot takes the full drawing time.</p>
                   </div>
                 )}
               </div>

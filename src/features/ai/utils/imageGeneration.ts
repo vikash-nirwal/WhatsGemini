@@ -1,6 +1,6 @@
 import { tagPurpose } from "../../spending/tokenUsage";
 import { nameLabels, namesIn, PersonKind, withoutNames } from "./hideNames";
-import { AISafetySettings, SDImageParams, ArtStyle, LocalImageSettings, PictureKind } from "../../../types";
+import { AISafetySettings, SDImageParams, ArtStyle, ImageShot, LocalImageSettings, PictureKind } from "../../../types";
 import { appendCharacterImages } from "./imageProcessing";
 import { generateSDImage } from "./sdWebuiUtils";
 import { UsageInfo } from "../types";
@@ -11,8 +11,8 @@ import { ChatProviderAdapter, ContentBlockedError, ImageProviderAdapter, NamedRe
 import { IMAGE_PROVIDERS } from "../providers/registry";
 import { ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../../../utils/constants";
 import { AppearanceLock, applyAppearanceLocks, buildAppearanceLockInstruction } from "./appearanceLock";
-import { ADULT_PICTURE_RULE, adultGuideFor, buildImagePromptRequest, ImagePromptTarget, parseImagePromptReply } from "./imagePromptGuide";
-import { RATING_RULE, SceneRating, takeRating } from "../comfyui/sceneRating";
+import { ADULT_PICTURE_RULE, adultGuideFor, buildImagePromptRequest, ImagePromptTarget, parseImagePromptReply, parseShotsReply } from "./imagePromptGuide";
+import { RATING_RULE, SceneRating, SHOT_RATING_RULE, takeRating } from "../comfyui/sceneRating";
 import { looksLikePromptRefusal, looksLikeRefusal } from "./refusal";
 
 // A room's OTHER participants (never the speaking character, who is passed
@@ -50,6 +50,9 @@ export interface ImageDerivationResult {
   // How explicit the prompt writer says the picture is, when it was asked
   // (an 18+ ComfyUI workflow to choose, comfyui/sceneRating.ts).
   rating?: SceneRating;
+  // A series of shots (seriesRule): every shot, the first being
+  // derivedImagePrompt, each with its own rating. Missing for one picture.
+  shots?: ImageShot[];
 }
 
 // Everyone a picture's prompt may name, for keeping names from the prompt
@@ -140,8 +143,10 @@ export const deriveImagePrompt = async (
   selfie = isAutoSelfie || /\bselfies?\b/i.test(prompt),
   // Ask the prompt writer to rate the picture (sceneRating.ts).
   askRating = false,
-  // An 18+ chat: the picture may be as explicit as the scene (ADULT_PICTURE_RULE).
-  adult = false
+  // An 18+ chat: the picture may be as explicit as the scene
+  // (ADULT_PICTURE_RULE); a series of shots (seriesRule), and a redraw's
+  // saved shots.
+  { adult = false, shots = 1, existingShots }: { adult?: boolean; shots?: number; existingShots?: ImageShot[] } = {}
 ): Promise<ImageDerivationResult> => {
   const lockStyle = target.tags ? "tags" : "sentences";
   // A refusal saved as an earlier picture's prompt isn't redrawn either.
@@ -152,15 +157,17 @@ export const deriveImagePrompt = async (
     // A prompt saved before names were kept from the prompt writer still
     // has them; it gets the same labels a new one would.
     const labels = people ? labelsFor(people, existingImagePrompt, appearanceLocks) : undefined;
+    const redrawn = (saved: string) => labels ? applyAppearanceLocks(withoutNames(saved, labels), relabel(appearanceLocks, labels), lockStyle) : applyAppearanceLocks(saved, appearanceLocks, lockStyle);
     const regenSummary = isCharacterInitiated || isAutoSelfie
       ? "Here's another look at that same moment.\n[Image Context: Retrying generation of the previous scene]"
       : "Here is the regenerated image you requested.\n[Image Context: Retrying generation of the previous scene]";
     return {
       // Re-applied so a look locked after the first try still reaches the redraw.
-      derivedImagePrompt: labels ? applyAppearanceLocks(withoutNames(existingImagePrompt, labels), relabel(appearanceLocks, labels), lockStyle) : applyAppearanceLocks(existingImagePrompt, appearanceLocks, lockStyle),
+      derivedImagePrompt: redrawn(existingImagePrompt),
       derivedParams: existingImageParams || {},
       derivedSummary: regenSummary,
       labels: labels && Object.fromEntries(labels),
+      shots: existingShots && existingShots.length > 1 ? existingShots.map((shot) => ({ ...shot, prompt: redrawn(shot.prompt) })) : undefined,
     };
   }
 
@@ -190,7 +197,7 @@ export const deriveImagePrompt = async (
 Write two sections, formatted exactly like this:
 
 SCENE:
-<What the picture shows, in plain sentences: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}${adult ? ADULT_SCENE_NOTE : ""}>
+<What the picture shows, in plain sentences: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}${adult ? ADULT_SCENE_NOTE : ""}${shots > 1 ? seriesSceneNote(shots) : ""}>
 
 REPLY:
 ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image Context: <short visual description of the picture>] so you can remember what you sent in future turns.>`;
@@ -241,6 +248,7 @@ ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image C
       signal,
       askRating,
       adult,
+      shots,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -258,6 +266,7 @@ ${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image C
     usage: addUsage(sceneResult.usage, composed.usage),
     labels: labels && Object.fromEntries(labels),
     rating: composed.rating,
+    shots: finishShots(composed.shots, labels, locks, lockStyle),
   };
 };
 
@@ -271,7 +280,7 @@ export const composeFromSceneBrief = async (
   promptConfig: ProviderRuntimeConfig,
   promptModel: string,
   {
-    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false, adult = false,
+    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false, adult = false, shots = 1,
   }: {
     brief: string;
     target: ImagePromptTarget;
@@ -286,6 +295,7 @@ export const composeFromSceneBrief = async (
     signal?: AbortSignal;
     askRating?: boolean;
     adult?: boolean; // an 18+ chat (ADULT_PICTURE_RULE)
+    shots?: number; // a series of this many shots (seriesRule)
   }
 ): Promise<Omit<ImageDerivationResult, "derivedSummary">> => {
   const lockStyle = target.tags ? "tags" : "sentences";
@@ -305,6 +315,7 @@ export const composeFromSceneBrief = async (
       signal,
       askRating,
       adult,
+      shots,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -317,8 +328,19 @@ export const composeFromSceneBrief = async (
     usage: composed.usage,
     labels: labels && Object.fromEntries(labels),
     rating: composed.rating,
+    shots: finishShots(composed.shots, labels, locks, lockStyle),
   };
 };
+
+// Each shot of a series gets what the single prompt gets: names taken out
+// again and the locked looks made sure of.
+const finishShots = (shots: ImageShot[] | undefined, labels: Map<string, string> | undefined, locks: AppearanceLock[], lockStyle: "tags" | "sentences"): ImageShot[] | undefined =>
+  shots?.map((shot) => ({ ...shot, prompt: applyAppearanceLocks(labels ? withoutNames(shot.prompt, labels) : shot.prompt, locks, lockStyle) }));
+
+// The in-character SCENE for a series: how the moment unfolds, so the prompt
+// writer has more than one instant to spread across the shots.
+export const seriesSceneNote = (shots: number): string =>
+  ` The picture is a series of ${shots} shots a few moments apart: after describing the moment, say in a sentence or two how it unfolds across them (what changes in the action, pose or expression).`;
 
 // The same rule for the prompt writer, who may still find other people in
 // the description: one person, and whose eyes the picture is seen through.
@@ -366,14 +388,26 @@ export const composeImagePrompt = async (
   chatAdapter: ChatProviderAdapter,
   chatConfig: ProviderRuntimeConfig,
   model: string,
-  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false, adult = false }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean; adult?: boolean }
-): Promise<{ prompt: string; params: Record<string, unknown>; usage?: UsageInfo; rating?: SceneRating }> => {
+  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false, adult = false, shots = 1 }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean; adult?: boolean; shots?: number }
+): Promise<{ prompt: string; params: Record<string, unknown>; usage?: UsageInfo; rating?: SceneRating; shots?: ImageShot[] }> => {
   try {
     tagPurpose("picture-prompt");
+    const rule = askRating ? (shots > 1 ? SHOT_RATING_RULE : RATING_RULE) : "";
     const result = await chatAdapter.generateChat(
-      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, askRating ? RATING_RULE : ""].filter(Boolean).join("\n"), adult }), temperature: 0.7, safetySettings, signal },
+      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, rule].filter(Boolean).join("\n"), adult, shots }), temperature: 0.7, safetySettings, signal },
       chatConfig
     );
+    if (shots > 1) {
+      // A series: each shot with its own rating. A refused first shot is a
+      // refusal; a later one that reads like one is dropped.
+      const { shots: written, params } = parseShotsReply(result.text || "", target.wantsParams, takeRating);
+      if (!written.length || looksLikePromptRefusal(written[0].prompt)) {
+        if (looksLikePromptRefusal(result.text || "")) throw new ImagePromptRefusedError();
+        return { prompt: scene, params, usage: result.usage };
+      }
+      const kept = written.filter((shot) => !looksLikePromptRefusal(shot.prompt)).slice(0, shots).map((shot) => ({ prompt: shot.prompt, rating: askRating ? shot.rating : undefined }));
+      return { prompt: kept[0].prompt, params, usage: result.usage, rating: kept[0].rating, shots: kept.length > 1 ? kept : undefined };
+    }
     // The rating tag comes out first, so it never reaches the image model
     // or breaks the PARAMS JSON it may follow.
     const { text, rating } = takeRating(result.text || "");

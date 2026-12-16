@@ -208,6 +208,7 @@ export const buildImagePromptRequest = ({
   lockInstruction,
   extra,
   adult = false,
+  shots = 1,
 }: {
   target: ImagePromptTarget;
   scene: string;
@@ -217,6 +218,8 @@ export const buildImagePromptRequest = ({
   extra?: string;
   // An 18+ chat (ADULT_PICTURE_RULE).
   adult?: boolean;
+  // A series of this many shots of the scene (seriesRule).
+  shots?: number;
 }): string =>
   [
     `You write prompts for an image generator: ${t.engine}.`,
@@ -230,12 +233,54 @@ export const buildImagePromptRequest = ({
     // visible and don't know the characters, so story, names and feelings
     // that can't be seen only add noise.
     "Make it work: one clear moment, the main subject first. Only what can be seen - leave out dialogue, thoughts, backstory and anything that happened before or after. Describe people by how they look (the model doesn't know them). Call each person what the description calls them ('the woman', 'the man', 'the first woman') and never give anyone a name. Keep every given look (hair, eyes, clothes) exactly. Say the framing (selfie at arm's length, close-up, full body, wide shot) and where the light comes from. Text in the picture only if the scene needs it, in quotes.",
-    t.wantsParams
-      ? `Reply in exactly this format:\nPROMPT:\n<the prompt>\nPARAMS:\n<a JSON object with ${t.paramsGuide}>`
-      : "Reply with only the prompt: no label, quotes or explanation.",
+    shots > 1 ? seriesRule(shots) : "",
+    shots > 1
+      ? `Reply in exactly this format, with nothing else:\n${Array.from({ length: shots }, (_, i) => `SHOT ${i + 1}:\n<the prompt>`).join("\n")}${t.wantsParams ? `\nPARAMS:\n<one JSON object for every shot, with ${t.paramsGuide}>` : ""}`
+      : t.wantsParams
+        ? `Reply in exactly this format:\nPROMPT:\n<the prompt>\nPARAMS:\n<a JSON object with ${t.paramsGuide}>`
+        : "Reply with only the prompt: no label, quotes or explanation.",
   ]
     .filter(Boolean)
     .join("\n\n");
+
+// A series of shots (2026-12-17, the user's ask: several pictures of one
+// scene, in continuation). Written in one call, so the shots know each other
+// and move the moment on rather than repeat it; each prompt still has to
+// stand alone, since the image model sees one at a time.
+export const seriesRule = (shots: number): string =>
+  `This is a series of ${shots} shots of the same scene, drawn one after another like frames of a film a few moments apart. Shot 1 is the moment as described; each later shot moves it on a little, the way the moment would naturally unfold: the action, pose, expression or camera angle change. The people, how they look, what they wear (unless the scene changes it), the place and the light stay the same in every shot. Write each shot's prompt complete on its own, in the same wording for everything that stays the same: the image model sees one prompt at a time and remembers nothing.`;
+
+// The shots back out of a series reply, with each one's rating when asked,
+// and the one PARAMS object for them all. A reply without SHOT labels is
+// one shot, so a model that ignored the format still gives a picture.
+export const parseShotsReply = (reply: string, wantsParams: boolean, takeRating: (text: string) => { text: string; rating?: SceneRatingWord }): { shots: { prompt: string; rating?: SceneRatingWord }[]; params: Record<string, unknown> } => {
+  const { text, params } = splitParams(reply, wantsParams);
+  // Anything before the first label ("Here are the shots:") isn't a shot.
+  const label = /^\s*\**\s*SHOT\s*\d+\s*\**\s*:\s*\**\s*/gim;
+  const split = text.split(label);
+  const parts = (label.test(text) ? split.slice(1) : split).map((p) => p.trim()).filter(Boolean);
+  const shots = parts
+    .map((part) => {
+      const { text: body, rating } = takeRating(part);
+      return { prompt: parseImagePromptReply(body, false).prompt, rating };
+    })
+    .filter((shot) => shot.prompt);
+  return { shots, params };
+};
+type SceneRatingWord = "explicit" | "safe" | "unsure";
+
+const splitParams = (reply: string, wantsParams: boolean): { text: string; params: Record<string, unknown> } => {
+  const text = reply.trim().replace(/^```[a-z]*\s*|```\s*$/gi, "").trim();
+  const match = wantsParams ? text.match(/PARAMS:\s*([\s\S]*)$/i) : null;
+  if (!match) return { text, params: {} };
+  let params: Record<string, unknown> = {};
+  try {
+    params = JSON.parse(match[1].trim().replace(/^```json\s*/i, "").replace(/```\s*$/, "")) || {};
+  } catch {
+    params = {};
+  }
+  return { text: text.slice(0, match.index).trim(), params };
+};
 
 // Reads the prompt (and SD WebUI params) back out of the reply.
 export const parseImagePromptReply = (reply: string, wantsParams: boolean): { prompt: string; params: Record<string, unknown> } => {

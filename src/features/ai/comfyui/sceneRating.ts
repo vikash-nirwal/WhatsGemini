@@ -14,6 +14,11 @@ export type PictureWorkflowChoice = "auto" | "normal" | "adult";
 export const RATING_RULE =
   "Last, on a line of its own after everything else, rate what the picture will show: [Rating: explicit] only when nudity or sex is plainly in the shot, [Rating: safe] when it plainly isn't, and [Rating: unsure] whenever there is any doubt (suggestive, partly covered, implied, cut off by the framing).";
 
+// The same for a series of shots: each one is rated on its own, so a
+// scene that turns explicit halfway gets the 18+ workflow only from there.
+export const SHOT_RATING_RULE =
+  "After each shot's prompt, on a line of its own, rate what that shot will show: [Rating: explicit] only when nudity or sex is plainly in the shot, [Rating: safe] when it plainly isn't, and [Rating: unsure] whenever there is any doubt (suggestive, partly covered, implied, cut off by the framing).";
+
 const RATING_TAG = /\[Rating:\s*([a-z]+)\s*\]/gi;
 
 // The rating, and the reply without the tag, so the tag never reaches the

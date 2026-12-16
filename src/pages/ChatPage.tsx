@@ -134,7 +134,7 @@ import { pictureThisTurn, picturesFor } from "../features/chat/ownPictures";
 import type { ChatMessage as AIChatMessage } from "../features/ai/types";
 import type { AppearanceLock } from "../features/ai/utils/appearanceLock";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { Message, Chat, Character, WhatIfChat } from "../types";
+import { Message, Chat, Character, ImageShot, WhatIfChat } from "../types";
 import { stripLeakedBase64 } from "../features/ai/utils/apiUtils";
 import { adventureContentRating } from "../features/ai/utils/adventurePrompt";
 import { buildSystemInstruction, buildTurnContext, contentNoteFor, AUTO_REPLY_DIRECTIVE, FOLLOWUP_CONTINUATION_PROMPT, RoomContext, SceneContext } from "../features/ai/utils/promptComposition";
@@ -940,6 +940,7 @@ const ChatPage = () => {
       characterName: speaker.name, recent: history, reply: replyText, emotion: payloadObj?.emotion, sceneStateNow: currentChat?.sceneState,
       characterImages: context.characterImages, adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, appearanceLocks,
       otherRoomCharacters: context.otherRoomCharacters, hideNames: context.hideNames, localImageSettings: speaker.localImageSettings,
+      shots: picturesFor(speaker).shots,
     })).unwrap().catch(() => undefined);
     if (!written) return;
     await trackUsage(written.tokenCount, written.costEstimate);
@@ -952,26 +953,42 @@ const ChatPage = () => {
   // `choice`: the workflow you picked for this one picture in the edit
   // dialog; otherwise the chat's own, or chosen by the scene.
   const drawPictureFor = async (chatId: number, messageId: string, pending: PendingImage, speaker: Character, context: PictureContext, choice?: PictureWorkflowChoice) => {
-    const result = await dispatch(drawImage({
-      chatId, prompt: pending.prompt, params: pending.params, labels: pending.labels,
-      adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, localImageSettings: speaker.localImageSettings,
-      rating: pending.rating, workflow: choice ?? currentChat?.pictureWorkflow,
-      ...context,
-    })).unwrap().catch(() => undefined);
-    if (!result) return;
-    await trackUsage(result.tokenCount, result.costEstimate);
-    // A redraw's earlier warning goes; this one's, if any, takes its place.
-    await dispatch(updateChatMessage({ chatId, messageId, patch: (saved) => ({
-      images: result.images.length ? result.images : saved.images,
-      imagePrompt: pending.prompt,
-      imageParams: pending.params,
-      imageRefused: result.images.length ? undefined : saved.imageRefused,
-      txt: `${withoutPictureWarnings(saved.txt || "")}${result.warning || ""}`,
-      pictureRating: pending.rating,
-      pictureWorkflow: result.workflow ? (result.workflow.adult ? "adult" : "normal") : undefined,
-      pictureWorkflowWhy: result.workflow?.why,
-    }) }));
-    if (result.images.length) void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...result.images] })));
+    // A series (2026-12-17) is drawn a shot at a time, each with its own
+    // rating and the same seed, and every picture shows as soon as it's
+    // done. One picture is a series of one.
+    const shots: ImageShot[] = pending.shots?.length ? pending.shots : [{ prompt: pending.prompt, rating: pending.rating }];
+    const seed = shots.length > 1 ? Math.floor(Math.random() * 2 ** 31) : undefined;
+    const drawn: string[] = [];
+    for (let i = 0; i < shots.length; i++) {
+      const shot = shots[i];
+      const result = await dispatch(drawImage({
+        chatId, prompt: shot.prompt, params: pending.params, labels: pending.labels,
+        adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, localImageSettings: speaker.localImageSettings,
+        rating: shot.rating, workflow: choice ?? currentChat?.pictureWorkflow, seed,
+        ...context,
+      })).unwrap().catch(() => undefined);
+      if (!result) return;
+      await trackUsage(result.tokenCount, result.costEstimate);
+      drawn.push(...result.images);
+      const first = i === 0;
+      // A redraw's earlier warning goes; this one's, if any, takes its place.
+      // Later shots only add their picture, and a warning if one failed.
+      await dispatch(updateChatMessage({ chatId, messageId, patch: (saved) => first ? {
+        images: drawn.length ? [...drawn] : saved.images,
+        imagePrompt: pending.prompt,
+        imageParams: pending.params,
+        imageShots: shots.length > 1 ? shots : undefined,
+        imageRefused: drawn.length ? undefined : saved.imageRefused,
+        txt: `${withoutPictureWarnings(saved.txt || "")}${result.warning || ""}`,
+        pictureRating: shot.rating,
+        pictureWorkflow: result.workflow ? (result.workflow.adult ? "adult" : "normal") : undefined,
+        pictureWorkflowWhy: result.workflow?.why,
+      } : {
+        images: drawn.length ? [...drawn] : saved.images,
+        txt: result.warning && !(saved.txt || "").includes(result.warning) ? `${saved.txt || ""}${result.warning}` : saved.txt,
+      } }));
+      if (result.images.length) void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...result.images] })));
+    }
   };
 
   const trackUsage = async (tokens?: number, cost?: number) => {
@@ -1204,7 +1221,7 @@ const ChatPage = () => {
     const aiResponse = await dispatch(generateAIResponse({
       prompt: followupPrompt,
       history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle,
-      isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, sendPicture,
+      isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, sendPicture, pictureShots: picturesFor(speaker).shots,
       customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings,
       deferImage: true, sceneStateNow: currentChat?.sceneState,
     }));
@@ -1648,6 +1665,8 @@ const ChatPage = () => {
     // like a normal message; a few act right here instead.
     let text = rawText;
     let isImageRequest = requestedImage;
+    // "/image 3 ...": a series of shots (local image providers only).
+    let imageShots: number | undefined;
     // A voice note is what you said, never a command.
     const command = isVoiceNote ? null : parseSlashCommand(rawText);
     if (command) {
@@ -1664,6 +1683,7 @@ const ChatPage = () => {
       }
       text = command.text;
       isImageRequest = isImageRequest || command.isImageRequest;
+      imageShots = command.shots;
     }
 
     try {
@@ -1785,7 +1805,7 @@ const ChatPage = () => {
       const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
       // Matches the "(voice note)" mark buildChatHistory puts on the same
       // message, so it's recognized as the prompt and not sent twice.
-      aiPromiseRef.current = dispatch(generateAIResponse({ prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -2066,7 +2086,7 @@ const ChatPage = () => {
       await recallFor(speaker, historyUpToTarget);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(historyUpToTarget, speaker, extraDirectives, replyLengthLimit);
       const regenVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
-      aiPromiseRef.current = dispatch(generateAIResponse({ prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, existingImageShots: targetMessage?.imageShots, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;

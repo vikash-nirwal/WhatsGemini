@@ -16,7 +16,7 @@ const LEGACY_OFTEN = { off: 0, sometimes: 20, often: 50 } as const;
 // first auto-selfie switch and its frequency.
 export const picturesFor = (c: Pick<Character, "pictures" | "autoSelfie"> | undefined): PictureSettings => {
   const p = c?.pictures;
-  if (p) return { frequency: typeof p.frequency === "number" ? p.frequency : LEGACY_OFTEN[p.often || "off"], theySend: p.theySend, narrator: p.narrator };
+  if (p) return { frequency: typeof p.frequency === "number" ? p.frequency : LEGACY_OFTEN[p.often || "off"], theySend: p.theySend, narrator: p.narrator, ...(p.shots && p.shots > 1 ? { shots: p.shots } : {}) };
   if (c?.autoSelfie?.enabled) return { frequency: c.autoSelfie.frequency ?? 15, theySend: true, narrator: false };
   return PICTURES_OFF;
 };

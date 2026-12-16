@@ -97,6 +97,10 @@ export interface Message {
   // writer's rating, kept for redraws, and which workflow drew the picture
   // and why. Unset while no 18+ workflow is set up.
   pictureRating?: "explicit" | "safe" | "unsure";
+  // A series of shots of one scene (2026-12-17, local image providers only):
+  // every shot's prompt and rating, the first being imagePrompt's. A redraw
+  // draws them all again; images holds one picture per shot.
+  imageShots?: ImageShot[];
   pictureWorkflow?: "adult" | "normal";
   pictureWorkflowWhy?: string;
   sampler_name?: string; // The specific sampler name used
@@ -315,12 +319,24 @@ export interface ImportantDate {
 // the moment the character doesn't know about. Sets the picture's framing.
 export type PictureKind = "selfie" | "photo" | "pov" | "narrator";
 
+// One shot of a picture series: its prompt, and the prompt writer's rating.
+export interface ImageShot {
+  prompt: string;
+  rating?: "explicit" | "safe" | "unsure";
+}
+
+// How many shots a series may have: each one takes the full drawing time.
+export const MAX_SHOTS = 4;
+
 export interface PictureSettings {
   // The chance, 0-100, that a reply comes with a picture (2026-12-17: a
   // slider again, so a chat can have one with every reply).
   frequency: number;
   theySend: boolean; // the character sends it: a selfie or a photo, its choice
   narrator: boolean; // the narrator shows the moment instead, now and then
+  // How many shots each of these pictures comes as (2026-12-17), 1 to
+  // MAX_SHOTS; local image providers only. Missing means 1.
+  shots?: number;
   // Saved by the 2026-12-16 version, before the slider; read as a frequency.
   often?: "off" | "sometimes" | "often";
 }
