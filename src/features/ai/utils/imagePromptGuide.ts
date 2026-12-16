@@ -1,7 +1,8 @@
 import type { ArtStyle } from "../../../types";
 import { FAL_LORA_ENDPOINT, loadFalLora } from "../providers/falLora";
 import { calibrationGuide, calibrationKey, ImageCalibration, loadCalibration } from "./imageCalibration";
-import { loadComfySettings, loadCustomWorkflows, templateForCharacter, templateOptionsFor } from "../comfyui/settings";
+import { ComfyUISettings, loadComfySettings, loadCustomWorkflows, modelNoteKey, templateForCharacter, templateOptionsFor } from "../comfyui/settings";
+import type { WorkflowTemplate } from "../comfyui/templates";
 
 // Each image model wants its prompt written its own way: Stable Diffusion 1.5
 // reads comma-separated tags, Pony and Illustrious need their own lead-in
@@ -62,6 +63,29 @@ export const dialectForCheckpoint = (name: string | undefined, fallback: PromptD
 
 const looksRealistic = (name: string) => /realvis|juggernaut|realistic|realism|photon|epicrealism|zavychroma/i.test(name);
 
+const isDialect = (x: unknown): x is PromptDialect => typeof x === "string" && x in DIALECT_LABELS;
+
+// The model a ComfyUI workflow runs for this art style, how its prompts are
+// worded and what the user noted about it and its LoRA (2026-12-17). The
+// user's choice of style wins over the guess from the file name, which
+// can't know every model.
+export const comfyModelFor = (settings: ComfyUISettings, template: WorkflowTemplate, artStyle?: ArtStyle) => {
+  const { checkpoint, lora } = templateOptionsFor(settings, template, artStyle);
+  const byTemplate: PromptDialect = /flux|z-image/i.test(`${template.id} ${template.label}`) ? "flux" : "sdxl";
+  const detected = byTemplate === "flux" ? "flux" : dialectForCheckpoint(checkpoint, settings.baseSize <= 768 ? "sd15" : "sdxl");
+  const key = modelNoteKey(template.id, checkpoint);
+  const note = settings.modelNotes?.[key] || {};
+  return {
+    key,
+    checkpoint: checkpoint || "",
+    lora,
+    detected,
+    dialect: isDialect(note.style) ? note.style : detected,
+    notes: note.notes?.trim() || "",
+    loraTriggers: (lora && settings.modelNotes?.[lora]?.notes?.trim()) || "",
+  };
+};
+
 // What each art style's checkpoint is likely called, for Settings' first
 // guess from the server's list.
 const STYLE_CHECKPOINT_HINTS: Record<ArtStyle, (name: string) => boolean> = {
@@ -98,6 +122,7 @@ export interface TargetInput {
   isVideo?: boolean;
   falCheckpoint?: string; // a character's preset's fal SDXL checkpoint, instead of Settings'
   calibration?: ImageCalibration; // a character's preset's content test result, instead of the model's saved one
+  adultWorkflow?: boolean; // ComfyUI's 18+ workflow draws it (sceneRating.ts), which may run another model
 }
 
 // The content test's rules for this model (imageCalibration.ts), added to
@@ -108,7 +133,7 @@ export const resolveImagePromptTarget = (input: TargetInput): ImagePromptTarget 
   return rules ? { ...base, guide: `${base.guide} ${rules}` } : base;
 };
 
-const baseTarget = ({ providerId, imageModel, sdWebuiModel, hasReference = false, referenceMode, artStyle, isVideo, falCheckpoint }: TargetInput): ImagePromptTarget => {
+const baseTarget = ({ providerId, imageModel, sdWebuiModel, hasReference = false, referenceMode, artStyle, isVideo, falCheckpoint, adultWorkflow }: TargetInput): ImagePromptTarget => {
   if (isVideo) {
     return { ...target("prose", "Wan text-to-video"), guide: `${GUIDES.prose} Also say how things move over the few seconds of the clip, and how the camera moves (a slow push in, a pan, handheld).` };
   }
@@ -122,11 +147,14 @@ const baseTarget = ({ providerId, imageModel, sdWebuiModel, hasReference = false
       try {
         const settings = loadComfySettings();
         const customs = loadCustomWorkflows();
-        const template = templateForCharacter(settings, hasReference, referenceMode, customs);
-        const { checkpoint } = templateOptionsFor(settings, template, artStyle);
-        const byTemplate: PromptDialect = /flux|z-image/i.test(`${template.id} ${template.label}`) ? "flux" : "sdxl";
-        const dialect = byTemplate === "flux" ? "flux" : dialectForCheckpoint(checkpoint, settings.baseSize <= 768 ? "sd15" : "sdxl");
-        return target(dialect, `ComfyUI running the "${template.label}" workflow${checkpoint ? ` with "${checkpoint}"` : ""}`, SIZE_PARAMS);
+        const template = templateForCharacter(settings, hasReference, referenceMode, customs, adultWorkflow);
+        const m = comfyModelFor(settings, template, artStyle);
+        const base = target(m.dialect, `ComfyUI running the "${template.label}" workflow${m.checkpoint ? ` with "${m.checkpoint}"` : ""}`, SIZE_PARAMS);
+        const told = [
+          m.notes ? `What the user says about this model: ${m.notes}` : "",
+          m.loraTriggers ? `The workflow runs the LoRA "${m.lora}"; always include its trigger words: ${m.loraTriggers}.` : "",
+        ].filter(Boolean).join(" ");
+        return told ? { ...base, guide: `${base.guide} ${told}` } : base;
       } catch {
         return target("sdxl", "ComfyUI", SIZE_PARAMS);
       }

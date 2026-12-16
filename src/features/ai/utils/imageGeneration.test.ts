@@ -1,4 +1,4 @@
-import { composeFromSceneBrief, composeImagePrompt, soloRule, deriveImagePrompt, generateImage, ImagePromptRefusedError, parseSceneReply } from "./imageGeneration";
+import { composeFromSceneBrief, composeImagePrompt, soloRule, deriveImagePrompt, generateImage, ImagePromptRefusedError, rewordForTarget, parseSceneReply } from "./imageGeneration";
 import { resolveImagePromptTarget } from "./imagePromptGuide";
 import { LS_COMFYUI_SETTINGS } from "../comfyui/settings";
 import { ChatProviderAdapter, ContentBlockedError } from "../providers/types";
@@ -304,5 +304,34 @@ describe("soloRule kinds", () => {
     expect(soloRule("the woman", false)).toContain("first-person point of view");
     expect(soloRule("the woman", "photo")).toContain("mirror shot");
     expect(soloRule("the woman", "narrator")).toContain("Nobody is taking a photo");
+  });
+});
+
+describe("rewordForTarget", () => {
+  const flux = resolveImagePromptTarget({ providerId: "comfyui" });
+  const pony = () => {
+    localStorage.setItem(LS_COMFYUI_SETTINGS, JSON.stringify({ adultTextTemplateId: "sdxl-txt2img", templateOptions: { "sdxl-txt2img": { checkpoint: "ponyDiffusionV6XL.safetensors" } } }));
+    const t = resolveImagePromptTarget({ providerId: "comfyui", adultWorkflow: true });
+    localStorage.clear();
+    return t;
+  };
+
+  it("rewrites the prompt in the other model's way, keeping what it shows", async () => {
+    const seen: string[] = [];
+    const out = await rewordForTarget(fakeAdapter(["score_9, score_8_up, 1girl, solo, beach"], seen), {} as any, "m", { prompt: "The woman stands on a beach at dusk.", from: flux, to: pony() });
+    expect(out.prompt).toBe("score_9, score_8_up, 1girl, solo, beach");
+    expect(out.usage?.totalTokens).toBe(15);
+    expect(seen[0]).toContain("The woman stands on a beach at dusk.");
+    expect(seen[0]).toContain("Pony Diffusion");
+    expect(seen[0]).toContain("Change only how it's worded");
+  });
+
+  it("makes no call when both are worded the same, and keeps the prompt when the call fails", async () => {
+    const seen: string[] = [];
+    expect(await rewordForTarget(fakeAdapter(["x"], seen), {} as any, "m", { prompt: "p", from: flux, to: flux })).toEqual({ prompt: "p" });
+    expect(seen).toHaveLength(0);
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await rewordForTarget(fakeAdapter([new Error("down")], seen), {} as any, "m", { prompt: "p", from: flux, to: pony() })).prompt).toBe("p");
+    expect((await rewordForTarget(fakeAdapter(["I can't help with that."], []), {} as any, "m", { prompt: "p", from: flux, to: pony() })).prompt).toBe("p");
   });
 });

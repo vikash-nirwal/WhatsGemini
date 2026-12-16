@@ -16,8 +16,8 @@ import { getProviderApiKey, getOllamaBaseUrl, getWanBaseUrl } from "./ai/utils/s
 import { extractAndSaveBase64ImagesLocally, stripLeakedBase64 } from "./ai/utils/apiUtils";
 import { buildSceneBrief, pictureReplyNote } from "./ai/utils/sceneBrief";
 import { extractSendPicture, PICTURE_SEND_NOTE } from "./chat/ownPictures";
-import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, IMAGE_PROMPT_REFUSED_MESSAGE, IMAGE_PROMPT_REFUSED_WARNING, ImagePromptRefusedError, RoomReferenceCharacter } from "./ai/utils/imageGeneration";
-import { ImagePromptTarget, resolveImagePromptTarget } from "./ai/utils/imagePromptGuide";
+import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, rewordForTarget, IMAGE_PROMPT_REFUSED_MESSAGE, IMAGE_PROMPT_REFUSED_WARNING, ImagePromptRefusedError, RoomReferenceCharacter } from "./ai/utils/imageGeneration";
+import { ImagePromptTarget, resolveImagePromptTarget, TargetInput } from "./ai/utils/imagePromptGuide";
 import { startImageProgress } from "./ai/imageProgress";
 import { kindLookup, nameLabels, withoutNames } from "./ai/utils/hideNames";
 import { generateVideo } from "./ai/utils/videoGeneration";
@@ -90,6 +90,37 @@ const workflowFor = (imageProviderId: string, { choice, adults, rating, prompt }
   const comfy = loadComfySettings();
   if (!hasAdultWorkflow(comfy)) return undefined;
   return decideWorkflow({ choice, autoOn: adultBySceneOn(comfy), hasAdultWorkflow: true, adults: Boolean(adults), rating, prompt });
+};
+
+// The model that writes picture prompts: the picture prompt model if one is
+// set, otherwise the chat model.
+const pictureWriterFor = async (settings: RootState["settings"]) =>
+  (await resolvePicturePromptCall(settings)) || {
+    providerId: settings.chatProvider,
+    adapter: CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini,
+    config: await resolveProviderConfig(settings.chatProvider, (CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini).capabilities.requiresBaseUrl),
+    model: settings.selectedModel,
+  };
+
+// The prompt the workflow that draws gets (2026-12-17). Prompts are written
+// for the normal workflow, before the rating picks the 18+ one; when that
+// runs a model worded another way (Pony tags after FLUX prose), or one with
+// notes of its own, the prompt is reworded for it. The saved prompt stays as
+// written, so drawing it again with the normal workflow still fits.
+const promptForWorkflow = async (
+  settings: RootState["settings"],
+  workflow: WorkflowDecision | undefined,
+  prompt: string,
+  targetInput: TargetInput,
+  signal?: AbortSignal
+): Promise<{ prompt: string; usage?: UsageInfo; providerId?: string; model?: string }> => {
+  if (!workflow?.adult || targetInput.providerId !== "comfyui") return { prompt };
+  const from = resolveImagePromptTarget(targetInput);
+  const to = resolveImagePromptTarget({ ...targetInput, adultWorkflow: true });
+  if (from.dialect === to.dialect && from.guide === to.guide) return { prompt };
+  const writer = await pictureWriterFor(settings);
+  const out = await rewordForTarget(writer.adapter, writer.config, writer.model, { prompt, from, to, safetySettings: settings.safetySettings, signal });
+  return { ...out, providerId: writer.providerId, model: writer.model };
 };
 
 // Whether the prompt writer is asked to rate the picture at all: only when
@@ -342,7 +373,7 @@ export const generateAIResponse = createAsyncThunk(
       // else's. Their locked looks would bring them back, so they go too.
       const othersHidden = [...(otherRoomCharacters || []).map((c) => c.name), ...(hideNames || [])];
       const ownLocks = characterName && appearanceLocks ? appearanceLocks.filter((l) => l.name.trim() === characterName.trim()) : appearanceLocks;
-      const pictureTarget = resolveImagePromptTarget({
+      const pictureTargetInput: TargetInput = {
         providerId: imageProviderId,
         imageModel: imageModelName,
         sdWebuiModel: settings.sdWebuiModel,
@@ -352,7 +383,8 @@ export const generateAIResponse = createAsyncThunk(
         isVideo: isVideoRequest,
         falCheckpoint: imageOverrides?.falLora?.checkpoint,
         calibration: imageOverrides?.calibration,
-      });
+      };
+      const pictureTarget = resolveImagePromptTarget(pictureTargetInput);
       const promptPeople = {
         references: [characterName],
         others: othersHidden,
@@ -395,8 +427,10 @@ export const generateAIResponse = createAsyncThunk(
           return "";
         }
         const workflow = workflowFor(imageProviderId, { choice: pictureWorkflow, adults: adultImages, rating: pictureRating, prompt: derivation.derivedImagePrompt });
+        const drawn = await promptForWorkflow(settings, workflow, derivation.derivedImagePrompt, pictureTargetInput, signal);
+        if (drawn.usage) trackUsage(drawn.usage, drawn.providerId!, drawn.model!);
         const imageResult = await generateImage(
-          imageProviderId, imageConfig, useSdWebui, imageModelName, derivation.derivedImagePrompt, derivation.derivedParams,
+          imageProviderId, imageConfig, useSdWebui, imageModelName, drawn.prompt, derivation.derivedParams,
           characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
           artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), workflow?.adult ? { ...imageOverrides, adultWorkflow: true } : imageOverrides, othersHidden, derivation.labels
         );
@@ -674,12 +708,7 @@ export const writeNarratorPicture = createAsyncThunk(
       const state = getState() as RootState;
       const settings = state.settings;
       const { settings: imageSettings, overrides: imageOverrides } = imageSetupFor(settings, imagePresetId);
-      const writer = (await resolvePicturePromptCall(settings)) || {
-        providerId: settings.chatProvider,
-        adapter: CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini,
-        config: await resolveProviderConfig(settings.chatProvider, (CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini).capabilities.requiresBaseUrl),
-        model: settings.selectedModel,
-      };
+      const writer = await pictureWriterFor(settings);
       const target = resolveImagePromptTarget({
         providerId: imageSettings.imageProvider,
         imageModel: imageSettings.imageModel,
@@ -746,8 +775,18 @@ export const drawImage = createAsyncThunk(
     const workflow = workflowFor(imageProviderId, { choice, adults: adultImages, rating, prompt });
     try {
       const imageConfig = useSdWebui ? { apiKey: null } : await resolveProviderConfig(imageProviderId, imageAdapter.capabilities.requiresBaseUrl);
+      const drawn = await promptForWorkflow(settings, workflow, prompt, {
+        providerId: imageProviderId,
+        imageModel: imageSettings.imageModel,
+        sdWebuiModel: settings.sdWebuiModel,
+        hasReference: Boolean(characterImages?.length),
+        referenceMode: localImageSettings?.referenceMode,
+        artStyle: artStyle || DEFAULT_ART_STYLE,
+        falCheckpoint: imageOverrides?.falLora?.checkpoint,
+        calibration: imageOverrides?.calibration,
+      }, signal);
       const result = await generateImage(
-        imageProviderId, imageConfig, useSdWebui, imageSettings.imageModel, prompt, params,
+        imageProviderId, imageConfig, useSdWebui, imageSettings.imageModel, drawn.prompt, params,
         characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
         // Only the character replying is drawn; the others' names are hidden.
         artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), workflow?.adult ? { ...imageOverrides, adultWorkflow: true } : imageOverrides, [...(otherRoomCharacters || []).map((c) => c.name), ...(hideNames || [])], labels
@@ -755,13 +794,15 @@ export const drawImage = createAsyncThunk(
       const images = [...result.images];
       // Saved to the save folder, as a reply's pictures always were.
       await extractAndSaveBase64ImagesLocally("", images);
-      const pricing = getModelPricing(imageProviderId, imageSettings.imageModel);
-      const usage = result.usage;
+      const costOf = (usage: UsageInfo | undefined, providerId: string, model: string) => {
+        const pricing = getModelPricing(providerId, model);
+        return usage ? (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output : 0;
+      };
       return {
         images,
         warning: result.warning,
-        tokenCount: usage?.totalTokens || 0,
-        costEstimate: usage ? (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output : 0,
+        tokenCount: (result.usage?.totalTokens || 0) + (drawn.usage?.totalTokens || 0),
+        costEstimate: costOf(result.usage, imageProviderId, imageSettings.imageModel) + (drawn.usage ? costOf(drawn.usage, drawn.providerId!, drawn.model!) : 0),
         workflow,
       };
     } catch (err) {

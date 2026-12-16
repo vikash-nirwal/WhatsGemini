@@ -12,6 +12,7 @@ import {
   DEFAULT_COMFYUI_URL,
   DEFAULT_FACEID,
   loadComfySettings,
+  ModelNote,
   loadCustomWorkflows,
   newCustomWorkflowId,
   saveComfySettings,
@@ -33,7 +34,7 @@ import {
 } from 'src/features/ai/comfyui/workflow';
 import { findMissingNodes, getSystemStats, LAUNCH_HINT, listInputOptions, normalizeServerUrl } from 'src/features/ai/comfyui/client';
 import { comfyuiAdapter } from 'src/features/ai/providers/comfyuiAdapter';
-import { guessStyleCheckpoint } from 'src/features/ai/utils/imagePromptGuide';
+import { comfyModelFor, DIALECT_LABELS, guessStyleCheckpoint } from 'src/features/ai/utils/imagePromptGuide';
 import { ART_STYLES } from 'src/utils/constants';
 import type { ArtStyle } from 'src/types';
 
@@ -214,6 +215,18 @@ const ComfyUISettings: React.FC = () => {
   const sdCheckpoints = modelLists[sourceKey(SD_CHECKPOINT_SOURCE)];
   // FLUX and Z-Image run at cfg 1 and have no negative prompt to fill.
   const withoutNegative = activeTemplates.filter((t) => !t.mappings.some((m) => m.placeholder === 'negativePrompt'));
+  // Every model the chosen workflows run, once each: an SDXL workflow runs
+  // each art style's checkpoint, so each of those gets its own notes.
+  const promptModels = new Map<string, { label: string; detected: keyof typeof DIALECT_LABELS }>();
+  const promptLoras = new Set<string>();
+  activeTemplates.forEach((t) => {
+    const styles: (ArtStyle | undefined)[] = takesStyleCheckpoint(t) ? [undefined, ...ART_STYLES.map((a) => a.value)] : [undefined];
+    styles.forEach((style) => {
+      const m = comfyModelFor(settings, t, style);
+      if (!promptModels.has(m.key)) promptModels.set(m.key, { label: m.checkpoint || `${t.label} (its own model)`, detected: m.detected });
+      if (m.lora) promptLoras.add(m.lora);
+    });
+  });
 
   const update = (patch: Partial<Settings>) => {
     setSettings((prev) => {
@@ -226,6 +239,14 @@ const ComfyUISettings: React.FC = () => {
   const updateTemplateOptions = (templateId: string, patch: TemplateOptions) => {
     setSettings((prev) => {
       const next = { ...prev, templateOptions: { ...prev.templateOptions, [templateId]: { ...prev.templateOptions[templateId], ...patch } } };
+      saveComfySettings(next);
+      return next;
+    });
+  };
+
+  const updateModelNote = (key: string, patch: ModelNote) => {
+    setSettings((prev) => {
+      const next = { ...prev, modelNotes: { ...prev.modelNotes, [key]: { ...prev.modelNotes?.[key], ...patch } } };
       saveComfySettings(next);
       return next;
     });
@@ -542,6 +563,51 @@ const ComfyUISettings: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        className={ROW_CLASS}
+        label="Prompt notes"
+        hint="For each model your workflows run: how picture prompts are worded for it, when the guess from its name is wrong, and anything the prompt writer should know (what it draws well, words it needs). A LoRA's trigger words go in every prompt it draws."
+        align="start"
+      >
+        <div className="grid gap-3" data-testid="comfyui-model-notes">
+          {[...promptModels.entries()].map(([key, m]) => {
+            const note = settings.modelNotes?.[key] || {};
+            return (
+              <div key={key} className="grid gap-1.5">
+                <span className="text-xs font-medium text-foreground break-all">{m.label}</span>
+                <Select aria-label={`Prompt style for ${m.label}`} value={note.style || ''} onChange={(e) => updateModelNote(key, { style: e.target.value || undefined })}>
+                  <option value="">{`Auto: ${DIALECT_LABELS[m.detected]}`}</option>
+                  {Object.entries(DIALECT_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+                <TextArea
+                  aria-label={`Prompt notes for ${m.label}`}
+                  rows={2}
+                  value={note.notes || ''}
+                  placeholder="e.g. Keep prompts short; it draws hands badly, so avoid close-ups of them."
+                  onChange={(e) => updateModelNote(key, { notes: e.target.value })}
+                />
+              </div>
+            );
+          })}
+          {[...promptLoras].map((lora) => (
+            <label key={lora} className="grid gap-1.5">
+              <span className="text-xs font-medium text-foreground break-all">LoRA: {lora}</span>
+              <TextInput
+                type="text"
+                aria-label={`Trigger words for ${lora}`}
+                value={settings.modelNotes?.[lora]?.notes || ''}
+                placeholder="e.g. aria_v1, silver hair"
+                onChange={(e) => updateModelNote(lora, { notes: e.target.value })}
+              />
+            </label>
+          ))}
         </div>
       </SettingsRow>
 

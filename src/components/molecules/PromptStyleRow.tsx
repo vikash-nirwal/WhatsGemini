@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { SettingsRow } from "src/components/molecules/settings-card";
 import { DIALECT_LABELS, resolveImagePromptTarget } from "src/features/ai/utils/imagePromptGuide";
-import { COMFYUI_SETTINGS_EVENT } from "src/features/ai/comfyui/settings";
+import { COMFYUI_SETTINGS_EVENT, loadComfySettings } from "src/features/ai/comfyui/settings";
 
 interface PromptStyleRowProps {
   providerId: string;
@@ -21,12 +21,18 @@ export const PromptStyleRow: React.FC<PromptStyleRowProps> = ({ providerId, imag
     return () => window.removeEventListener(COMFYUI_SETTINGS_EVENT, refresh);
   }, []);
 
-  const describe = (hasReference: boolean) => {
-    const target = resolveImagePromptTarget({ providerId, imageModel, sdWebuiModel, hasReference });
+  const describe = (hasReference: boolean, adultWorkflow = false) => {
+    const target = resolveImagePromptTarget({ providerId, imageModel, sdWebuiModel, hasReference, adultWorkflow });
     return `${DIALECT_LABELS[target.dialect]}, for ${target.engine}`;
   };
   const plain = describe(false);
   const withReference = providerId === "comfyui" ? describe(true) : plain;
+  // The 18+ workflows get their prompts reworded for their own model.
+  const comfy = providerId === "comfyui" ? loadComfySettings() : undefined;
+  const adultLines = [
+    comfy?.adultTextTemplateId ? `18+ without a photo: ${describe(false, true)}` : "",
+    comfy?.adultReferenceTemplateId ? `18+ with a reference photo: ${describe(true, true)}` : "",
+  ].filter(Boolean);
 
   return (
     <SettingsRow label="Prompt style" hint="How the text model words picture prompts for this setup, worked out from the provider, model and checkpoint." align="start">
@@ -39,6 +45,9 @@ export const PromptStyleRow: React.FC<PromptStyleRowProps> = ({ providerId, imag
             <span>With a reference photo: {withReference}</span>
           </>
         )}
+        {adultLines.map((line) => (
+          <span key={line}>{line}</span>
+        ))}
       </div>
     </SettingsRow>
   );

@@ -377,6 +377,36 @@ export const composeImagePrompt = async (
   }
 };
 
+// ComfyUI's 18+ workflow may run another kind of model than the prompt was
+// written for (2026-12-17: Pony got FLUX prose), so before it draws, the
+// prompt is reworded for it, keeping everything it shows. A failure or a
+// refusal keeps the prompt as it was: the picture still gets drawn.
+export const rewordForTarget = async (
+  chatAdapter: ChatProviderAdapter,
+  chatConfig: ProviderRuntimeConfig,
+  model: string,
+  { prompt, from, to, safetySettings, signal }: { prompt: string; from: ImagePromptTarget; to: ImagePromptTarget; safetySettings?: any; signal?: AbortSignal }
+): Promise<{ prompt: string; usage?: UsageInfo }> => {
+  if (from.dialect === to.dialect && from.guide === to.guide) return { prompt };
+  try {
+    tagPurpose("picture-prompt");
+    const request = [
+      `Rewrite this prompt for another image generator: ${to.engine}.`,
+      `The prompt, written for ${from.engine}:\n"""\n${prompt.trim()}\n"""`,
+      `How to write it for this model: ${to.guide}`,
+      "Keep everything it shows: the same people, called the same way ('the woman', 'the man'), their looks, clothes, pose, expression, the setting, lighting and framing. Change only how it's worded. Never give anyone a name.",
+      "Reply with only the prompt: no label, quotes or explanation.",
+    ].join("\n\n");
+    const result = await chatAdapter.generateChat({ model, history: [], prompt: request, temperature: 0.4, safetySettings, signal }, chatConfig);
+    const { prompt: reworded } = parseImagePromptReply(takeRating(result.text || "").text, false);
+    return { prompt: reworded && !looksLikePromptRefusal(reworded) ? reworded : prompt, usage: result.usage };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.warn("Rewording the prompt for the 18+ workflow failed; drawing it as written:", err);
+    return { prompt };
+  }
+};
+
 export interface ImageGenerationResult {
   images: string[];
   warning?: string;

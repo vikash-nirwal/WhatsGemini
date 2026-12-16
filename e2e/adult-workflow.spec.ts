@@ -104,3 +104,26 @@ test("a chat set to the normal workflow keeps to it, whatever the scene", async 
   await waitForReplyDone(page);
   expect(usedAdult(comfy, 0)).toBe(false);
 });
+
+// The prompt is written for the normal workflow (SDXL phrases here); the
+// 18+ one runs Z-Image, worded as prose, so the prompt is reworded for it
+// before it draws (2026-12-17). The saved prompt stays as written.
+test("the 18+ workflow gets the prompt reworded for its own model", async ({ page, mockAI }) => {
+  const comfy = await mockComfyUI(page);
+  await openChat(page);
+  await makeAdult(page, true);
+  await page.reload();
+  await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
+
+  mockAI.replyOnce(SCENE("Join me?"), "1girl, nude, bath, steam\n[Rating: explicit]", "A woman relaxes nude in a steaming bath, soft candlelight.");
+  const before = mockAI.requests.length;
+  await sendMessage(page, "/image a pic from the bath");
+  await expect(drawn(messageBubble(page, "Join me?"))).toBeVisible({ timeout: 20_000 });
+  await waitForReplyDone(page);
+  const reword = mockAI.requests.slice(before).find((r) => r.prompt.includes("Rewrite this prompt for another image generator"));
+  expect(reword?.prompt).toContain("Z-Image Turbo");
+  expect(reword?.prompt).toContain("1girl, nude, bath, steam");
+  const queued = JSON.stringify(comfy.requests.filter((r) => r.path === "/prompt")[0].body);
+  expect(queued).toContain("A woman relaxes nude in a steaming bath");
+  expect(queued).not.toContain("1girl, nude, bath, steam");
+});

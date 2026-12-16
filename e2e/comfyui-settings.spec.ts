@@ -90,6 +90,19 @@ test.describe("ComfyUI settings", () => {
     await expect(style).toContainText("Without a photo: Pony score tags");
   });
 
+  test("takes a prompt style and notes for each model it runs", async ({ page }) => {
+    await page.getByRole("combobox", { name: "Workflow without a reference" }).click();
+    await page.getByRole("option", { name: "SDXL text to image" }).click();
+    const notes = page.getByTestId("comfyui-model-notes");
+    const style = notes.getByRole("combobox", { name: "Prompt style for sd_xl_base_1.0.safetensors" });
+    await expect(style).toHaveText("Auto: SDXL phrases");
+    await style.click();
+    await page.getByRole("option", { name: "Pony score tags" }).click();
+    await expect(page.getByTestId("prompt-style")).toContainText("Without a photo: Pony score tags");
+    await notes.getByRole("textbox", { name: "Prompt notes for sd_xl_base_1.0.safetensors" }).fill("Keep it short.");
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("comfyui_settings") || "{}").modelNotes)).toEqual({ "sd_xl_base_1.0.safetensors": { style: "pony", notes: "Keep it short." } });
+  });
+
   test("offers choosing 18+ by the scene once an 18+ workflow is set", async ({ page }) => {
     await expect(page.getByRole("group", { name: "Choose 18+ by the scene" })).toHaveCount(0);
     await page.getByRole("combobox", { name: "Workflow for 18+ pictures, no photo" }).click();

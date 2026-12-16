@@ -32,6 +32,19 @@ export interface ArtStyleOptions {
   faceIdLoraStrength?: number;
 }
 
+// What the user says about one model file (2026-12-17): the way prompts
+// should be worded for it when its name doesn't tell, and anything else the
+// prompt writer should know (what the model likes, a LoRA's trigger words).
+// Kept as a plain string so this file needn't know the prompt guide's types.
+export interface ModelNote {
+  style?: string;
+  notes?: string;
+}
+
+// A workflow with no model file of its own to name (an imported one, or one
+// whose model is fixed) keeps its notes under its id instead.
+export const modelNoteKey = (templateId: string, modelFile?: string): string => modelFile?.trim() || `workflow:${templateId}`;
+
 export interface ComfyUISettings {
   serverUrl: string;
   // Used when the character has a reference photo, and when it has none.
@@ -51,6 +64,8 @@ export interface ComfyUISettings {
   // Per template, since an SDXL checkpoint or LoRA means nothing to FLUX.
   templateOptions: Record<string, TemplateOptions>;
   styleOptions: Partial<Record<ArtStyle, ArtStyleOptions>>;
+  // Per model file (or modelNoteKey for a workflow without one).
+  modelNotes?: Record<string, ModelNote>;
 }
 
 export interface CustomWorkflow {
@@ -79,6 +94,7 @@ export const DEFAULT_COMFYUI_SETTINGS: ComfyUISettings = {
   seed: "",
   templateOptions: {},
   styleOptions: {},
+  modelNotes: {},
 };
 
 export const DEFAULT_FACEID: Record<ArtStyle, { weight: number; loraStrength: number }> = {
@@ -103,6 +119,7 @@ export const loadComfySettings = (): ComfyUISettings => {
     ...stored,
     templateOptions: { ...(stored.templateOptions || {}) },
     styleOptions: { ...(stored.styleOptions || {}) },
+    modelNotes: { ...(stored.modelNotes || {}) },
   };
 };
 

@@ -112,3 +112,35 @@ test("every image prompt is written to what can be seen (2026-10-27)", () => {
   expect(request).toContain("Only what can be seen");
   expect(request).toContain("Describe people by how they look");
 });
+
+describe("what the user says about a ComfyUI model", () => {
+  const set = (settings: object) => localStorage.setItem(LS_COMFYUI_SETTINGS, JSON.stringify(settings));
+
+  it("uses the chosen prompt style over the guess from the name, and passes on the notes", () => {
+    set({ textTemplateId: "sdxl-txt2img", templateOptions: { "sdxl-txt2img": { checkpoint: "myMix_v3.safetensors" } }, modelNotes: { "myMix_v3.safetensors": { style: "pony", notes: "Loves rim light." } } });
+    const t = resolveImagePromptTarget({ providerId: "comfyui" });
+    expect(t.dialect).toBe("pony");
+    expect(t.guide).toContain("What the user says about this model: Loves rim light.");
+  });
+
+  it("keeps the guess when the style is left on Auto, and adds a LoRA's trigger words", () => {
+    set({ textTemplateId: "sdxl-txt2img", templateOptions: { "sdxl-txt2img": { checkpoint: "juggernautXL.safetensors", lora: "aria_v1.safetensors" } }, modelNotes: { "aria_v1.safetensors": { notes: "aria_v1, silver hair" } } });
+    const t = resolveImagePromptTarget({ providerId: "comfyui" });
+    expect(t.dialect).toBe("sdxl");
+    expect(t.guide).toContain('runs the LoRA "aria_v1.safetensors"; always include its trigger words: aria_v1, silver hair.');
+  });
+
+  it("notes a workflow by its own id when it names no model file", () => {
+    set({ modelNotes: { "workflow:z-image-turbo-txt2img": { notes: "Bilingual." } } });
+    // Z-Image's template has a default model file, so its notes go under that.
+    expect(resolveImagePromptTarget({ providerId: "comfyui" }).guide).not.toContain("Bilingual.");
+  });
+
+  it("is worded for the 18+ workflow's own model when that one draws", () => {
+    set({ adultTextTemplateId: "sdxl-txt2img", templateOptions: { "sdxl-txt2img": { checkpoint: "ponyDiffusionV6XL.safetensors" } } });
+    expect(resolveImagePromptTarget({ providerId: "comfyui" }).dialect).toBe("flux");
+    const adult = resolveImagePromptTarget({ providerId: "comfyui", adultWorkflow: true });
+    expect(adult.dialect).toBe("pony");
+    expect(adult.engine).toContain("SDXL text to image");
+  });
+});
