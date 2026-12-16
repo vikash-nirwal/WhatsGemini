@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, PHONE_REDESIGN_SKIP, messageAction } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, messageRow, PHONE_REDESIGN_SKIP, messageAction } from "./fixtures";
 
 // Send them a photo (#48): a vision model gets the photo itself; otherwise
 // a vision-capable helper describes it; otherwise the character is told
@@ -33,7 +33,7 @@ test.describe("with a vision model", () => {
     expect(content[0].image_url.url).toMatch(/^data:image\/(png|jpeg);base64,/);
     expect(mockAI.requests[0].prompt).toContain("[The user sent this photo with their message.]");
     expect(mockAI.requests[0].prompt).toContain("Look where I am");
-    await expect(messageBubble(page, "Look where I am").getByRole("img", { name: "Sent by you" })).toBeVisible();
+    await expect(messageRow(page, "Look where I am").getByRole("img", { name: "Sent by you" })).toBeVisible();
     // The composer is empty again.
     await expect(page.getByRole("group", { name: "Attached photos" })).toHaveCount(0);
   });
@@ -152,7 +152,7 @@ test.describe("editing and regenerating", () => {
     await dialog.getByRole("textbox").fill("Look where I am now");
     await dialog.getByRole("button", { name: "Save Changes" }).click();
     await expect(messageBubble(page, "A beach at last!")).toBeVisible();
-    await expect(messageBubble(page, "Look where I am now").getByRole("img", { name: "Sent by you" })).toBeVisible();
+    await expect(messageRow(page, "Look where I am now").getByRole("img", { name: "Sent by you" })).toBeVisible();
     expect(Array.isArray(lastUserContent(mockAI.requests[2].messages))).toBe(true);
   });
 });

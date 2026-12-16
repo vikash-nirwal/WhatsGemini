@@ -393,6 +393,11 @@ export const chatMessages = (page: Page) => page.getByRole("region", { name: "Me
 export const messageBubble = (page: Page, text: string) =>
   page.locator('[data-slot="message-bubble"]').filter({ hasText: text });
 
+// A whole message, found by its text: the bubble and, since 2026-12-17, its
+// pictures, which sit in a card of their own beside the bubble.
+export const messageRow = (page: Page, text: string) =>
+  page.locator("[data-message-id]").filter({ has: page.locator('[data-slot="message-bubble"]', { hasText: text }) });
+
 // Runs one of a message's actions (#149). A touch screen opens the
 // long-press sheet; with a mouse, React and Reply sit in the toolbar that
 // appears beside a hovered bubble and everything else is in its "More"

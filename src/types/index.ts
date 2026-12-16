@@ -326,7 +326,7 @@ export interface ImageShot {
 }
 
 // How many shots a series may have: each one takes the full drawing time.
-export const MAX_SHOTS = 4;
+export const MAX_SHOTS = 10;
 
 export interface PictureSettings {
   // The chance, 0-100, that a reply comes with a picture (2026-12-17: a

@@ -1,9 +1,10 @@
 import { shotsFor } from "./pictureSeries";
 
 describe("shotsFor", () => {
-  it("gives a series on ComfyUI and SD WebUI, at most four shots", () => {
+  it("gives a series on ComfyUI and SD WebUI, at most ten shots", () => {
     expect(shotsFor("comfyui", 3)).toBe(3);
-    expect(shotsFor("sdwebui", 9)).toBe(4);
+    expect(shotsFor("sdwebui", 10)).toBe(10);
+    expect(shotsFor("sdwebui", 25)).toBe(10);
   });
   it("gives one picture anywhere else, or when none was asked for", () => {
     expect(shotsFor("fal", 3)).toBe(1);

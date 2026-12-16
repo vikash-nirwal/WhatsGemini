@@ -1,4 +1,4 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, messageAction, headerAction, ARIA } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, messageRow, messageAction, headerAction, ARIA } from "./fixtures";
 import { mockComfyUI } from "./comfyui";
 
 // ComfyUI's 18+ workflow chosen by the scene (2026-12-14): only when the
@@ -47,7 +47,7 @@ test("an explicit scene with an 18+ character uses the 18+ workflow, and Edit ca
   mockAI.replyOnce(SCENE("Join me?"), "1girl, nude, bath, steam\n[Rating: explicit]");
   await sendMessage(page, "/image a pic from the bath");
   const reply = messageBubble(page, "Join me?");
-  await expect(drawn(reply)).toBeVisible({ timeout: 20_000 });
+  await expect(drawn(messageRow(page, "Join me?"))).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
   expect(usedAdult(comfy, 0)).toBe(true);
   // The tag never reaches the image model.
@@ -73,7 +73,7 @@ test("a rating the prompt doesn't back up, or a character who isn't 18+, gets th
 
   mockAI.replyOnce(SCENE("Relaxing!"), "1girl, bath robe, steam, smiling\n[Rating: explicit]");
   await sendMessage(page, "/image a pic from the bath");
-  await expect(drawn(messageBubble(page, "Relaxing!"))).toBeVisible({ timeout: 20_000 });
+  await expect(drawn(messageRow(page, "Relaxing!"))).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
   expect(usedAdult(comfy, 0)).toBe(false);
 
@@ -82,7 +82,7 @@ test("a rating the prompt doesn't back up, or a character who isn't 18+, gets th
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
   mockAI.replyOnce(SCENE("Here!"), "1girl, nude, bath\n[Rating: explicit]");
   await sendMessage(page, "/image another one");
-  await expect(drawn(messageBubble(page, "Here!"))).toBeVisible({ timeout: 20_000 });
+  await expect(drawn(messageRow(page, "Here!"))).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
   expect(usedAdult(comfy, 1)).toBe(false);
 });
@@ -100,7 +100,7 @@ test("a chat set to the normal workflow keeps to it, whatever the scene", async 
 
   mockAI.replyOnce(SCENE("Join me?"), "1girl, nude, bath, steam\n[Rating: explicit]");
   await sendMessage(page, "/image a pic from the bath");
-  await expect(drawn(messageBubble(page, "Join me?"))).toBeVisible({ timeout: 20_000 });
+  await expect(drawn(messageRow(page, "Join me?"))).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
   expect(usedAdult(comfy, 0)).toBe(false);
 });
@@ -118,7 +118,7 @@ test("the 18+ workflow gets the prompt reworded for its own model", async ({ pag
   mockAI.replyOnce(SCENE("Join me?"), "1girl, nude, bath, steam\n[Rating: explicit]", "A woman relaxes nude in a steaming bath, soft candlelight.");
   const before = mockAI.requests.length;
   await sendMessage(page, "/image a pic from the bath");
-  await expect(drawn(messageBubble(page, "Join me?"))).toBeVisible({ timeout: 20_000 });
+  await expect(drawn(messageRow(page, "Join me?"))).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
   const reword = mockAI.requests.slice(before).find((r) => r.prompt.includes("Rewrite this prompt for another image generator"));
   expect(reword?.prompt).toContain("Z-Image Turbo");

@@ -17,6 +17,7 @@ import { Button } from "src/components/atoms/button";
 import { Card, CardContent } from "src/components/atoms/card";
 import { TermLink } from "src/components/atoms/TermLink";
 import { NsfwBlur } from "src/components/molecules/NsfwBlur";
+import { PictureCarousel } from "src/components/molecules/PictureCarousel";
 import { InnerThoughts, ReactionPicker, ReactionRow, ReactionsBadge } from "src/components/molecules/MessageExtras";
 import type { ReactionRow as ReactionEntry } from "src/features/chat/reactions";
 import { REACTION_EMOJIS } from "src/features/ai/utils/messageTags";
@@ -27,9 +28,6 @@ import { VoiceNote } from "src/components/molecules/VoiceNote";
 import { isSpeechSupported, speak, stopSpeaking, toSpokenText } from "../../features/voice/speech";
 import { useSpeakingFor } from "../../features/voice/useSpeech";
 
-// Chat pictures stay small (2026-12-16), like a messaging app's: tap one
-// to see it full size.
-const CHAT_IMAGE = "w-auto max-w-[min(100%,280px)] max-h-80 object-cover";
 
 // The site a source link points at, for a source with no title (#270).
 const hostOfLink = (url: string): string => {
@@ -527,16 +525,9 @@ const ChatMessage = React.memo(({
     return (
       <div data-slot="narrator-picture" className="flex w-full flex-col items-center mt-3.5 mb-1">
         <span className="font-serif italic text-[12px] text-muted-foreground">The narrator shows the moment</span>
-        {msg.images?.length ? msg.images.map((imgSrc, idx) => (
-          <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
-            <DisplayImage
-              srcContext={imgSrc}
-              alt="Narrator's picture"
-              onClick={() => setFullscreenImage(imgSrc)}
-              className={cn("mt-1.5 rounded-xl cursor-zoom-in hover:opacity-90 transition-opacity", CHAT_IMAGE)}
-            />
-          </NsfwBlur>
-        )) : <div className="mt-1.5 h-40 w-32 animate-pulse rounded-xl bg-muted" aria-label="Drawing the picture" />}
+        {msg.images?.length ? (
+          <PictureCarousel images={msg.images} alt="Narrator's picture" onOpen={setFullscreenImage} blurred={blurMedia} resetKey={reblurKey} className="mt-1.5" />
+        ) : <div className="mt-1.5 h-40 w-32 animate-pulse rounded-xl bg-muted" aria-label="Drawing the picture" />}
       </div>
     );
   }
@@ -665,16 +656,9 @@ const ChatMessage = React.memo(({
             </div>
           )}
           {viewOnceBadge}
-          {!viewOnceBadge && msg.images && msg.images.map((imgSrc, idx) => (
-            <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
-              <DisplayImage
-                srcContext={imgSrc}
-                alt={isUser ? "Sent by you" : "Generated"}
-                onClick={() => setFullscreenImage(imgSrc)}
-                className={cn("mt-2 border border-border-bright cursor-zoom-in hover:opacity-90 transition-opacity", CHAT_IMAGE)}
-              />
-            </NsfwBlur>
-          ))}
+          {!viewOnceBadge && msg.images?.length ? (
+            <PictureCarousel images={msg.images} alt={isUser ? "Sent by you" : "Generated"} onOpen={setFullscreenImage} blurred={blurMedia} resetKey={reblurKey} className="mt-2" />
+          ) : null}
           {msg.videos && msg.videos.map((vidSrc, idx) => (
             <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
               <DisplayVideo
@@ -911,13 +895,19 @@ const ChatMessage = React.memo(({
     </div>
   );
 
+  // The pictures sit in a card of their own under the text (2026-12-17),
+  // several as a carousel; a view-once picture stays in the bubble.
+  const pictures = !viewOnceBadge && msg.images?.length ? (
+    <PictureCarousel images={msg.images} alt={isUser ? "Sent by you" : "Generated"} onOpen={setFullscreenImage} blurred={blurMedia} resetKey={reblurKey} />
+  ) : null;
+
   const bubble = (
         <div
           data-slot="message-bubble"
           data-sender={isUser ? "user" : "ai"}
           className={cn(
             "relative min-w-0 group rounded-bubble px-3 pt-2 pb-1.5 shadow-bubble [@media(hover:none)]:[-webkit-touch-callout:none]",
-            textParts ? "max-w-full" : "max-w-[86%] md:max-w-[min(600px,78%)]",
+            textParts || pictures ? "max-w-full" : "max-w-[86%] md:max-w-[min(600px,78%)]",
             stickerOnly ? "bg-transparent shadow-none px-0 text-bubble-meta" : bubbleTone,
             runEnd && !stickerOnly && tailCorner
           )}
@@ -1038,16 +1028,7 @@ const ChatMessage = React.memo(({
           {languageBlock}
           {secretNote}
 
-          {viewOnceBadge || (msg.images && msg.images.map((imgSrc, idx) => (
-            <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
-              <DisplayImage
-                srcContext={imgSrc}
-                alt={isUser ? "Sent by you" : "Generated"}
-                onClick={() => setFullscreenImage(imgSrc)}
-                className={cn("mt-1.5 rounded-xl cursor-zoom-in hover:opacity-90 transition-opacity", CHAT_IMAGE)}
-              />
-            </NsfwBlur>
-          )))}
+          {viewOnceBadge}
 
           {msg.videos && msg.videos.map((vidSrc, idx) => (
             <NsfwBlur key={idx} active={blurMedia} resetKey={reblurKey} className="w-fit max-w-full">
@@ -1146,6 +1127,12 @@ const ChatMessage = React.memo(({
             </motion.div>
           ))}
           {showMainBubble && bubble}
+          {pictures}
+        </div>
+      ) : pictures ? (
+        <div data-slot="message-with-pictures" className={cn("flex min-w-0 flex-col gap-1 max-w-[86%] md:max-w-[min(600px,78%)]", isUser ? "items-end" : "items-start")}>
+          {bubble}
+          {pictures}
         </div>
       ) : bubble}
       {actionSheet}

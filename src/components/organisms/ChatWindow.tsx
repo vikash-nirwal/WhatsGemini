@@ -7,7 +7,7 @@ import { foldForSearch } from "../../features/chat/chatSearch";
 import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from "react";
 import { onShowMessage, RENDER_WINDOW, renderWindowStart } from "../../features/chat/renderWindow";
 import { avatarOf } from "../../features/character/profileChanges";
-import { FaCheck, FaTimes, FaArrowDown, FaClock, FaMicrophone } from "react-icons/fa";
+import { FaCheck, FaTimes, FaArrowDown, FaClock, FaMicrophone, FaChevronLeft, FaChevronRight } from "react-icons/fa";
 import { motion } from "framer-motion";
 import { YOU, LS_INITIAL_MESSAGES } from "../../utils/constants";
 import { Message, Character, ConversationTree, Intensity, StoryScript, ChatGame, OffscreenTalk, CharacterLetter, RelationshipStage } from "../../types";
@@ -276,6 +276,30 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
     setReblurKey((k) => k + 1);
   }, []);
   const fullscreenMsg = hostBridge.active ? generatedMessageFor(messages, fullscreenImage, YOU) : undefined;
+  // A picture from a series (2026-12-17) opens with the rest beside it:
+  // arrows, the arrow keys or a swipe move through the message's pictures.
+  const fullscreenSeries = useMemo(
+    () => (fullscreenImage ? messages.find((m) => m.images?.includes(fullscreenImage))?.images ?? [] : []),
+    [messages, fullscreenImage]
+  );
+  const fullscreenAt = fullscreenImage ? fullscreenSeries.indexOf(fullscreenImage) : -1;
+  const stepFullscreen = useCallback(
+    (by: number) => {
+      const next = fullscreenSeries[fullscreenAt + by];
+      if (next) setFullscreenImage(next);
+    },
+    [fullscreenSeries, fullscreenAt]
+  );
+  useEffect(() => {
+    if (fullscreenSeries.length < 2) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") stepFullscreen(-1);
+      if (e.key === "ArrowRight") stepFullscreen(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreenSeries.length, stepFullscreen]);
+  const swipeFrom = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
@@ -1439,7 +1463,18 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
       <Dialog open={fullscreenImage !== null} onOpenChange={(open) => !open && closeFullscreen()}>
         {/* The frame fills the screen, so a click beside the picture lands
             on it rather than the backdrop: that closes it too. */}
-        <DialogContent size="full" data-slot="fullscreen-image" onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}>
+        <DialogContent
+          size="full"
+          data-slot="fullscreen-image"
+          onClick={(e) => { if (e.target === e.currentTarget) closeFullscreen(); }}
+          onTouchStart={(e) => { swipeFrom.current = e.touches[0]?.clientX ?? null; }}
+          onTouchEnd={(e) => {
+            const from = swipeFrom.current;
+            swipeFrom.current = null;
+            const dx = from == null ? 0 : (e.changedTouches[0]?.clientX ?? from) - from;
+            if (Math.abs(dx) > 50) stepFullscreen(dx < 0 ? 1 : -1);
+          }}
+        >
           <DialogTitle asChild>
             <span className="sr-only">Fullscreen image</span>
           </DialogTitle>
@@ -1459,6 +1494,23 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
               alt="Fullscreen"
               className="max-w-[95vw] max-h-[90vh] object-contain rounded-lg shadow-2xl"
             />
+          )}
+          {fullscreenSeries.length > 1 && fullscreenAt >= 0 && (
+            <>
+              <span data-slot="fullscreen-count" className="absolute top-5 left-1/2 -translate-x-1/2 z-10 rounded-full bg-black/60 px-3 py-1 text-sm font-semibold text-white">
+                {fullscreenAt + 1} / {fullscreenSeries.length}
+              </span>
+              {fullscreenAt > 0 && (
+                <Button variant="ghost" size="icon" aria-label="Previous picture" onClick={() => stepFullscreen(-1)} className="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-10 h-auto w-auto p-3 rounded-full text-white hover:text-white bg-black/50 hover:bg-black/80">
+                  <FaChevronLeft size={20} />
+                </Button>
+              )}
+              {fullscreenAt < fullscreenSeries.length - 1 && (
+                <Button variant="ghost" size="icon" aria-label="Next picture" onClick={() => stepFullscreen(1)} className="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-10 h-auto w-auto p-3 rounded-full text-white hover:text-white bg-black/50 hover:bg-black/80">
+                  <FaChevronRight size={20} />
+                </Button>
+              )}
+            </>
           )}
           {fullscreenImage && fullscreenMsg && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 rounded-full bg-black/60 px-4 py-2 [&_[data-slot=save-to-library]]:text-white">

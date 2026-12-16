@@ -1,4 +1,4 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, messageAction, chatMessages } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, messageRow, messageAction, chatMessages } from "./fixtures";
 import { mockComfyUI, PROMPT_ID } from "./comfyui";
 
 // A picture reply from start to finish (2026-11-19): regenerating it, the
@@ -18,12 +18,12 @@ test("a regenerated picture reply has its picture", async ({ page, mockAI }) => 
   mockAI.replyOnce(SCENE("Here's me at the beach!"), "1girl, beach, sunset, waving");
   await openChat(page);
   await sendMessage(page, "/image send me a pic at the beach");
-  await expect(messageBubble(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
 
   await messageAction(page, "Here's me at the beach!", "Regenerate");
   await waitForReplyDone(page);
-  const last = chatMessages(page).locator('[data-slot="message-bubble"]').last();
+  const last = chatMessages(page).locator("[data-message-id]").last();
   await expect(last.getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
 });
 
@@ -46,12 +46,12 @@ test("a regenerated selfie the character chose to send has its picture", async (
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
   mockAI.replyOnce("Just took this for you! [Send picture: selfie - me at the beach at sunset, waving]", "1girl, beach, sunset, waving");
   await sendMessage(page, "How's your day going?");
-  await expect(messageBubble(page, "Just took this for you!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Just took this for you!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
 
   await messageAction(page, "Just took this for you!", "Regenerate");
   await waitForReplyDone(page);
-  await expect(chatMessages(page).locator('[data-slot="message-bubble"]').last().getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(chatMessages(page).locator("[data-message-id]").last().getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
 });
 
 test("the reply shows while ComfyUI draws, with its progress above the message box", async ({ page, mockAI }) => {
@@ -70,12 +70,12 @@ test("the reply shows while ComfyUI draws, with its progress above the message b
 
   const reply = messageBubble(page, "Here's me at the beach!");
   await expect(reply).toBeVisible({ timeout: 20_000 });
-  await expect(reply.getByRole("img", { name: "Generated" })).toHaveCount(0);
+  await expect(messageRow(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toHaveCount(0);
   const bar = page.locator('[data-slot="image-progress"]');
   await expect(bar).toContainText("Waiting in ComfyUI's queue (1 ahead)");
   await expect(bar).toContainText("step 5 of 20", { timeout: 10_000 });
   await expect(page.getByRole("progressbar", { name: "Picture progress" })).toHaveAttribute("aria-valuenow", "25");
-  await expect(reply.getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   await expect(bar).toHaveCount(0);
 });
 
@@ -85,7 +85,7 @@ test("a reply's picture prompt can be changed and drawn again", async ({ page, m
   await openChat(page);
   await sendMessage(page, "/image send me a pic at the beach");
   const reply = messageBubble(page, "Here's me at the beach!");
-  await expect(reply.getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
 
   await messageAction(page, reply, "Edit", { exact: true });
@@ -102,7 +102,7 @@ test("a reply's picture prompt can be changed and drawn again", async ({ page, m
   await expect.poll(() => comfy.requests.filter((r) => r.path === "/prompt").length, { timeout: 20_000 }).toBe(2);
   const texts = Object.values(comfy.requests.filter((r) => r.path === "/prompt")[1].body.prompt as Record<string, { inputs: Record<string, unknown> }>).map((n) => n.inputs.text);
   expect(texts).toContain("1girl, beach at night, stars, waving");
-  await expect(reply.getByRole("img", { name: "Generated" })).toBeVisible();
+  await expect(messageRow(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible();
 });
 
 test("a picture whose prompt the model refused can be written by hand", async ({ page, mockAI }) => {

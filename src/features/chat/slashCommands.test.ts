@@ -72,12 +72,14 @@ describe("matchSlashCommands", () => {
 });
 
 describe("/image with a count", () => {
-  it("asks for a series of 2 to 4 shots", () => {
+  it("asks for a series of 2 to 10 shots", () => {
     expect(parseSlashCommand("/image 3 her getting ready")).toEqual({ kind: "send", text: "her getting ready", isImageRequest: true, shots: 3 });
+    expect(parseSlashCommand("/image 10 her getting ready")).toEqual({ kind: "send", text: "her getting ready", isImageRequest: true, shots: 10 });
   });
   it("leaves other numbers in the description", () => {
     expect(parseSlashCommand("/image 1990s diner")).toEqual({ kind: "send", text: "1990s diner", isImageRequest: true });
-    expect(parseSlashCommand("/image 10 cats")).toEqual({ kind: "send", text: "10 cats", isImageRequest: true });
+    expect(parseSlashCommand("/image 12 cats")).toEqual({ kind: "send", text: "12 cats", isImageRequest: true });
+    expect(parseSlashCommand("/image 1 cat")).toEqual({ kind: "send", text: "1 cat", isImageRequest: true });
     expect(parseSlashCommand("/image 3")).toEqual({ kind: "send", text: "3", isImageRequest: true });
   });
 });

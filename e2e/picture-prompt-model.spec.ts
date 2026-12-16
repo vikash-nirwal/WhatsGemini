@@ -1,4 +1,4 @@
-import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageBubble } from "./fixtures";
+import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageRow } from "./fixtures";
 import { mockComfyUI } from "./comfyui";
 
 // A separate picture prompt model (2026-12-11): the chat model writes only
@@ -21,7 +21,7 @@ test("the picture prompt model writes the prompt from a brief, without the chat"
   await openChat(page);
   const before = mockAI.requests.length;
   await sendMessage(page, "/image send me a pic at the beach");
-  await expect(messageBubble(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Here's me at the beach!").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
 
   const turn = mockAI.requests.slice(before);

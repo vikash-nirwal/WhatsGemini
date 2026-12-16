@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageBubble, editorStep } from "./fixtures";
+import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageRow, editorStep } from "./fixtures";
 import { mockComfyUI } from "./comfyui";
 
 // A series of shots of one scene (2026-12-17): "/image 3 ..." or a
@@ -43,7 +43,7 @@ test("/image 3 draws three shots of the scene, one after another, with one seed"
   );
   const before = mockAI.requests.length;
   await sendMessage(page, "/image 3 you getting ready for the party");
-  const bubble = messageBubble(page, "Almost ready!");
+  const bubble = messageRow(page, "Almost ready!");
   await expect(bubble.getByRole("img", { name: "Generated" })).toHaveCount(3, { timeout: 30_000 });
   await waitForReplyDone(page);
 
@@ -67,7 +67,7 @@ test("plain /image is still one picture", async ({ page, mockAI }) => {
   mockAI.replyOnce("SCENE:\nA woman at the beach.\n\nREPLY:\nHere! [Image Context: the beach]", "1girl, beach");
   const before = mockAI.requests.length;
   await sendMessage(page, "/image you at the beach");
-  await expect(messageBubble(page, "Here!").getByRole("img", { name: "Generated" })).toHaveCount(1, { timeout: 30_000 });
+  await expect(messageRow(page, "Here!").getByRole("img", { name: "Generated" })).toHaveCount(1, { timeout: 30_000 });
   await waitForReplyDone(page);
   expect(mockAI.requests.slice(before)[1].prompt).not.toContain("SHOT 1:");
   expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(1);
@@ -79,7 +79,7 @@ test("a character's own pictures come as a series when set", async ({ page, mock
   await patchAria(page, { pictures: { frequency: 100, theySend: true, narrator: false, shots: 2 } });
   mockAI.replyOnce("Look at this sunset! [Send picture: photo - me on the balcony at sunset]", "SHOT 1:\n1girl, balcony, sunset, leaning on rail\nSHOT 2:\n1girl, balcony, sunset, turning to camera");
   await sendMessage(page, "What are you up to?");
-  await expect(messageBubble(page, "Look at this sunset!").getByRole("img", { name: "Generated" })).toHaveCount(2, { timeout: 30_000 });
+  await expect(messageRow(page, "Look at this sunset!").getByRole("img", { name: "Generated" })).toHaveCount(2, { timeout: 30_000 });
   expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(2);
 });
 

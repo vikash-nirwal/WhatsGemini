@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageBubble, chatMessages, editorStep } from "./fixtures";
+import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageBubble, messageRow, chatMessages, editorStep } from "./fixtures";
 import { mockComfyUI } from "./comfyui";
 
 // Pictures on their own (2026-12-16): the character decides whether to send
@@ -36,7 +36,7 @@ test("the character sends a picture when it chooses to, framed as it said", asyn
   const before = mockAI.requests.length;
   await sendMessage(page, "How's breakfast going?");
   const reply = messageBubble(page, "Burnt the toast again");
-  await expect(reply.getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Burnt the toast again").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   await waitForReplyDone(page);
   await expect(reply).not.toContainText("Send picture");
 
@@ -56,7 +56,7 @@ test("at 100% a reply that forgot the tag still comes with a picture", async ({ 
   await patchAria(page, { pictures: { frequency: 100, theySend: true, narrator: false } });
   mockAI.replyOnce("Pretty good, just coffee today.", "1girl, coffee, kitchen");
   await sendMessage(page, "How's breakfast going?");
-  await expect(messageBubble(page, "Pretty good, just coffee today.").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
+  await expect(messageRow(page, "Pretty good, just coffee today.").getByRole("img", { name: "Generated" })).toBeVisible({ timeout: 20_000 });
   expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(1);
 });
 
@@ -103,7 +103,7 @@ test("chat pictures are small, and the viewer closes on a click beside the pictu
   mockAI.replyOnce("SCENE:\nA woman at the beach.\n\nREPLY:\nHere! [Image Context: the beach]", "1girl, beach");
   await openChat(page);
   await sendMessage(page, "/image send me a pic at the beach");
-  const picture = messageBubble(page, "Here!").getByRole("img", { name: "Generated" });
+  const picture = messageRow(page, "Here!").getByRole("img", { name: "Generated" });
   await expect(picture).toBeVisible({ timeout: 20_000 });
   const box = await picture.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(281);
@@ -126,7 +126,7 @@ test("a revealed NSFW picture blurs again when the viewer closes", async ({ page
   await patchAria(page, { contentRating: "nsfw" });
   mockAI.replyOnce("SCENE:\nA woman at the beach.\n\nREPLY:\nHere! [Image Context: the beach]", "1girl, beach");
   await sendMessage(page, "/image send me a pic at the beach");
-  const bubble = messageBubble(page, "Here!");
+  const bubble = messageRow(page, "Here!");
   const reveal = bubble.getByRole("button", { name: "Tap to show" });
   await expect(reveal).toBeVisible({ timeout: 20_000 });
   await reveal.click();
