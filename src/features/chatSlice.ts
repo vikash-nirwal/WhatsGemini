@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { dbService } from "../services/dbService";
+import { sweepUnusedMedia } from "./media/mediaCleanup";
 import { LS_INITIAL_MESSAGES, YOU, AI } from "../utils/constants";
 import { Character, Chat, Message, ConversationTree, World } from "../types";
 import { buildFork } from "./chat/forkChat";
@@ -175,6 +176,8 @@ export const addMessage = createAsyncThunk<Message[], AddMessageArgs, { fulfille
 export const deleteChat = createAsyncThunk("chat/delete", async (chatId: number, { rejectWithValue }) => {
   try {
     await dbService.deleteChat(chatId);
+    // Its pictures go too, once nothing else shows them.
+    sweepUnusedMedia();
     return chatId;
   } catch (error) {
     return handleDbError(error, rejectWithValue);

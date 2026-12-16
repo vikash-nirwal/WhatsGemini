@@ -5,6 +5,7 @@ import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { SettingsCard } from 'src/components/molecules/settings-card';
 import DriveBackupSection from './DriveBackupSection';
 import SyncSection from './SyncSection';
+import StorageSection from './StorageSection';
 
 interface DataBackupSettingsProps {
   lastBackupAt: number;
@@ -60,6 +61,10 @@ const DataBackupSettings: React.FC<DataBackupSettingsProps> = ({
             style={{ display: "none" }}
           />
         </div>
+      </SettingsCard>
+
+      <SettingsCard>
+        <StorageSection />
       </SettingsCard>
 
       <SettingsCard>

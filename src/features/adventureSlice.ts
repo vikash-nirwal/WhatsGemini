@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { dbService } from "../services/dbService";
+import { sweepUnusedMedia } from "./media/mediaCleanup";
 import { Adventure, AdventureRules, AdventureStatus, ConversationTree, Message } from "../types";
 import { addChildNode, flattenPath, generateNodeId, updateNodeMessage, spliceSummaryIntoConversation, removeSummaryFromConversation } from "./chat/messageTree";
 
@@ -63,6 +64,8 @@ export const addAdventure = createAsyncThunk(
 export const deleteAdventure = createAsyncThunk("adventure/delete", async (adventureId: number, { rejectWithValue }) => {
   try {
     await dbService.deleteAdventure(adventureId);
+    // Its pictures go too, once nothing else shows them.
+    sweepUnusedMedia();
     return adventureId;
   } catch (error) {
     return handleDbError(error, rejectWithValue);

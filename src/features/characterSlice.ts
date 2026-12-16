@@ -2,6 +2,7 @@ import { createSlice, createAsyncThunk, original } from "@reduxjs/toolkit";
 import { shareUnchanged } from "../utils/shareUnchanged";
 import { logToTimeline } from "./world/timeline";
 import { dbService } from "../services/dbService";
+import { sweepUnusedMedia } from "./media/mediaCleanup";
 import { CHARACTER } from "../utils/constants";
 import { Character, World } from "../types";
 
@@ -79,6 +80,8 @@ export const deleteCharacter = createAsyncThunk(
       await dbService.removeCharacterFromChats(characterId);
       await dbService.removeCharacterFromAdventures(characterId);
       await dbService.deleteCharacter(characterId);
+      // Its pictures go too, once nothing else shows them.
+      sweepUnusedMedia();
       return characterId;
     } catch (error) {
       return handleDbError(error, rejectWithValue);

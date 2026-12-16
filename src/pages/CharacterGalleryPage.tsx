@@ -3,7 +3,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { fetchCharacterById } from "../features/characterSlice";
 import { fetchChats } from "../features/chatSlice";
-import { FaTimes, FaChevronLeft, FaChevronRight } from "react-icons/fa";
+import { FaTimes, FaChevronLeft, FaChevronRight, FaTrash, FaCheck } from "react-icons/fa";
+import { toast } from "sonner";
 import { DisplayImage } from "src/components/molecules/DisplayImage";
 import { NsfwBlur } from "src/components/molecules/NsfwBlur";
 import { isNsfwCharacter } from "../features/character/contentRating";
@@ -12,6 +13,8 @@ import Header from "src/components/organisms/Header";
 import { CharacterAvatar } from "src/components/molecules/CharacterAvatar";
 import { Button } from "src/components/atoms/button";
 import { useWorldChats, useWorldCharacters } from "src/hooks/useWorld";
+import { useModal } from "src/contexts/ModalContext";
+import { deletePictures } from "src/features/media/mediaCleanup";
 
 const CharacterGalleryPage = () => {
   const { characterId } = useParams();
@@ -34,6 +37,42 @@ const CharacterGalleryPage = () => {
   const closeViewer = () => {
     setSelectedImage(null);
     setReblurKey((k) => k + 1);
+  };
+  // Deleting pictures (2026-12-17): one from the fullscreen view, or several
+  // picked in Select mode.
+  const { showConfirm } = useModal();
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked(new Set());
+  };
+  const togglePicked = (src: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(src)) next.delete(src);
+      else next.add(src);
+      return next;
+    });
+  const removePictures = async (srcs: string[]): Promise<boolean> => {
+    if (!srcs.length || deleting) return false;
+    const what = srcs.length === 1 ? "this picture" : `these ${srcs.length} pictures`;
+    const ok = await showConfirm("Delete pictures", `Delete ${what}? ${srcs.length === 1 ? "It's" : "They're"} removed from this gallery and from every chat that shows ${srcs.length === 1 ? "it" : "them"}; the messages stay. This can't be undone.`);
+    if (!ok) return false;
+    setDeleting(true);
+    try {
+      await deletePictures(srcs);
+      toast.success(srcs.length === 1 ? "Picture deleted." : `${srcs.length} pictures deleted.`);
+      if (characterIdNum) dispatch(fetchCharacterById(characterIdNum));
+      dispatch(fetchChats());
+      return true;
+    } catch (err: any) {
+      toast.error(err?.message || "Couldn't delete the pictures.");
+      return false;
+    } finally {
+      setDeleting(false);
+    }
   };
 
   useEffect(() => {
@@ -132,6 +171,21 @@ const CharacterGalleryPage = () => {
             </Button>
           </DialogClose>
 
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Delete this picture"
+            title="Delete this picture"
+            disabled={deleting}
+            className="absolute top-4 left-4 h-auto w-auto p-2.5 text-white hover:text-white bg-black/50 hover:bg-destructive rounded-full z-10"
+            onClick={async (e) => {
+              e.stopPropagation();
+              if (selectedImage && (await removePictures([selectedImage]))) closeViewer();
+            }}
+          >
+            <FaTrash size={18} />
+          </Button>
+
           {hasPrev && (
             <Button
               variant="ghost"
@@ -173,10 +227,35 @@ const CharacterGalleryPage = () => {
             {character.name}'s Gallery
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Images generated in conversation with {character.name}.</p>
-          {blurred && images.length > 0 && (
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll}>
-              {showAll ? "Blur all" : "Show all"}
-            </Button>
+          {images.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {blurred && (
+                <Button variant="outline" size="sm" onClick={() => setShowAll((v) => !v)} aria-pressed={showAll}>
+                  {showAll ? "Blur all" : "Show all"}
+                </Button>
+              )}
+              {selecting ? (
+                <>
+                  <span className="text-sm text-muted-foreground" aria-live="polite">{picked.size} selected</span>
+                  <Button variant="outline" size="sm" onClick={() => setPicked(picked.size === images.length ? new Set() : new Set(images))}>
+                    {picked.size === images.length ? "Select none" : "Select all"}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={!picked.size || deleting}
+                    onClick={async () => {
+                      if (await removePictures(Array.from(picked))) stopSelecting();
+                    }}
+                  >
+                    <FaTrash /> Delete
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={stopSelecting}>Cancel</Button>
+                </>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => setSelecting(true)}>Select</Button>
+              )}
+            </div>
           )}
         </div>
 
@@ -191,9 +270,19 @@ const CharacterGalleryPage = () => {
             {images.map((src, idx) => (
               <div
                 key={idx}
-                className="relative aspect-square w-full rounded-lg overflow-hidden bg-muted border border-border shadow-sm cursor-pointer hover:opacity-90 transition-opacity"
-                onClick={() => setSelectedImage(src)}
+                role={selecting ? "checkbox" : undefined}
+                aria-checked={selecting ? picked.has(src) : undefined}
+                aria-label={selecting ? `Picture ${idx + 1}` : undefined}
+                className={`relative aspect-square w-full rounded-lg overflow-hidden bg-muted border shadow-sm cursor-pointer hover:opacity-90 transition-opacity ${selecting && picked.has(src) ? "border-primary ring-2 ring-primary" : "border-border"}`}
+                onClick={() => (selecting ? togglePicked(src) : setSelectedImage(src))}
               >
+                {/* While selecting, a tap picks the picture rather than unblurring it. */}
+                {selecting && <span className="absolute inset-0 z-[5]" aria-hidden />}
+                {selecting && (
+                  <span className={`absolute right-2 top-2 z-10 grid h-6 w-6 place-items-center rounded-full border-2 ${picked.has(src) ? "border-primary bg-primary text-primary-foreground" : "border-white bg-black/40"}`} aria-hidden>
+                    {picked.has(src) && <FaCheck size={10} />}
+                  </span>
+                )}
                 <NsfwBlur active={blurred} revealAll={showAll} resetKey={reblurKey} className="w-full h-full">
                   <DisplayImage srcContext={src} alt={`${character.name} generated image ${idx + 1}`} className="w-full h-full object-cover" />
                 </NsfwBlur>
