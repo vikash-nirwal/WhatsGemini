@@ -1,7 +1,7 @@
 {
   "files": {
-    "main.css": "/WhatsGemini/static/css/main.94ad8dc1.css",
-    "main.js": "/WhatsGemini/static/js/main.1c969bd6.js",
+    "main.css": "/WhatsGemini/static/css/main.dc4a6f3b.css",
+    "main.js": "/WhatsGemini/static/js/main.abd73322.js",
     "static/js/6883.5ec8653b.chunk.js": "/WhatsGemini/static/js/6883.5ec8653b.chunk.js",
     "static/js/3220.ef79453b.chunk.js": "/WhatsGemini/static/js/3220.ef79453b.chunk.js",
     "static/js/4067.dee62243.chunk.js": "/WhatsGemini/static/js/4067.dee62243.chunk.js",
@@ -12,8 +12,8 @@
     "static/js/1083.755dec0a.chunk.js": "/WhatsGemini/static/js/1083.755dec0a.chunk.js",
     "static/js/4370.21992a4c.chunk.js": "/WhatsGemini/static/js/4370.21992a4c.chunk.js",
     "static/js/2663.d1275bb3.chunk.js": "/WhatsGemini/static/js/2663.d1275bb3.chunk.js",
-    "static/js/9459.9ac9a306.chunk.js": "/WhatsGemini/static/js/9459.9ac9a306.chunk.js",
-    "static/js/1021.d37ee389.chunk.js": "/WhatsGemini/static/js/1021.d37ee389.chunk.js",
+    "static/js/9459.b40a7585.chunk.js": "/WhatsGemini/static/js/9459.b40a7585.chunk.js",
+    "static/js/2501.ed250ce6.chunk.js": "/WhatsGemini/static/js/2501.ed250ce6.chunk.js",
     "static/js/9215.bef95bf2.chunk.js": "/WhatsGemini/static/js/9215.bef95bf2.chunk.js",
     "static/js/7541.f60e3630.chunk.js": "/WhatsGemini/static/js/7541.f60e3630.chunk.js",
     "static/js/3328.e4dcff2c.chunk.js": "/WhatsGemini/static/js/3328.e4dcff2c.chunk.js",
@@ -320,8 +320,8 @@
     "static/js/198.53e75ef5.chunk.js": "/WhatsGemini/static/js/198.53e75ef5.chunk.js",
     "service-worker.js": "/WhatsGemini/service-worker.js",
     "index.html": "/WhatsGemini/index.html",
-    "main.94ad8dc1.css.map": "/WhatsGemini/static/css/main.94ad8dc1.css.map",
-    "main.1c969bd6.js.map": "/WhatsGemini/static/js/main.1c969bd6.js.map",
+    "main.dc4a6f3b.css.map": "/WhatsGemini/static/css/main.dc4a6f3b.css.map",
+    "main.abd73322.js.map": "/WhatsGemini/static/js/main.abd73322.js.map",
     "6883.5ec8653b.chunk.js.map": "/WhatsGemini/static/js/6883.5ec8653b.chunk.js.map",
     "3220.ef79453b.chunk.js.map": "/WhatsGemini/static/js/3220.ef79453b.chunk.js.map",
     "4067.dee62243.chunk.js.map": "/WhatsGemini/static/js/4067.dee62243.chunk.js.map",
@@ -332,8 +332,8 @@
     "1083.755dec0a.chunk.js.map": "/WhatsGemini/static/js/1083.755dec0a.chunk.js.map",
     "4370.21992a4c.chunk.js.map": "/WhatsGemini/static/js/4370.21992a4c.chunk.js.map",
     "2663.d1275bb3.chunk.js.map": "/WhatsGemini/static/js/2663.d1275bb3.chunk.js.map",
-    "9459.9ac9a306.chunk.js.map": "/WhatsGemini/static/js/9459.9ac9a306.chunk.js.map",
-    "1021.d37ee389.chunk.js.map": "/WhatsGemini/static/js/1021.d37ee389.chunk.js.map",
+    "9459.b40a7585.chunk.js.map": "/WhatsGemini/static/js/9459.b40a7585.chunk.js.map",
+    "2501.ed250ce6.chunk.js.map": "/WhatsGemini/static/js/2501.ed250ce6.chunk.js.map",
     "9215.bef95bf2.chunk.js.map": "/WhatsGemini/static/js/9215.bef95bf2.chunk.js.map",
     "7541.f60e3630.chunk.js.map": "/WhatsGemini/static/js/7541.f60e3630.chunk.js.map",
     "3328.e4dcff2c.chunk.js.map": "/WhatsGemini/static/js/3328.e4dcff2c.chunk.js.map",
@@ -640,7 +640,7 @@
     "198.53e75ef5.chunk.js.map": "/WhatsGemini/static/js/198.53e75ef5.chunk.js.map"
   },
   "entrypoints": [
-    "static/css/main.94ad8dc1.css",
-    "static/js/main.1c969bd6.js"
+    "static/css/main.dc4a6f3b.css",
+    "static/js/main.abd73322.js"
   ]
 }
