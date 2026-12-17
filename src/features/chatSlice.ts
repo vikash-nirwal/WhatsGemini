@@ -1,9 +1,10 @@
-import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { createSlice, createAsyncThunk, isDraft, original } from "@reduxjs/toolkit";
 import { dbService } from "../services/dbService";
 import { sweepUnusedMedia } from "./media/mediaCleanup";
 import { LS_INITIAL_MESSAGES, YOU, AI } from "../utils/constants";
 import { Character, Chat, Message, ConversationTree, World } from "../types";
 import { buildFork } from "./chat/forkChat";
+import { reconcileChat, reconcileMessages, reconcileTree } from "./chat/reconcile";
 import { addChildNode, flattenPath, generateNodeId, migrateToTree, removeSummaryFromConversation, spliceSummaryIntoConversation } from "./chat/messageTree";
 import { SummaryExpectation, summaryStillFits } from "./chat/backgroundCompression";
 import { applyMacros, getGreetings } from "./ai/utils/macros";
@@ -46,9 +47,12 @@ export const fetchChats = createAsyncThunk<Chat[], void, { fulfilledMeta: { read
   }
 });
 
-export const fetchChatById = createAsyncThunk("chat/fetchById", async (id: number, { rejectWithValue }) => {
+// Re-reads one chat, for after a write to it: much cheaper than fetchChats,
+// which reads every chat with all its messages. `readAt` works as there.
+export const fetchChatById = createAsyncThunk<Chat, number, { fulfilledMeta: { readAt: number } }>("chat/fetchById", async (id, { rejectWithValue, fulfillWithValue }) => {
   try {
-    return await dbService.getChatById(id);
+    const readAt = Date.now();
+    return fulfillWithValue(await dbService.getChatById(id), { readAt });
   } catch (error) {
     return handleDbError(error, rejectWithValue);
   }
@@ -162,10 +166,10 @@ export const addMessage = createAsyncThunk<Message[], AddMessageArgs, { fulfille
       }
 
       await dbService.updateChat(chat);
-      dispatch(fetchChats()); // Refresh state
-      // The saved chat goes on screen too (see addMessage.fulfilled): this
-      // marks the chat as changed, and a refresh that read it before the
-      // write would otherwise keep a copy on screen without the message.
+      // The saved chat goes on screen as it is (see addMessage.fulfilled), so
+      // no other chat needs re-reading. This also marks the chat as changed,
+      // and a refresh that read it before the write would otherwise keep a
+      // copy on screen without the message.
       return fulfillWithValue(chat.content, { saved: chat });
     } catch (error) {
       return handleDbError(error, rejectWithValue);
@@ -844,6 +848,18 @@ const initialState: ChatState = {
   changedAt: {},
 };
 
+// The value a draft started from: what memoized components last rendered.
+const baseOf = <T,>(value: T): T => (isDraft(value) ? (original(value) as T) : value);
+
+// Puts a chat's new messages and tree in place, keeping every unchanged
+// message and tree node as the same object, so memoized message rows only
+// re-render for what actually changed.
+const setChatTree = (chat: Chat, content: Message[], tree: ConversationTree | undefined) => {
+  const base = baseOf(chat);
+  chat.content = reconcileMessages(base.content, content);
+  chat.tree = reconcileTree(base.tree, tree);
+};
+
 const chatSlice = createSlice({
   name: "chat",
   initialState,
@@ -870,7 +886,10 @@ const chatSlice = createSlice({
           const local = state.chats.find((c) => c.id === chat.id);
           // The same millisecond counts as after: a save often marks the
           // chat in the very millisecond its own refresh starts reading.
-          return local && chat.id != null && (state.changedAt[chat.id] || 0) >= readAt ? local : chat;
+          if (local && chat.id != null && (state.changedAt[chat.id] || 0) >= readAt) return local;
+          // A re-read hands back all-new objects; an unchanged chat or
+          // message keeps the one already on screen.
+          return reconcileChat(local && baseOf(local), chat);
         });
       })
       .addCase(fetchChats.rejected, (state, action) => {
@@ -882,7 +901,17 @@ const chatSlice = createSlice({
       .addCase(addMessage.fulfilled, (state, action) => {
         const saved = (action.meta as { saved?: Chat }).saved;
         const i = saved ? state.chats.findIndex((c) => c.id === saved.id) : -1;
-        if (saved && i >= 0) state.chats[i] = saved;
+        if (saved && i >= 0) state.chats[i] = reconcileChat(baseOf(state.chats[i]), saved);
+        else if (saved) state.chats.push(saved);
+      })
+      // A re-read of one chat, unless it changed on screen since the read.
+      .addCase(fetchChatById.fulfilled, (state, action) => {
+        const chat = action.payload;
+        if (!chat || chat.id == null) return;
+        const i = state.chats.findIndex((c) => c.id === chat.id);
+        if (i < 0) { state.chats.push(chat); return; }
+        if ((state.changedAt[chat.id] || 0) >= action.meta.readAt) return;
+        state.chats[i] = reconcileChat(baseOf(state.chats[i]), chat);
       })
       .addCase(fetchChatById.rejected, (state, action) => {
         state.error = action.payload as string;
@@ -908,24 +937,21 @@ const chatSlice = createSlice({
       .addCase(updateMessages.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.newMessages;
-          chat.tree = undefined;
+          setChatTree(chat, action.payload.newMessages, undefined);
           chat.activeLeafId = undefined;
         }
       })
       .addCase(changeSavedTree.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
       .addCase(updateChatTree.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
@@ -936,15 +962,13 @@ const chatSlice = createSlice({
       .addCase(updateChatMessage.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
         }
       })
       .addCase(removeCompressionSummary.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
@@ -952,8 +976,7 @@ const chatSlice = createSlice({
         if ("skipped" in action.payload) return;
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
@@ -1008,16 +1031,14 @@ const chatSlice = createSlice({
       .addCase(addChatNotice.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
       .addCase(setBlocked.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
           chat.blocked = action.payload.blocked;
         }
@@ -1025,8 +1046,7 @@ const chatSlice = createSlice({
       .addCase(setDisappearing.fulfilled, (state, action) => {
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
           chat.disappearing = action.payload.disappearing;
         }
@@ -1035,8 +1055,7 @@ const chatSlice = createSlice({
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
           chat.title = action.payload.title;
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
@@ -1044,8 +1063,7 @@ const chatSlice = createSlice({
         const chat = state.chats.find((c) => c.id === action.payload.chatId);
         if (chat) {
           chat.characterIds = action.payload.characterIds;
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })
@@ -1106,8 +1124,7 @@ const chatSlice = createSlice({
         if (chat) {
           chat.characterIds = action.payload.characterIds;
           chat.mutedParticipantIds = action.payload.mutedParticipantIds;
-          chat.content = action.payload.content;
-          chat.tree = action.payload.tree;
+          setChatTree(chat, action.payload.content, action.payload.tree);
           chat.activeLeafId = action.payload.activeLeafId;
         }
       })

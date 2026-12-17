@@ -199,6 +199,22 @@ const StreamingBubble = ({ text, charInitials, accent, imageSrc, showAvatar }: {
   </PendingRow>
 );
 
+// The streamed text for one chat, without the tags a reply opens with.
+const streamTextFor = (reply: { key: string; text: string } | null, chatId: number | null | undefined) =>
+  chatId != null && reply?.key === String(chatId) ? stripStreamingTags(reply.text) : "";
+
+// The only part of the chat that reads the streamed text, so a token redraws
+// this bubble instead of the whole chat window and every message in it. It
+// follows the stream with an instant scroll: a smooth one restarted on every
+// token and juddered.
+const PendingReply = ({ chatId, follow, scrollToEnd, ...bubble }: { chatId: number | null | undefined; follow: boolean; scrollToEnd: (behavior: ScrollBehavior) => void; charInitials: string; accent?: [string, string]; imageSrc?: string; showAvatar?: boolean }) => {
+  const text = useAppSelector((state) => streamTextFor(state.ai.streamingReply, chatId));
+  useLayoutEffect(() => {
+    if (follow && text) scrollToEnd("auto");
+  }, [text, follow, scrollToEnd]);
+  return text ? <StreamingBubble text={text} {...bubble} /> : null;
+};
+
 // Shown while an autonomous follow-up's random delay is still counting down
 // - distinct from TypingIndicator (which means a reply is actually
 // generating) so the two are never shown at once.
@@ -226,14 +242,12 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
   const terminal = is("terminal");
   const chatEndRef = useRef<HTMLDivElement>(null);
   // Only this chat's own stream - the ai slice holds at most one, keyed by chat id.
-  const streamingReply = useAppSelector((state) => state.ai.streamingReply);
+  // Only whether text is streaming: the text itself is read by PendingReply.
+  const streaming = useAppSelector((state) => streamTextFor(state.ai.streamingReply, chatId) !== "");
   const blurNsfwMedia = useAppSelector((state) => state.settings.privacy.blurNsfwMedia);
   // Blur every image in the chat when any member is NSFW - an image request
   // can depict any of them, whoever technically sent it.
   const blurMedia = blurNsfwMedia && [character, ...(characters || [])].some((c) => c && isNsfwCharacter(c));
-  const streamingText = chatId != null && streamingReply?.key === String(chatId)
-    ? stripStreamingTags(streamingReply.text)
-    : "";
   const greetings = useMemo(
     () => getGreetings(character).map((g) => applyMacros(g, { char: character?.name, user: userName?.trim() || "User" })),
     [character, userName]
@@ -521,7 +535,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
       scrollToEnd(isInstant ? "auto" : "smooth");
     }
     prevMessagesLengthRef.current = messages.length;
-  }, [messages, aiLoading, isScrolledUp, streamingText, scrollToEnd]);
+  }, [messages, aiLoading, isScrolledUp, streaming, scrollToEnd]);
 
   // Search this chat (#247): the chosen match is brought to the middle of
   // the list once, after the scroll to the end above so it wins when both
@@ -1235,8 +1249,8 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
               ) : seenNoReply ? (
                 <TerminalCursorLine name={characterName} note={LEFT_ON_READ_NOTE} />
               ) : null
-            ) : aiLoading && streamingText && !textingMode && !recordingVoiceNote ? (
-              <StreamingBubble text={streamingText} charInitials={charInitials} accent={character?.accent} imageSrc={currentEmotionImageSrc} showAvatar={isRoom} />
+            ) : aiLoading && streaming && !textingMode && !recordingVoiceNote ? (
+              <PendingReply chatId={chatId} follow={!isScrolledUp} scrollToEnd={scrollToEnd} charInitials={charInitials} accent={character?.accent} imageSrc={currentEmotionImageSrc} showAvatar={isRoom} />
             ) : aiLoading || (reveal && reveal.phase !== "paused") ? (
               <TypingIndicator charInitials={charInitials} accent={character?.accent} imageSrc={currentEmotionImageSrc} recording={aiLoading && recordingVoiceNote} showAvatar={isRoom} />
             ) : awayNote || isFollowupPending ? (

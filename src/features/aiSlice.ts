@@ -55,7 +55,7 @@ import { SDImageParams, Message, ArtStyle, AdventureChoice, Character, UserProfi
 import { shotsFor } from "./ai/utils/pictureSeries";
 import { buildDiaryPrompt, cleanDiaryEntry } from "./ai/utils/diary";
 import { buildAdventureSceneImageInstruction, findCastInNarration } from "./ai/utils/adventurePrompt";
-import { insertCompressionSummary, fetchChats, incrementChatUsage } from "./chatSlice";
+import { insertCompressionSummary, fetchChatById, incrementChatUsage } from "./chatSlice";
 import { dbService } from "../services/dbService";
 import { runBackgroundCompression } from "./chat/backgroundCompression";
 import { resolveTurnModel } from "./ai/modelResolution";
@@ -931,7 +931,7 @@ export const autoCompressChat = createAsyncThunk(
   async ({ chatId, messages, names }: { chatId: number; messages: Message[]; names?: TranscriptNames }, { getState, dispatch }) =>
     runAutoCompression((getState() as RootState).settings, messages, names, async (args) => {
       const inserted = await dispatch(insertCompressionSummary({ chatId, ...args })).unwrap();
-      dispatch(fetchChats());
+      dispatch(fetchChatById(chatId));
       return "skipped" in inserted ? messages : inserted.content;
     })
 );
@@ -960,7 +960,7 @@ export const compressChatInBackground = createAsyncThunk(
       insert: async (args) => {
         const inserted = await dispatch(insertCompressionSummary({ chatId, ...args })).unwrap();
         if ("skipped" in inserted) return false;
-        dispatch(fetchChats());
+        dispatch(fetchChatById(chatId));
         return true;
       },
     });

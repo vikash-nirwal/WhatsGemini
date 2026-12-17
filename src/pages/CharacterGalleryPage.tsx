@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { fetchCharacterById } from "../features/characterSlice";
 import { fetchChats } from "../features/chatSlice";
+import { galleryNewestFirst } from "src/features/media/galleryOrder";
 import { FaTimes, FaChevronLeft, FaChevronRight, FaTrash, FaCheck } from "react-icons/fa";
 import { toast } from "sonner";
 import { DisplayImage } from "src/components/molecules/DisplayImage";
@@ -94,17 +95,12 @@ const CharacterGalleryPage = () => {
   const images = useMemo(() => {
     if (!character) return [];
 
-    // Get explicitly saved gallery images
-    const galleryImages = character.gallery || [];
-
-    // Also find any images generated in previous chats this character was part of
-    const chatImages = chats
+    // Saved gallery pictures and those from this character's chats,
+    // newest first (see galleryNewestFirst).
+    const messages = chats
       .filter(chat => chat.characterIds?.includes(characterIdNum as number))
-      .flatMap(chat => chat.content)
-      .flatMap(msg => msg.images || []);
-
-    // Combine and remove duplicates
-    return Array.from(new Set([...galleryImages, ...chatImages]));
+      .flatMap(chat => chat.content);
+    return galleryNewestFirst(character.gallery || [], messages);
   }, [character, chats, characterIdNum]);
 
   const currentIndex = selectedImage ? images.indexOf(selectedImage) : -1;

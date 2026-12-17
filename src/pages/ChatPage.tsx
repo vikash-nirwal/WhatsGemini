@@ -6,7 +6,7 @@ import { showMessage } from "../features/chat/renderWindow";
 import { dbService } from "../services/dbService";
 import { newPlanId } from "../features/chat/sharedPlans";
 import { buildDisappearingNote, DISAPPEAR_LABEL, pruneDisappeared } from "../features/chat/disappearing";
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { avatarOf } from "../features/character/profileChanges";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { addChatNotice, setBlocked, fetchChatById, fetchChats, addMessage, updateMessages, updateChatTree, changeSavedTree, insertCompressionSummary, removeCompressionSummary, forkChat, updateChatMessage, updateChatOptions, updateChatAutoReply, incrementChatUsage, updateChatPersona, updateChatGreeting, setPendingFollowupAt, addPreparedChat, addChat } from "../features/chatSlice";
@@ -248,6 +248,10 @@ const ChatPage = () => {
 
     fetchData();
   }, [dispatch, chatIdNum]);
+
+  // After a write to this chat: re-reads only this chat, not every chat with
+  // all its messages, so the rest of the store (and its rows) stays as is.
+  const refreshChat = useCallback(() => (chatIdNum ? dispatch(fetchChatById(chatIdNum)) : Promise.resolve()), [dispatch, chatIdNum]);
 
   const currentChat = useMemo(() => chats.find((chat) => chat.id === chatIdNum), [chats, chatIdNum]);
   // The chat's primary character - characterIds[0]. Every single-character
@@ -1270,7 +1274,7 @@ const ChatPage = () => {
     // otherwise the scheduling effect below can still be looking at the previous
     // AI message's (already-elapsed) timestamp when the count changes, and fire
     // the next follow-up immediately instead of waiting the full cooldown.
-    await dispatch(fetchChats());
+    await refreshChat();
 
     if (generatedImages && generatedImages.length > 0) {
       void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...generatedImages] })));
@@ -1678,7 +1682,7 @@ const ChatPage = () => {
       if (command.kind === "summarize") { await handleCompress(); return; }
       if (command.kind === "narrate") {
         await dispatch(addMessage({ chatId: chatIdNum, role: YOU, text: command.text, isNarration: true }));
-        dispatch(fetchChats());
+        refreshChat();
         return;
       }
       text = command.text;
@@ -1696,7 +1700,7 @@ const ChatPage = () => {
         // picker; only fall back to the primary character when nobody was.
         const impersonatedSpeaker = (forcedSpeakerId != null ? roomCharacters.find((c) => c.id === forcedSpeakerId) : undefined) || characterData;
         await dispatch(addMessage({ chatId: chatIdNum, role: AI, text, isImpersonated: true, speakerId: impersonatedSpeaker?.id }));
-        dispatch(fetchChats());
+        refreshChat();
         return;
       }
 
@@ -1717,14 +1721,14 @@ const ChatPage = () => {
         const delay = pending ? 0 : leftOnReadDelay(characterData, currentChat, Date.now());
         if (pending || delay > 0) {
           if (delay > 0) await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { leftOnReadUntil: Date.now() + delay } }));
-          dispatch(fetchChats());
+          refreshChat();
           return;
         }
       }
 
       // Blocked by them (#133): it goes out with one grey tick, no reply.
       if (!isRoom && blockedByThem(currentChat)) {
-        dispatch(fetchChats());
+        refreshChat();
         return;
       }
 
@@ -1732,7 +1736,7 @@ const ChatPage = () => {
         // Add the user's own turn but stop there - no AI reply this time,
         // so the next send (typically an impersonated one) can supply the
         // character's side instead of the API.
-        dispatch(fetchChats());
+        refreshChat();
         return;
       }
 
@@ -1764,7 +1768,7 @@ const ChatPage = () => {
         const picked = await pickNaturalSpeakers(contextMessages, active);
         if (picked && picked.length === 0) {
           toast.info("Nobody jumped in. Say something else, or pick who replies.");
-          dispatch(fetchChats());
+          refreshChat();
           return;
         }
         if (picked) {
@@ -1873,7 +1877,7 @@ const ChatPage = () => {
         await maybeNarrate();
       }
 
-      dispatch(fetchChats());
+      refreshChat();
     } catch (err) {
       console.error("Error sending message:", err);
       setError("Failed to send message. Please try again.");
@@ -2020,7 +2024,7 @@ const ChatPage = () => {
         }
       }
 
-      dispatch(fetchChats());
+      refreshChat();
     } catch (err) {
       console.error("Error editing message:", err);
       setError("Failed to edit message. Please try again.");
@@ -2156,11 +2160,11 @@ const ChatPage = () => {
         carryMood(payloadObj);
         advanceGame(payloadObj, false);
         runBackgroundUpdates(newContent, speaker);
-        dispatch(fetchChats());
+        refreshChat();
         return { id: newNodeId, text: regenText };
       }
 
-      dispatch(fetchChats());
+      refreshChat();
     } catch (err) {
       console.error("Error regenerating response:", err);
       setError("Failed to regenerate response. Please try again.");
@@ -2371,7 +2375,7 @@ const ChatPage = () => {
     const userName = activePersona?.name?.trim() || "You";
     await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { roleSwap: { since: Date.now(), ...(bodySwap ? { bodySwap } : {}) } } }));
     await dispatch(addMessage({ chatId: chatIdNum, role: YOU, text: swapStartLine(characterData.name, userName, bodySwap), isNarration: true }));
-    dispatch(fetchChats());
+    refreshChat();
   };
   const handleEndSwap = async () => {
     if (!chatIdNum || !characterData || !currentChat?.roleSwap) return;
@@ -2379,7 +2383,7 @@ const ChatPage = () => {
     const { bodySwap } = currentChat.roleSwap;
     await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { roleSwap: undefined } }));
     await dispatch(addMessage({ chatId: chatIdNum, role: YOU, text: swapEndLine(characterData.name, userName, bodySwap), isNarration: true }));
-    dispatch(fetchChats());
+    refreshChat();
   };
 
   const handleUndoSummary = async (msg: Message) => {
@@ -2428,7 +2432,7 @@ const ChatPage = () => {
 
     const newContent = newLeafId ? flattenPath(newTree, newLeafId) : [];
     await dispatch(updateChatTree({ chatId: chatIdNum, content: newContent, tree: newTree, activeLeafId: newLeafId }));
-    dispatch(fetchChats());
+    refreshChat();
   };
 
   // "Rewind" - a chat-level shortcut for the same delete primitive above,
@@ -2525,7 +2529,7 @@ const ChatPage = () => {
         runBackgroundUpdates(updatedContent, speaker);
       }
 
-      dispatch(fetchChats());
+      refreshChat();
     } catch (err) {
       console.error("Error continuing response:", err);
       setError("Failed to continue response. Please try again.");
@@ -2582,7 +2586,7 @@ const ChatPage = () => {
           afterIndex: cutoff - 1,
           summaryMessages: buildSummaryMessages(summary, lastCovered.timestamp),
         })).unwrap();
-        dispatch(fetchChats());
+        refreshChat();
       }
     } catch (err) {
       console.error("Error compressing chat:", err);
@@ -2614,7 +2618,7 @@ const ChatPage = () => {
       afterIndex: all.length - 1,
       summaryMessages: buildSummaryMessages(chapter.summary, lastCovered.timestamp, { title, recap: chapter.recap }),
     })).unwrap();
-    dispatch(fetchChats());
+    refreshChat();
     toast.success(`Chapter ${number} ended: ${title}`);
   };
   const handleEndChapter = async () => {
@@ -2700,7 +2704,7 @@ const ChatPage = () => {
         summaryMessages: buildSummaryMessages(chapter.summary, lastCovered.timestamp, { title, recap: chapter.recap, teaser }),
       })).unwrap();
       if (hook) await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { pendingHook: hook } }));
-      dispatch(fetchChats());
+      refreshChat();
       toast.success(`Episode ended: ${title}`);
     } catch (err) {
       setError(typeof err === "string" ? err : "Couldn't end the episode. Check your model settings and try again.");
