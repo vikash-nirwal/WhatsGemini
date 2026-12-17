@@ -1,6 +1,7 @@
 import { ChatMessage, NormalizedImage, UsageInfo } from "../types";
-import { ChatCallOptions, ChatCallResult, ChatProviderAdapter, ContentBlockedError, ProviderRuntimeConfig, WebLookupRequest, WebLookupResult, cleanLookupText, webLookupPrompt } from "./types";
+import { ChatCallOptions, ChatCallResult, ChatProviderAdapter, ContentBlockedError, OnceCallOptions, ProviderRuntimeConfig, WebLookupRequest, WebLookupResult, cleanLookupText, webLookupPrompt } from "./types";
 import { readSseStream } from "./sse";
+import { ThinkingLevel, THINKING_HEADROOM, claudeEffort, claudeThinksByDefault } from "../utils/thinking";
 
 // Anthropic's Messages API is the only requested provider that isn't OpenAI-Chat-
 // Completions-shaped: auth is x-api-key (not Bearer), `system` is a top-level
@@ -10,37 +11,86 @@ import { readSseStream } from "./sse";
 const ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION = "2023-06-01";
 
-type AnthropicBlock = { type: "text"; text: string } | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+type AnthropicBlock =
+  | { type: "text"; text: string; cache_control?: { type: "ephemeral" } }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
 
 interface AnthropicMessage {
   role: "user" | "assistant";
   content: string | AnthropicBlock[];
 }
 
-const toAnthropicMessages = (history: ChatMessage[], prompt: string, images?: NormalizedImage[]): AnthropicMessage[] => {
+// Prompt caching: one breakpoint on the system prompt and one on the last
+// history message, so each turn reads the character card and the
+// conversation so far from cache (billed at a tenth of the input price)
+// and pays full price only for the new message. A prompt shorter than the
+// model's minimum cacheable length just isn't cached; that's no error.
+const cachedText = (text: string): AnthropicBlock[] => [{ type: "text", text, cache_control: { type: "ephemeral" } }];
+
+export const withHistoryBreakpoint = (messages: AnthropicMessage[]): AnthropicMessage[] => {
+  if (messages.length < 2) return messages;
+  const i = messages.length - 2; // the last message before the new turn
+  const target = messages[i].content;
+  if (typeof target !== "string") return messages;
+  return messages.map((m, j) => (j === i ? { ...m, content: cachedText(target) } : m));
+};
+
+// Stands in for your side when a chat opens on the character's greeting:
+// the Messages API wants the first message to be the user's.
+export const CONVERSATION_START_PLACEHOLDER = "(The conversation begins.)";
+
+// Whitespace-only text is rejected outright, so empty turns are dropped
+// rather than padded. Two turns in a row from one side are fine: the API
+// joins them.
+export const toAnthropicMessages = (history: ChatMessage[], prompt: string, images?: NormalizedImage[]): AnthropicMessage[] => {
   const messages: AnthropicMessage[] = history
-    .filter((m) => m.role !== "system")
-    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text || " " }));
+    .filter((m) => m.role !== "system" && m.text?.trim())
+    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
+  if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: CONVERSATION_START_PLACEHOLDER });
+  const text = prompt.trim() ? prompt : "Continue.";
   // Attached photos (#48) go first in the last turn, as Anthropic recommends.
   messages.push({
     role: "user",
     content: images && images.length > 0
-      ? [...images.map((img): AnthropicBlock => ({ type: "image", source: { type: "base64", media_type: img.mimeType, data: img.data } })), { type: "text", text: prompt }]
-      : prompt,
+      ? [...images.map((img): AnthropicBlock => ({ type: "image", source: { type: "base64", media_type: img.mimeType, data: img.data } })), { type: "text", text }]
+      : text,
   });
   return messages;
+};
+
+// Claude Opus 4.7 and later, Sonnet 5 and later, Haiku 5.5 and the Fable
+// line reject temperature, top_p and top_k (non-default values, on some).
+// Only the 4.6-and-earlier generations get them; an unknown id is taken to
+// be newer and gets none.
+export const acceptsSamplingParams = (model: string): boolean => {
+  if (/^claude-(?:instant|2|3)/.test(model)) return true;
+  const match = model.match(/^claude-(?:opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = match[2] ? Number(match[2]) : 0;
+  return major < 4 || (major === 4 && minor <= 6);
 };
 
 interface AnthropicUsage {
   input_tokens?: number;
   output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
 }
 
+// Anthropic's input_tokens counts only the uncached part; cache reads and
+// writes come separately and are folded back in here.
 const normalizeUsage = (usage?: AnthropicUsage): UsageInfo | undefined => {
   if (!usage) return undefined;
-  const inputTokens = usage.input_tokens || 0;
+  const cachedInputTokens = usage.cache_read_input_tokens || 0;
+  const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
+  const inputTokens = (usage.input_tokens || 0) + cachedInputTokens + cacheWriteTokens;
   const outputTokens = usage.output_tokens || 0;
-  return { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+  return {
+    inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,
+    ...(cachedInputTokens ? { cachedInputTokens } : {}),
+    ...(cacheWriteTokens ? { cacheWriteTokens } : {}),
+  };
 };
 
 const extractErrorMessage = async (response: Response): Promise<string> => {
@@ -56,10 +106,16 @@ const messagesCall = async (
   messages: AnthropicMessage[],
   model: string,
   config: ProviderRuntimeConfig,
-  extra: { systemInstruction?: string; temperature?: number; maxOutputTokens?: number; signal?: AbortSignal; topK?: number; onToken?: (textSoFar: string) => void }
+  extra: { systemInstruction?: string; cache?: boolean; temperature?: number; maxOutputTokens?: number; signal?: AbortSignal; topK?: number; stopSequences?: string[]; thinking?: ThinkingLevel; onToken?: (textSoFar: string) => void }
 ): Promise<ChatCallResult> => {
   if (!config.apiKey) throw new Error("An Anthropic API key is required.");
   const stream = Boolean(extra.onToken);
+  // Claude 5.x and Fable think by default, inside max_tokens: the effort
+  // level keeps that in check, and its headroom keeps thinking from using
+  // up the reply's budget and leaving an empty reply.
+  const thinks = Boolean(extra.thinking) && claudeThinksByDefault(model);
+  const effort = thinks ? claudeEffort(extra.thinking!) : undefined;
+  const maxTokens = (extra.maxOutputTokens || 4096) + (thinks ? THINKING_HEADROOM[extra.thinking!] : 0);
 
   const response = await fetch(`${ANTHROPIC_BASE_URL}/messages`, {
     method: "POST",
@@ -71,13 +127,16 @@ const messagesCall = async (
     },
     body: JSON.stringify({
       model,
-      messages,
-      system: extra.systemInstruction,
-      temperature: extra.temperature,
-      max_tokens: extra.maxOutputTokens || 4096,
-      // top_k only: Anthropic has no frequency/presence penalties, and newer
-      // Claude models reject temperature and top_p set together.
-      ...(extra.topK != null ? { top_k: extra.topK } : {}),
+      messages: extra.cache ? withHistoryBreakpoint(messages) : messages,
+      system: extra.cache && extra.systemInstruction ? cachedText(extra.systemInstruction) : extra.systemInstruction,
+      max_tokens: maxTokens,
+      ...(effort ? { output_config: { effort } } : {}),
+      // top_k only: Anthropic has no frequency/presence penalties, and the
+      // models that still take sampling reject temperature and top_p together.
+      ...(acceptsSamplingParams(model)
+        ? { temperature: extra.temperature, ...(extra.topK != null ? { top_k: extra.topK } : {}) }
+        : {}),
+      ...(extra.stopSequences?.length ? { stop_sequences: extra.stopSequences } : {}),
       ...(stream ? { stream: true } : {}),
     }),
     signal: extra.signal,
@@ -98,8 +157,7 @@ const messagesCall = async (
           text += event.delta.text || "";
           extra.onToken?.(text);
         } else if (event.type === "message_start" && event.message?.usage) {
-          usage.input_tokens = event.message.usage.input_tokens;
-          usage.output_tokens = event.message.usage.output_tokens;
+          Object.assign(usage, event.message.usage);
         } else if (event.type === "message_delta") {
           if (event.usage) usage.output_tokens = event.usage.output_tokens;
           if (event.delta?.stop_reason) stopReason = event.delta.stop_reason;
@@ -133,16 +191,21 @@ const generateChat = (opts: ChatCallOptions, config: ProviderRuntimeConfig): Pro
     maxOutputTokens: opts.maxOutputTokens,
     signal: opts.signal,
     topK: opts.samplers?.topK,
+    stopSequences: opts.stopSequences,
+    thinking: opts.thinking,
     onToken: opts.onToken,
+    // Only a conversation repeats from turn to turn, so only it is cached.
+    cache: opts.history.length > 0,
   });
 
 const generateOnce = (
   prompt: string,
   model: string,
   config: ProviderRuntimeConfig,
-  systemInstruction?: string
+  systemInstruction?: string,
+  options?: OnceCallOptions
 ): Promise<ChatCallResult> =>
-  messagesCall([{ role: "user", content: prompt }], model, config, { systemInstruction });
+  messagesCall([{ role: "user", content: prompt }], model, config, { systemInstruction, thinking: options?.thinking });
 
 // Web lookup and link reading (#270, #271): Claude's web search and web
 // fetch tools, which Anthropic runs. Newer models take the 2026 versions;

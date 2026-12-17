@@ -121,6 +121,13 @@ export const PROVIDER_MODEL_PRICING: Record<string, { input: number; output: num
   "openai:gpt-4o": { input: 2.50, output: 10.00 },
   "openai:gpt-4o-mini": { input: 0.15, output: 0.60 },
   "openai:o4-mini": { input: 1.10, output: 4.40 },
+  "anthropic:claude-fable-5-2": { input: 8.00, output: 40.00 },
+  "anthropic:claude-opus-5-5": { input: 4.00, output: 20.00 },
+  "anthropic:claude-opus-5": { input: 5.00, output: 25.00 },
+  "anthropic:claude-opus-4-8": { input: 5.00, output: 25.00 },
+  "anthropic:claude-sonnet-5-5": { input: 2.00, output: 10.00 },
+  "anthropic:claude-sonnet-5": { input: 2.00, output: 10.00 },
+  "anthropic:claude-haiku-5-5": { input: 0.10, output: 0.50 },
   "anthropic:claude-opus-4-1": { input: 15.00, output: 75.00 },
   "anthropic:claude-sonnet-4-5": { input: 3.00, output: 15.00 },
   "anthropic:claude-haiku-4-5": { input: 1.00, output: 5.00 },
@@ -147,6 +154,42 @@ export const getModelPricing = (providerId: string, model: string): { input: num
   if (providerId === "gemini") return MODEL_PRICING[model] || DEFAULT_MODEL_PRICING;
   return PROVIDER_MODEL_PRICING[`${providerId}:${model}`] || DEFAULT_MODEL_PRICING;
 };
+// What cached input costs next to the normal input rate, per provider:
+// Anthropic bills cache reads at 0.1x and cache writes at 1.25x; Gemini's
+// implicit cache and DeepSeek's prefix cache discount reads too. Other
+// providers get a cautious 0.5x (OpenAI's discount differs by model).
+const CACHE_READ_MULTIPLIER: Record<string, number> = { anthropic: 0.1, gemini: 0.25, deepseek: 0.1 };
+const DEFAULT_CACHE_READ_MULTIPLIER = 0.5;
+const CACHE_WRITE_MULTIPLIER: Record<string, number> = { anthropic: 1.25 };
+
+// The estimated USD cost of one call. `inputTokens` includes any cached and
+// cache-written tokens; those two are re-priced at the provider's rates.
+export const estimateUsageCost = (
+  providerId: string,
+  model: string,
+  usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number; cacheWriteTokens?: number }
+): number => {
+  const pricing = getModelPricing(providerId, model);
+  const cached = usage.cachedInputTokens || 0;
+  const written = usage.cacheWriteTokens || 0;
+  const uncached = Math.max(0, usage.inputTokens - cached - written);
+  const readRate = pricing.input * (CACHE_READ_MULTIPLIER[providerId] ?? DEFAULT_CACHE_READ_MULTIPLIER);
+  const writeRate = pricing.input * (CACHE_WRITE_MULTIPLIER[providerId] ?? 1);
+  return (uncached * pricing.input + cached * readRate + written * writeRate + usage.outputTokens * pricing.output) / 1_000_000;
+};
+
+// Each provider's cheap model, for background work (summaries, memory,
+// recaps) when no background model is set in Settings. Providers missing
+// here (Kimi, OpenRouter, Ollama, the in-browser model) keep the chat model.
+export const CHEAP_BACKGROUND_MODELS: Record<string, string> = {
+  gemini: "gemini-2.5-flash-lite",
+  openai: "gpt-4.1-mini",
+  anthropic: "claude-haiku-5-5",
+  deepseek: "deepseek-chat",
+  qwen: "qwen-turbo",
+  glm: "glm-4.5-flash",
+};
+
 // Rough USD per generated image or video clip, for providers whose API reports
 // no token usage for them (fal.ai, Wan, GLM, DALL-E 3). Only used by the
 // spending dashboard (#42), so it doesn't read $0 for a paid picture. List
@@ -185,6 +228,13 @@ export const PROVIDER_MODEL_CONTEXT_WINDOW: Record<string, number> = {
   "openai:gpt-4o": 128_000,
   "openai:gpt-4o-mini": 128_000,
   "openai:o4-mini": 200_000,
+  "anthropic:claude-fable-5-2": 1_000_000,
+  "anthropic:claude-opus-5-5": 1_000_000,
+  "anthropic:claude-opus-5": 1_000_000,
+  "anthropic:claude-opus-4-8": 1_000_000,
+  "anthropic:claude-sonnet-5-5": 1_000_000,
+  "anthropic:claude-sonnet-5": 1_000_000,
+  "anthropic:claude-haiku-5-5": 1_000_000,
   "anthropic:claude-opus-4-1": 200_000,
   "anthropic:claude-sonnet-4-5": 200_000,
   "anthropic:claude-haiku-4-5": 200_000,
@@ -405,6 +455,7 @@ export const LS_IMAGE_GEN_PROMPT = "image_gen_prompt";
 export const DEFAULT_IMAGE_GEN_PROMPT = "Create a high quality, detailed image.";
 export const LS_MAX_OUTPUT_TOKENS = "max_output_tokens";
 export const LS_REPLY_LENGTH_LIMIT = "reply_length_limit";
+export const LS_THINKING_LEVEL = "thinking_level";
 export const LS_MAX_CHAT_LENGTH = "max_chat_length";
 export const LS_TEMPRATURE = "temperature";
 export const LS_SAMPLERS = "samplers";
@@ -533,7 +584,7 @@ export const LS_NOTIFICATIONS_ENABLED = "notifications_enabled";
 export const PROVIDER_CHAT_MODELS: Record<string, string[]> = {
   gemini: models,
   openai: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini", "o4-mini"],
-  anthropic: ["claude-opus-4-1", "claude-sonnet-4-5", "claude-haiku-4-5"],
+  anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5", "claude-opus-4-1", "claude-sonnet-4-5", "claude-haiku-4-5"],
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
   qwen: ["qwen-plus", "qwen-turbo", "qwen-max"],
   kimi: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],

@@ -2,6 +2,7 @@ import { SamplerSettings } from "../../../types";
 import { ChatMessage, UsageInfo } from "../types";
 import { ChatCallOptions, ChatCallResult, ChatProviderAdapter, ContentBlockedError, ModelOption, ProviderRuntimeConfig } from "./types";
 import { readSseStream } from "./sse";
+import { ThinkingLevel, THINKING_HEADROOM, openAiReasoningEffort } from "../utils/thinking";
 
 // `top_k` isn't part of OpenAI's own API (it rejects unknown params), but
 // these OpenAI-compatible backends accept it.
@@ -10,6 +11,13 @@ const ACCEPTS_TOP_K = new Set(["ollama", "qwen", "openrouter"]);
 // a streamed Chat Completions response reports token usage. Others may still
 // send usage on their final chunk unprompted, which is picked up either way.
 const ACCEPTS_STREAM_USAGE = new Set(["openai", "deepseek", "qwen"]);
+
+// OpenAI's reasoning models (o-series, gpt-5*) take `max_completion_tokens`
+// in place of `max_tokens`, and reject temperature, top_p, penalties and
+// `stop`. Only OpenAI's own endpoint is matched: routers like OpenRouter
+// translate the classic params themselves.
+export const isOpenAiReasoningModel = (providerId: string, model: string): boolean =>
+  providerId === "openai" && /^(?:o\d|gpt-5)/i.test(model);
 
 const samplerParams = (def: OpenAiCompatibleProviderDef, samplers?: SamplerSettings): Record<string, number> => {
   const params: Record<string, number> = {};
@@ -63,13 +71,19 @@ interface OpenAiUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
   total_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number }; // OpenAI, OpenRouter, Qwen
+  prompt_cache_hit_tokens?: number; // DeepSeek
 }
 
 const normalizeUsage = (usage?: OpenAiUsage): UsageInfo | undefined => {
   if (!usage) return undefined;
   const inputTokens = usage.prompt_tokens || 0;
   const outputTokens = usage.completion_tokens || 0;
-  return { inputTokens, outputTokens, totalTokens: usage.total_tokens || inputTokens + outputTokens };
+  const cachedInputTokens = usage.prompt_tokens_details?.cached_tokens || usage.prompt_cache_hit_tokens || 0;
+  return {
+    inputTokens, outputTokens, totalTokens: usage.total_tokens || inputTokens + outputTokens,
+    ...(cachedInputTokens ? { cachedInputTokens } : {}),
+  };
 };
 
 const buildHeaders = (def: OpenAiCompatibleProviderDef, apiKey?: string | null): Record<string, string> => {
@@ -92,7 +106,7 @@ const chatCompletions = async (
   messages: OpenAiChatMessage[],
   model: string,
   config: ProviderRuntimeConfig,
-  extra: { temperature?: number; maxOutputTokens?: number; signal?: AbortSignal; samplers?: SamplerSettings; onToken?: (textSoFar: string) => void }
+  extra: { temperature?: number; maxOutputTokens?: number; signal?: AbortSignal; samplers?: SamplerSettings; stopSequences?: string[]; thinking?: ThinkingLevel; onToken?: (textSoFar: string) => void }
 ): Promise<ChatCallResult> => {
   if (def.requiresApiKey && !config.apiKey) {
     throw new Error(`An API key is required for ${def.label}.`);
@@ -100,15 +114,24 @@ const chatCompletions = async (
 
   const stream = Boolean(extra.onToken);
   const baseUrl = (config.baseUrl || def.defaultBaseUrl).replace(/\/$/, "");
+  const reasoning = isOpenAiReasoningModel(def.id, model);
+  const effort = reasoning && extra.thinking ? openAiReasoningEffort(model, extra.thinking) : undefined;
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: buildHeaders(def, config.apiKey),
     body: JSON.stringify({
       model,
       messages,
-      temperature: extra.temperature,
-      max_tokens: extra.maxOutputTokens,
-      ...samplerParams(def, extra.samplers),
+      ...(reasoning
+        ? {
+          // Reasoning shares max_completion_tokens with the reply, so the
+          // thinking level's headroom goes on top of the reply's budget.
+          max_completion_tokens: extra.maxOutputTokens && extra.thinking ? extra.maxOutputTokens + THINKING_HEADROOM[extra.thinking] : extra.maxOutputTokens,
+          ...(effort ? { reasoning_effort: effort } : {}),
+        }
+        : { temperature: extra.temperature, max_tokens: extra.maxOutputTokens, ...samplerParams(def, extra.samplers) }),
+      // OpenAI takes at most 4 stop sequences.
+      ...(extra.stopSequences?.length && !reasoning ? { stop: extra.stopSequences.slice(0, 4) } : {}),
       stream,
       ...(stream && ACCEPTS_STREAM_USAGE.has(def.id) ? { stream_options: { include_usage: true } } : {}),
     }),
@@ -185,13 +208,15 @@ export const createOpenAiCompatibleAdapter = (def: OpenAiCompatibleProviderDef):
       maxOutputTokens: opts.maxOutputTokens,
       signal: opts.signal,
       samplers: opts.samplers,
+      stopSequences: opts.stopSequences,
+      thinking: opts.thinking,
       onToken: opts.onToken,
     }),
-  generateOnce: (prompt, model, config, systemInstruction) => {
+  generateOnce: (prompt, model, config, systemInstruction, options) => {
     const messages: OpenAiChatMessage[] = [];
     if (systemInstruction) messages.push({ role: "system", content: systemInstruction });
     messages.push({ role: "user", content: prompt });
-    return chatCompletions(def, messages, model, config, {});
+    return chatCompletions(def, messages, model, config, { thinking: options?.thinking });
   },
   listModels: (config) => listModels(def, config),
 });

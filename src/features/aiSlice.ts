@@ -11,7 +11,8 @@ import { ActivityEntry, logActivity } from "./life/activityLog";
 import { estimateCallCost, isFreeProvider } from "./spending/spending";
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import { performChatCompression, buildValidHistory, buildAutoCompressedMessages, truncateHistory, splitTrailingUserMessages, formatTranscript, TranscriptNames, summarizeConversation, parseChapterReply, CHAPTER_INSTRUCTIONS } from "./ai/utils/chatHistoryUtils";
-import { AI, getModelPricing, ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../utils/constants";
+import { AI, getModelPricing, estimateUsageCost, CHEAP_BACKGROUND_MODELS, ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../utils/constants";
+import { buildStopSequences } from "./ai/utils/stopSequences";
 import { getProviderApiKey, getOllamaBaseUrl, getWanBaseUrl } from "./ai/utils/settings";
 import { extractAndSaveBase64ImagesLocally, stripLeakedBase64 } from "./ai/utils/apiUtils";
 import { buildSceneBrief, pictureReplyNote } from "./ai/utils/sceneBrief";
@@ -49,6 +50,7 @@ import { adultBySceneOn, hasAdultWorkflow, loadComfySettings, parseSeed } from "
 import { decideWorkflow, PictureWorkflowChoice, SceneRating, WorkflowDecision } from "./ai/comfyui/sceneRating";
 import { CHAT_PROVIDERS, IMAGE_PROVIDERS, VIDEO_PROVIDERS } from "./ai/providers/registry";
 import { ProviderRuntimeConfig } from "./ai/providers/types";
+import { backgroundAdapter } from "./ai/backgroundAdapter";
 import { ChatMessage, UsageInfo } from "./ai/types";
 import { RootState } from "../store/store";
 import { SDImageParams, Message, ArtStyle, AdventureChoice, Character, UserProfile, World, DiaryEntry, LocalImageSettings, SceneState, PictureKind, ImageShot } from "../types";
@@ -184,16 +186,25 @@ const resolveProviderConfig = async (providerId: string, requiresBaseUrl: boolea
 // otherwise the main chat model. Lets a user whose main provider filters
 // mature content route these calls to one that doesn't, instead of having
 // them fail silently.
-const resolveHelperCall = async (settings: RootState["settings"]) => {
+//
+// `cheap` (2026-12-17): bookkeeping that nobody reads as story (summaries,
+// recaps, memory, reply suggestions) runs on the provider's cheap model
+// when no helper model is set (CHEAP_BACKGROUND_MODELS). Writing you read,
+// pictures and photos stay on the chat model.
+const resolveHelperCall = async (settings: RootState["settings"], { cheap = false }: { cheap?: boolean } = {}) => {
   const useHelper = Boolean(settings.helperProvider && settings.helperModel && CHAT_PROVIDERS[settings.helperProvider]);
   const providerId = useHelper ? settings.helperProvider : settings.chatProvider;
-  const adapter = CHAT_PROVIDERS[providerId] || CHAT_PROVIDERS.gemini;
-  const config = await resolveProviderConfig(providerId, adapter.capabilities.requiresBaseUrl);
-  if (!config.apiKey && adapter.capabilities.requiresApiKey) {
+  const base = CHAT_PROVIDERS[providerId] || CHAT_PROVIDERS.gemini;
+  const config = await resolveProviderConfig(providerId, base.capabilities.requiresBaseUrl);
+  if (!config.apiKey && base.capabilities.requiresApiKey) {
     throw new Error(`No API key saved for ${providerId}. Add one in Settings.`);
   }
-  return { providerId, adapter, config, model: useHelper ? settings.helperModel : settings.selectedModel };
+  const usual = useHelper ? settings.helperModel : settings.selectedModel;
+  const cheapModel = cheap && !useHelper ? CHEAP_BACKGROUND_MODELS[providerId] : undefined;
+  const model = cheapModel || usual;
+  return { providerId, adapter: backgroundAdapter(base, settings.thinkingLevel, model !== usual ? { from: model, to: usual } : undefined), config, model };
 };
+
 
 // The picture prompt model (2026-12-11), when one is chosen: "helper" is the
 // background model, anything else a provider with its own model id. None
@@ -250,7 +261,7 @@ const toneRewriter = (settings: RootState["settings"]) => async (prompt: string,
 
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
-  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots }: { pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[] }, { getState, dispatch, rejectWithValue, signal }) => {
+  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots }: { pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal }) => {
     try {
       const state = getState() as RootState;
       const settings = state.settings;
@@ -305,8 +316,7 @@ export const generateAIResponse = createAsyncThunk(
       const trackUsage = (usage: UsageInfo | undefined, providerId: string, modelName: string) => {
         if (!usage) return;
         totalTokens += usage.totalTokens;
-        const pricing = getModelPricing(providerId, modelName);
-        costEstimate += (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output;
+        costEstimate += estimateUsageCost(providerId, modelName, usage);
       };
 
       // Prepare the context: dedupe, hard-cap by estimated token count, and make
@@ -499,6 +509,10 @@ export const generateAIResponse = createAsyncThunk(
               promptImages: seenImages,
               signal,
               onToken,
+              thinking: settings.thinkingLevel,
+              // None for an adventure, whose narrator writes several people's
+              // lines, or a picture turn, whose answer is a prompt.
+              stopSequences: keepChoices || isImageRequest || isVideoRequest ? undefined : buildStopSequences(characterName, userName, (otherRoomCharacters || []).map((c) => c.name)),
             },
             chatConfig
           );
@@ -761,9 +775,8 @@ export const writeNarratorPicture = createAsyncThunk(
         shots: shotsFor(imageSettings.imageProvider, wantedShots),
       });
       const usage = written.usage;
-      const pricing = getModelPricing(writer.providerId, writer.model);
       const tokenCount = usage?.totalTokens || 0;
-      const costEstimate = usage ? (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output : 0;
+      const costEstimate = usage ? estimateUsageCost(writer.providerId, writer.model, usage) : 0;
       if (written.refused || !written.derivedImagePrompt) return { tokenCount, costEstimate };
       return { pending: { prompt: written.derivedImagePrompt, params: written.derivedParams, labels: written.labels, rating: written.rating, shots: written.shots }, tokenCount, costEstimate };
     } catch (error: any) {
@@ -817,8 +830,7 @@ export const drawImage = createAsyncThunk(
       // Saved to the save folder, as a reply's pictures always were.
       await extractAndSaveBase64ImagesLocally("", images);
       const costOf = (usage: UsageInfo | undefined, providerId: string, model: string) => {
-        const pricing = getModelPricing(providerId, model);
-        return usage ? (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output : 0;
+        return usage ? estimateUsageCost(providerId, model, usage) : 0;
       };
       return {
         images,
@@ -897,7 +909,7 @@ const runAutoCompression = async (
 ): Promise<{ messages: Message[]; tokens: number; cost: number; error?: string }> => {
   try {
     if (settings.compressThreshold <= 0 && settings.historyKeepTokens <= 0) return { messages, tokens: 0, cost: 0 };
-    const helper = await resolveHelperCall(settings);
+    const helper = await resolveHelperCall(settings, { cheap: true });
 
     const result = await buildAutoCompressedMessages(helper.adapter, helper.config, helper.model, messages, settings.compressThreshold, names, settings.historyKeepTokens);
     // `error` lets the caller tell the user compression is failing (e.g. a
@@ -914,11 +926,8 @@ const runAutoCompression = async (
       summaryMessages: result.summaryMessages,
     });
 
-    const pricing = getModelPricing(helper.providerId, helper.model);
     const tokens = result.usage?.totalTokens || 0;
-    const cost = result.usage
-      ? (result.usage.inputTokens / 1_000_000) * pricing.input + (result.usage.outputTokens / 1_000_000) * pricing.output
-      : 0;
+    const cost = result.usage ? estimateUsageCost(helper.providerId, helper.model, result.usage) : 0;
     return { messages: content, tokens, cost };
   } catch (error: any) {
     console.warn("Auto-compression failed, continuing with full history.", error);
@@ -953,7 +962,7 @@ export const compressChatInBackground = createAsyncThunk(
     const outcome = await runBackgroundCompression(chatId, {
       read: async () => (await dbService.getChatById(chatId)).content,
       summarise: async (messages) => {
-        const helper = await resolveHelperCall(settings);
+        const helper = await resolveHelperCall(settings, { cheap: true });
         const result = await buildAutoCompressedMessages(helper.adapter, helper.config, helper.model, messages, settings.compressThreshold, names, settings.historyKeepTokens);
         return { ...result, pricing: getModelPricing(helper.providerId, helper.model) };
       },
@@ -992,7 +1001,7 @@ export const compressChatHistory = createAsyncThunk(
   "ai/compressHistory",
   async ({ messages, names, systemInstruction }: { messages: Message[]; names?: TranscriptNames; systemInstruction?: string }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings);
+      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true });
       return await performChatCompression(helper.adapter, helper.config, helper.providerId, helper.model, formatTranscript(messages, names), systemInstruction);
     } catch (error: any) {
       console.error("AI Compress Error:", error);
@@ -1008,15 +1017,14 @@ export const summarizeChapter = createAsyncThunk(
   "ai/summarizeChapter",
   async ({ messages, names, systemInstruction }: { messages: Message[]; names?: TranscriptNames; systemInstruction?: string }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings);
+      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true });
       const { summary: reply, usage } = await summarizeConversation(
         helper.adapter, helper.config, helper.model, formatTranscript(messages, names), systemInstruction, CHAPTER_INSTRUCTIONS
       );
       const parsed = parseChapterReply(reply);
       if (!parsed.summary) throw new Error("The model returned an empty summary.");
-      const pricing = getModelPricing(helper.providerId, helper.model);
       const tokens = usage?.totalTokens || 0;
-      const cost = usage ? (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output : 0;
+      const cost = usage ? estimateUsageCost(helper.providerId, helper.model, usage) : 0;
       return { ...parsed, tokens, cost };
     } catch (error: any) {
       console.error("Chapter summary error:", error);
@@ -1052,7 +1060,7 @@ export const writeRecap = createAsyncThunk(
   "ai/writeRecap",
   async ({ messages, names }: { messages: Message[]; names: TranscriptNames }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings);
+      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true });
       const prompt = buildRecapPrompt(formatTranscript(recentForRecap(messages), names), latestStorySummary(messages), names.charName || "the character", names.userName || "the user");
       tagPurpose("memory");
       const result = await helper.adapter.generateOnce(prompt, helper.model, helper.config);
@@ -1144,7 +1152,7 @@ export const generateAssistText = createAsyncThunk(
           keep(result.text, local);
           return result.text.trim();
         }
-        const helper = await resolveHelperCall(settings);
+        const helper = await resolveHelperCall(settings, { cheap: !activity });
         tagPurpose(backgroundPurpose(activity, purpose));
         const result = await helper.adapter.generateOnce(withWorldBrief(instruction, brief), helper.model, helper.config);
         if (activity) {
@@ -1337,8 +1345,7 @@ export const generateAdventureSceneImage = createAsyncThunk(
       const trackUsage = (usage: UsageInfo | undefined, providerId: string, modelName: string) => {
         if (!usage) return;
         tokens += usage.totalTokens;
-        const pricing = getModelPricing(providerId, modelName);
-        cost += (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output;
+        cost += estimateUsageCost(providerId, modelName, usage);
       };
 
       // Normally only NPCs the narration names; an explicit request can ask for everyone.
@@ -1518,7 +1525,7 @@ export const extractCharacterMemory = createAsyncThunk(
     { getState, rejectWithValue }
   ) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings);
+      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true });
       const conversationText = formatTranscript(recentMessages, names);
 
       const { changes } = await extractMemoryChanges(helper.adapter, helper.config, helper.model, conversationText, memory, pinnedMemory, names);

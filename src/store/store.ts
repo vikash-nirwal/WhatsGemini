@@ -13,6 +13,7 @@ import {
   LS_MAX_CHAT_LENGTH,
   LS_MAX_OUTPUT_TOKENS,
   LS_REPLY_LENGTH_LIMIT,
+  LS_THINKING_LEVEL,
   LS_SAFETY_SETTINGS,
   LS_TEMPRATURE,
   LS_FONT_SIZE,
@@ -96,6 +97,7 @@ store.subscribe(() => {
   localStorage.setItem(LS_SD_WEBUI_MODEL, state.sdWebuiModel);
   localStorage.setItem(LS_MAX_OUTPUT_TOKENS, JSON.stringify(state.maxOutputTokens));
   localStorage.setItem(LS_REPLY_LENGTH_LIMIT, JSON.stringify(state.replyLengthLimit));
+  localStorage.setItem(LS_THINKING_LEVEL, JSON.stringify(state.thinkingLevel));
   localStorage.setItem(LS_COMPRESS_THRESHOLD, JSON.stringify(state.compressThreshold));
   localStorage.setItem(LS_HISTORY_KEEP_TOKENS, JSON.stringify(state.historyKeepTokens));
   localStorage.setItem(LS_MAX_CHAT_LENGTH, JSON.stringify(state.maxChatLength));

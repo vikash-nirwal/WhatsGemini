@@ -1,5 +1,5 @@
 import { tagPurpose } from "../../spending/tokenUsage";
-import { getModelPricing } from "../../../utils/constants";
+import { estimateUsageCost } from "../../../utils/constants";
 import { ChatMessage, UsageInfo } from "../types";
 import { ChatProviderAdapter, ProviderRuntimeConfig } from "../providers/types";
 import { Message } from "../../../types";
@@ -128,8 +128,7 @@ export const performChatCompression = async (
   systemInstruction?: string
 ): Promise<{ summary: string; tokens: number; cost: number }> => {
   const { summary, usage } = await summarizeConversation(adapter, config, selectedModel, transcript, systemInstruction);
-  const pricing = getModelPricing(providerId, selectedModel);
   const tokens = usage?.totalTokens || 0;
-  const cost = usage ? (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output : 0;
+  const cost = usage ? estimateUsageCost(providerId, selectedModel, usage) : 0;
   return { summary, tokens, cost };
 };

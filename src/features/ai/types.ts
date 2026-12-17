@@ -14,7 +14,9 @@ export interface ChatMessage {
 }
 
 export interface UsageInfo {
-  inputTokens: number;
-  outputTokens: number;
+  inputTokens: number; // every input token, cached ones included
+  outputTokens: number; // thinking included, since it's billed as output
   totalTokens: number;
+  cachedInputTokens?: number; // input read from the provider's prompt cache
+  cacheWriteTokens?: number; // input written to the cache by this call (Anthropic)
 }

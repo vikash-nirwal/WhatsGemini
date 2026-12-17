@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS, ThinkingLevel } from "./ai/utils/thinking";
 import {
   DEFAULT_CHAT_LENGTH,
   DEFAULT_OUTPUT_TOKENS,
@@ -9,6 +10,7 @@ import {
   LS_MAX_OUTPUT_TOKENS,
   LS_REPLY_LENGTH_LIMIT,
   DEFAULT_REPLY_LENGTH_LIMIT,
+  LS_THINKING_LEVEL,
   LS_SAFETY_SETTINGS,
   LS_TEMPRATURE,
   LS_FONT_SIZE,
@@ -118,6 +120,7 @@ export interface SettingsState {
   sdWebuiModel: string;
   maxOutputTokens: number;
   replyLengthLimit: number;
+  thinkingLevel: ThinkingLevel; // how much a thinking model may think before replying
   compressThreshold: number;
   historyKeepTokens: number; // recent chat kept word for word; older is summarised
   maxChatLength: number;
@@ -177,6 +180,7 @@ const initialState: SettingsState = {
   sdWebuiModel: localStorage.getItem(LS_SD_WEBUI_MODEL) || DEFAULT_SD_WEBUI_MODEL,
   maxOutputTokens: getStoredValue(LS_MAX_OUTPUT_TOKENS, DEFAULT_OUTPUT_TOKENS),
   replyLengthLimit: getStoredValue(LS_REPLY_LENGTH_LIMIT, DEFAULT_REPLY_LENGTH_LIMIT),
+  thinkingLevel: THINKING_LEVELS.includes(getStoredValue<ThinkingLevel>(LS_THINKING_LEVEL, DEFAULT_THINKING_LEVEL)) ? getStoredValue<ThinkingLevel>(LS_THINKING_LEVEL, DEFAULT_THINKING_LEVEL) : DEFAULT_THINKING_LEVEL,
   compressThreshold: getStoredValue(LS_COMPRESS_THRESHOLD, DEFAULT_COMPRESS_THRESHOLD),
   historyKeepTokens: getStoredValue(LS_HISTORY_KEEP_TOKENS, DEFAULT_HISTORY_KEEP_TOKENS),
   maxChatLength: getStoredValue(LS_MAX_CHAT_LENGTH, DEFAULT_CHAT_LENGTH),
@@ -289,6 +293,9 @@ const settingsSlice = createSlice({
     setReplyLengthLimit: (state, action: PayloadAction<number>) => {
       state.replyLengthLimit = action.payload;
     },
+    setThinkingLevel: (state, action: PayloadAction<ThinkingLevel>) => {
+      state.thinkingLevel = action.payload;
+    },
     setHistoryKeepTokens: (state, action: PayloadAction<number>) => {
       state.historyKeepTokens = action.payload;
     },
@@ -383,6 +390,7 @@ export const {
   setSdWebuiModel,
   setMaxOutputTokens,
   setReplyLengthLimit,
+  setThinkingLevel,
   setCompressThreshold,
   setHistoryKeepTokens,
   setMaxChatLength,

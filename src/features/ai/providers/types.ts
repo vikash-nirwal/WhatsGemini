@@ -1,5 +1,6 @@
 import { AISafetySettings, ArtStyle, LocalImageSettings, SamplerSettings } from "../../../types";
 import { ChatMessage, NormalizedImage, UsageInfo } from "../types";
+import { ThinkingLevel } from "../utils/thinking";
 
 // Capability flags let Settings UI hide/disable controls a given provider can't
 // actually honor (e.g. Gemini-only safety settings, Ollama's keyless local host).
@@ -31,6 +32,17 @@ export interface ChatCallOptions {
   // Photos the user attached to this prompt (#48). Only sent to models that
   // can see them (see vision.ts); every adapter puts them on the last turn.
   promptImages?: NormalizedImage[];
+  // How much a thinking model may think first (Settings -> Thinking). Each
+  // adapter sends it the way its models take it, and only to those that do.
+  thinking?: ThinkingLevel;
+  // Lines that end the reply, such as "\nYou:": a model that starts writing
+  // someone else's turn stops instead of spending tokens on it.
+  stopSequences?: string[];
+}
+
+// For generateOnce: background calls (summaries, memory) think at the same level.
+export interface OnceCallOptions {
+  thinking?: ThinkingLevel;
 }
 
 export interface ChatCallResult {
@@ -125,7 +137,8 @@ export interface ChatProviderAdapter {
     prompt: string,
     model: string,
     config: ProviderRuntimeConfig,
-    systemInstruction?: string
+    systemInstruction?: string,
+    options?: OnceCallOptions
   ): Promise<ChatCallResult>;
   // Optional - providers that expose a "list models" API implement this so
   // Settings can offer a live-fetched dropdown instead of (or on top of)

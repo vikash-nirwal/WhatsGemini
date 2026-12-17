@@ -3,7 +3,7 @@ import { UsageInfo } from "../ai/types";
 import {
   FLAT_IMAGE_PRICING,
   FLAT_VIDEO_PRICING,
-  getModelPricing,
+  estimateUsageCost,
   LS_SPENDING_BUDGET,
   LS_SPENDING_LEDGER,
   LS_SPENDING_WARNED,
@@ -78,8 +78,7 @@ export const estimateCallCost = (call: {
 }): number => {
   if (isFreeProvider(call.providerId)) return 0;
   if (call.usage && call.usage.totalTokens > 0) {
-    const pricing = getModelPricing(call.providerId, call.model);
-    return (call.usage.inputTokens / 1_000_000) * pricing.input + (call.usage.outputTokens / 1_000_000) * pricing.output;
+    return estimateUsageCost(call.providerId, call.model, call.usage);
   }
   const count = call.count ?? 1;
   if (call.kind === "image") return (FLAT_IMAGE_PRICING[call.providerId] ?? 0) * count;

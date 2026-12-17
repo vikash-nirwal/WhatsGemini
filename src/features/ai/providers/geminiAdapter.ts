@@ -7,6 +7,8 @@ import {
   HarmCategory,
   HarmBlockThreshold,
   Part,
+  ThinkingConfig,
+  ThinkingLevel as GeminiThinkingLevel,
 } from "@google/genai";
 import { AISafetySettings } from "../../../types";
 import { ChatMessage, UsageInfo } from "../types";
@@ -23,7 +25,9 @@ import {
   WebLookupResult,
   cleanLookupText,
   webLookupPrompt,
+  OnceCallOptions,
 } from "./types";
+import { ThinkingLevel, THINKING_HEADROOM, gemini3ThinkingLevel, geminiThinkingBudget, isGemini25, isGemini3 } from "../utils/thinking";
 
 // Finish reasons meaning Gemini withheld output on content grounds, not a
 // normal stop or length cutoff. RECITATION (copyright) is included since it
@@ -43,23 +47,57 @@ const toGeminiRole = (role: ChatMessage["role"]): "user" | "model" => (role === 
 const toGeminiHistory = (history: ChatMessage[]): Content[] =>
   history.map((m) => ({ role: toGeminiRole(m.role), parts: [{ text: m.text || " " }] }));
 
-const normalizeUsage = (usage?: GenerateContentResponseUsageMetadata): UsageInfo | undefined => {
+// Thinking is billed as output, so it counts as output here: leaving it out
+// made thinking models' replies look far cheaper than they were.
+export const normalizeUsage = (usage?: GenerateContentResponseUsageMetadata): UsageInfo | undefined => {
   if (!usage) return undefined;
   const inputTokens = usage.promptTokenCount || 0;
-  const outputTokens = usage.candidatesTokenCount || 0;
-  return { inputTokens, outputTokens, totalTokens: usage.totalTokenCount || inputTokens + outputTokens };
+  const outputTokens = (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0);
+  const cachedInputTokens = usage.cachedContentTokenCount || 0;
+  return {
+    inputTokens, outputTokens, totalTokens: usage.totalTokenCount || inputTokens + outputTokens,
+    ...(cachedInputTokens ? { cachedInputTokens } : {}),
+  };
+};
+
+// BLOCK_NONE still lets Gemini withhold a reply it scores as highly likely
+// to be harmful; OFF turns the adjustable filter off. Text models from
+// Gemini 2.0 on take OFF; image models and older ones keep BLOCK_NONE.
+export const acceptsOffThreshold = (model?: string): boolean => {
+  const major = Number(model?.match(/^gemini-(\d+)/)?.[1]);
+  return major >= 2 && !/image/i.test(model || "");
 };
 
 // Gemini is the only provider with a safety-settings concept - other adapters
-// simply ignore this param.
-export const formatSafetySettings = (settings?: AISafetySettings): SafetySetting[] | undefined => {
+// simply ignore this param. Settings' "Off" is stored as BLOCK_NONE and sent
+// as OFF to the models that take it; stricter choices go as they are.
+export const formatSafetySettings = (settings?: AISafetySettings, model?: string): SafetySetting[] | undefined => {
   if (!settings) return undefined;
+  const off = acceptsOffThreshold(model) ? HarmBlockThreshold.OFF : HarmBlockThreshold.BLOCK_NONE;
+  const threshold = (value?: string) => (!value || value === "BLOCK_NONE" ? off : (value as HarmBlockThreshold));
   return [
-    { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: (settings.harassment || "BLOCK_NONE") as HarmBlockThreshold },
-    { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: (settings.hate_speech || "BLOCK_NONE") as HarmBlockThreshold },
-    { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: (settings.sexual || "BLOCK_NONE") as HarmBlockThreshold },
-    { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: (settings.dangerous || "BLOCK_NONE") as HarmBlockThreshold },
+    { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: threshold(settings.harassment) },
+    { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: threshold(settings.hate_speech) },
+    { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: threshold(settings.sexual) },
+    { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: threshold(settings.dangerous) },
   ];
+};
+
+// Gemini 2.5 takes a thinking budget in tokens, Gemini 3 a named level;
+// other models get nothing. Thinking counts against maxOutputTokens, so a
+// thinking model gets the level's headroom on top of the reply's budget.
+export const thinkingFor = (model: string, level?: ThinkingLevel, maxOutputTokens?: number): { thinkingConfig?: ThinkingConfig; maxOutputTokens?: number } => {
+  if (!level) return { maxOutputTokens };
+  const withHeadroom = maxOutputTokens ? maxOutputTokens + THINKING_HEADROOM[level] : undefined;
+  if (isGemini25(model)) {
+    const budget = geminiThinkingBudget(model, level);
+    return { thinkingConfig: { thinkingBudget: budget }, maxOutputTokens: budget === 0 ? maxOutputTokens : withHeadroom };
+  }
+  if (isGemini3(model)) {
+    const named = gemini3ThinkingLevel(model, level);
+    return { ...(named ? { thinkingConfig: { thinkingLevel: named as GeminiThinkingLevel } } : {}), maxOutputTokens: withHeadroom };
+  }
+  return { maxOutputTokens };
 };
 
 // Models that rejected frequency/presence penalties this session (Gemini 2.5
@@ -76,9 +114,10 @@ const isPenaltyUnsupportedError = (e: unknown): boolean => {
 const generateChat = async (opts: ChatCallOptions, config: ProviderRuntimeConfig): Promise<ChatCallResult> => {
   const ai = new GoogleGenAI({ apiKey: config.apiKey || "" });
   const baseConfig: GenerateContentConfig = {
-    maxOutputTokens: opts.maxOutputTokens,
+    ...thinkingFor(opts.model, opts.thinking, opts.maxOutputTokens),
     temperature: opts.temperature,
-    safetySettings: formatSafetySettings(opts.safetySettings),
+    safetySettings: formatSafetySettings(opts.safetySettings, opts.model),
+    ...(opts.stopSequences?.length ? { stopSequences: opts.stopSequences.slice(0, 5) } : {}),
   };
   if (opts.systemInstruction) baseConfig.systemInstruction = opts.systemInstruction;
   const samplers = opts.samplers;
@@ -149,10 +188,12 @@ const generateOnce = async (
   prompt: string,
   model: string,
   config: ProviderRuntimeConfig,
-  systemInstruction?: string
+  systemInstruction?: string,
+  options?: OnceCallOptions
 ): Promise<ChatCallResult> => {
   const ai = new GoogleGenAI({ apiKey: config.apiKey || "" });
-  const modelConfig: GenerateContentConfig = {};
+  const { thinkingConfig } = thinkingFor(model, options?.thinking);
+  const modelConfig: GenerateContentConfig = thinkingConfig ? { thinkingConfig } : {};
   if (systemInstruction) modelConfig.systemInstruction = systemInstruction;
 
   const result = await ai.models.generateContent({ model, contents: prompt, config: modelConfig });

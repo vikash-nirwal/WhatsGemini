@@ -10,9 +10,18 @@ import { SegmentedControl } from 'src/components/molecules/SegmentedControl';
 import { TextArea } from "src/components/molecules/form-controls";
 import ToggleSwitch from 'src/components/atoms/ToggleSwitch';
 import { RoleplayPov, RoleplayStyle, SamplerSettings } from '../../types';
+import { ThinkingLevel } from '../../features/ai/utils/thinking';
 import PromptInspectorDialog from './PromptInspectorDialog';
 import { checkWebGPU } from "src/features/ai/providers/webllmAdapter";
 import { semanticMemoryOn, setSemanticMemory } from "src/features/memory/semanticRecall";
+
+const THINKING_OPTIONS: { value: ThinkingLevel; label: string }[] = [
+  { value: "minimal", label: "As little as possible" },
+  { value: "low", label: "Low (default)" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "auto", label: "Up to the model" },
+];
 
 // Which sampler knobs each chat provider's adapter actually forwards (see
 // the adapters) - shown so an ignored setting isn't a silent no-op.
@@ -50,6 +59,8 @@ interface TextModelSettingsProps {
   fetchModels: () => void;
   replyLengthLimit: number;
   setReplyLengthLimit: (chars: number) => void;
+  thinkingLevel: ThinkingLevel;
+  setThinkingLevel: (level: ThinkingLevel) => void;
   compressThreshold: number;
   setCompressThreshold: (threshold: number) => void;
   historyKeepTokens: number;
@@ -86,6 +97,8 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
   fetchModels,
   replyLengthLimit,
   setReplyLengthLimit,
+  thinkingLevel,
+  setThinkingLevel,
   compressThreshold,
   setCompressThreshold,
   historyKeepTokens,
@@ -271,6 +284,16 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
             placeholder="0 for no limit"
             className="w-40"
           />
+        </SettingsRow>
+
+        <SettingsRow
+          label="Thinking"
+          hint="How much a thinking model (Gemini 2.5 and 3, OpenAI o-series and gpt-5, Claude 5) may think before it replies. Thinking costs as much as reply text and is never shown; roleplay rarely needs much. Other models ignore this."
+          align="start"
+        >
+          <Select aria-label="Thinking" value={thinkingLevel} onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)} className="w-48">
+            {THINKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
         </SettingsRow>
 
         {/* By size (2026-10-30): the recent chat word for word, older summarised. */}
