@@ -151,6 +151,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-17: Phases 6, 7 and 8 pushed and deployed (main a9c9d96, gh-pages 29e3f8d, live main.293bccfc.js). fix/review-plan left unmerged: its fixes were rebuilt on main.
 - 2026-12-17: Phases 7 and 8. #291 found daily Drive backups already built; added weekly and a due reminder. #294 found search across chats already built; added match counts and opening at the match. #290 not built: a PIN is too short to encrypt with, so it waits on the user's call (ROADMAP). #273 and #275 narrowed in ROADMAP to what's left.
 - 2026-12-17: Phase 6 (cost, speed and control). Found per-chat cost, the monthly limit, the context ring and the background and picture prompt models already built; added the daily ledger and cap, models per job and the context breakdown. Memory isn't split out of the system prompt in the breakdown: it's counted with the character and notes.
 - 2026-12-17: Phase 5 (stories and 18+): #257–#260 as ROADMAP described them, and #286 narrowed to "Write one for me", since New story already had length, 18+, intensity and limits; the opening and cast come from the existing Read step. Story pictures with a story person's look are untested with a real image model. Deployed (main 3790e9f, gh-pages 5cb9aa4).
