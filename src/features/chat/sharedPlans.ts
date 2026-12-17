@@ -127,3 +127,14 @@ export const buildPlansSection = (plans: SharedPlan[] | undefined, userName: str
       : "Remember them, and look forward to them; mention one only when it fits.",
   ].join("\n");
 };
+
+// Promises with dates (#282): on a plan's day, the character brings it up
+// first, once. Only plans due today that haven't been brought up yet.
+export const plansToRemind = (plans: SharedPlan[] | undefined, now: number): SharedPlan[] =>
+  openPlans(plans).filter((p) => !p.remindedAt && daysUntilPlan(p, now) === 0);
+
+export const buildPlanReminderDirective = (due: SharedPlan[], userName: string): string =>
+  `[Today is the day for what you and ${userName} planned: ${due.map((p) => p.what).join("; ")}. Message ${userName} first about it, in character, with some excitement: check it's still on, or say what you're looking forward to.]`;
+
+export const markReminded = (plans: SharedPlan[] | undefined, ids: string[], now: number): SharedPlan[] =>
+  (plans || []).map((p) => (ids.includes(p.id) ? { ...p, remindedAt: now } : p));

@@ -16,6 +16,8 @@ import { cn } from "src/utils/cn";
 import { groupMemoryFacts, MEMORY_CATEGORY_LABELS, nextMemoryCategory } from "src/features/ai/utils/memoryExtraction";
 import { formatLearned, memoryDatesFor } from "src/features/ai/utils/memoryTime";
 import { ScenePanelTabProps } from "./types";
+import { putBackFact } from "src/features/memory/factChanges";
+import { FactChange } from "src/types";
 
 const CATEGORY_LABELS = MEMORY_CATEGORY_LABELS;
 
@@ -221,6 +223,15 @@ const MemoryTab: React.FC<ScenePanelTabProps> = ({ chatId, character, isRoom, ch
   // "Where things stand" (#142): written with each memory update; replies
   // get it instead of a list of facts. The facts below stay the source.
   const standing = chatScoped ? chat?.memoryStanding : character?.memoryStanding;
+  // Changed lately (#281): facts the memory update rewrote or dropped. Keep
+  // takes it off the list; Put back restores the old fact.
+  const factChanges = (chatScoped ? chat?.factChanges : character?.factChanges) || [];
+  const resolveChange = (change: FactChange, putBack: boolean) => {
+    const rest = factChanges.filter((c) => c.id !== change.id);
+    const newMemory = putBack ? putBackFact(memory, change) : memory;
+    if (chatScoped) dispatch(updateChatMemory({ chatId, memory: newMemory, factChanges: rest.length ? rest : null }));
+    else if (character) dispatch(updateCharacter({ ...character, memory: newMemory, factChanges: rest.length ? rest : undefined }));
+  };
   return (
           <div className="flex flex-col gap-[22px]">
           {standing && (
@@ -230,6 +241,30 @@ const MemoryTab: React.FC<ScenePanelTabProps> = ({ chatId, character, isRoom, ch
                 <span className="text-[12px] text-subtle">{formatRelativeTime(standing.at)}</span>
               </div>
               <p className="mt-1.5 font-serif text-[14px] leading-[21px] text-muted-foreground">{standing.text}</p>
+            </section>
+          )}
+          {factChanges.length > 0 && (
+            <section aria-label="Changed lately">
+              <div className="flex items-baseline justify-between mb-2">
+                <span data-slot="section-title" className="text-[11px] tracking-[0.1em] uppercase text-subtle font-semibold">Changed lately</span>
+                <span className="text-[11px] text-subtle">Is the new version right?</span>
+              </div>
+              <ul className="flex flex-col gap-1.5">
+                {factChanges.slice().reverse().map((change) => (
+                  <li key={change.id} className="px-3 py-2 rounded-lg bg-background border border-border/30 text-[12.5px]">
+                    <div className="text-subtle line-through">{change.was}</div>
+                    <div className="text-foreground">{change.now || <span className="italic text-subtle">Forgotten</span>}</div>
+                    <div className="mt-1.5 flex gap-2">
+                      <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => resolveChange(change, false)} aria-label={`Keep the change: ${change.now || `forget ${change.was}`}`}>
+                        Keep
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => resolveChange(change, true)} aria-label={`Put back: ${change.was}`}>
+                        Put back
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           {/* Character growth (#60): accepted notes on how they've changed */}

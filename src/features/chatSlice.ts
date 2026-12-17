@@ -664,7 +664,7 @@ export const updateChatGreeting = createAsyncThunk(
 export const updateChatMemory = createAsyncThunk(
   "chat/updateChatMemory",
   lockedByChat(async (
-    { chatId, memory, pinnedMemory, memoryCategories, memoryDates, memoryStanding }: { chatId: number; memory: Chat["memory"]; pinnedMemory?: Chat["pinnedMemory"]; memoryCategories?: Chat["memoryCategories"] | null; memoryDates?: Chat["memoryDates"] | null; memoryStanding?: Chat["memoryStanding"] },
+    { chatId, memory, pinnedMemory, memoryCategories, memoryDates, memoryStanding, factChanges }: { chatId: number; memory: Chat["memory"]; pinnedMemory?: Chat["pinnedMemory"]; memoryCategories?: Chat["memoryCategories"] | null; memoryDates?: Chat["memoryDates"] | null; memoryStanding?: Chat["memoryStanding"]; factChanges?: Chat["factChanges"] | null },
     { rejectWithValue }
   ) => {
     try {
@@ -675,8 +675,9 @@ export const updateChatMemory = createAsyncThunk(
       if (memoryCategories !== undefined) chat.memoryCategories = memoryCategories || undefined;
       if (memoryDates !== undefined) chat.memoryDates = memoryDates || undefined;
       if (memoryStanding) chat.memoryStanding = memoryStanding;
+      if (factChanges !== undefined) chat.factChanges = factChanges || undefined;
       await dbService.updateChat(chat);
-      return { chatId, memory, pinnedMemory: chat.pinnedMemory, memoryCategories: chat.memoryCategories, memoryDates: chat.memoryDates, memoryStanding: chat.memoryStanding };
+      return { chatId, memory, pinnedMemory: chat.pinnedMemory, memoryCategories: chat.memoryCategories, memoryDates: chat.memoryDates, memoryStanding: chat.memoryStanding, factChanges: chat.factChanges };
     } catch (error) {
       return handleDbError(error, rejectWithValue);
     }
@@ -1084,6 +1085,7 @@ const chatSlice = createSlice({
           chat.memoryCategories = action.payload.memoryCategories;
           chat.memoryDates = action.payload.memoryDates;
           chat.memoryStanding = action.payload.memoryStanding;
+          chat.factChanges = action.payload.factChanges;
         }
       })
       .addCase(updateChatMemoryScope.fulfilled, (state, action) => {

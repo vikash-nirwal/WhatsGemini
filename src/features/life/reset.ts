@@ -16,7 +16,7 @@ import { channelId } from "../channels/channels";
 // What a chat with them learned and where it got to; the messages stay
 // unless you also asked to delete the chats.
 const CHAT_PROGRESS: (keyof Chat)[] = [
-  "memory", "pinnedMemory", "memoryStanding", "memoryCategories", "memoryDates", "callbackAt",
+  "memory", "pinnedMemory", "memoryStanding", "memoryCategories", "memoryDates", "factChanges", "callbackAt",
   "stage", "stageSuggestion", "relationshipSuggestion", "arcSuggestion", "offscreenTalks", "offscreenTalk",
   "plans", "revealedSecrets", "insideJokes", "conflicts", "conflict", "jealousy", "lies", "toldLies", "mood", "moodCarry",
 ];

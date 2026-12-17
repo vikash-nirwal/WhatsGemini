@@ -1,4 +1,5 @@
 import { storyChoicesRule } from "../../features/chat/storyScript";
+import { addFactChanges, factChangesFrom } from "../../features/memory/factChanges";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppDispatch } from "../../store/hooks";
@@ -120,10 +121,12 @@ export const useBackgroundUpdates = ({
         // Applied to the same snapshot the model was shown, since the
         // changes refer to its facts by position.
         const merged = applyMemoryChanges(existingMemory, changes, pinned);
+        // Rewritten or dropped facts, to review in Memory (#281).
+        const changedFacts = factChangesFrom(existingMemory, changes, Date.now());
         if (chatScopedMemory && chatIdNum) {
           const memoryCategories = carryMemoryCategories(merged, pinned, currentChat?.memoryCategories, existingMemory, changes);
           const memoryDates = carryMemoryDates(merged, pinned, currentChat?.memoryDates, existingMemory, changes, Date.now());
-          await dispatch(updateChatMemory({ chatId: chatIdNum, memory: merged, memoryCategories: memoryCategories ?? null, memoryDates: memoryDates ?? null, memoryStanding }));
+          await dispatch(updateChatMemory({ chatId: chatIdNum, memory: merged, memoryCategories: memoryCategories ?? null, memoryDates: memoryDates ?? null, memoryStanding, ...(changedFacts.length ? { factChanges: addFactChanges(currentChat?.factChanges, changedFacts) } : {}) }));
           // Everyone in a group was there: each member takes its new facts
           // into their own memory too, labelled with the group, so their
           // private chats remember it after the group note has gone stale.
@@ -145,6 +148,7 @@ export const useBackgroundUpdates = ({
             memoryCategories: carryMemoryCategories(merged, pinned, fresh.memoryCategories, existingMemory, changes),
             memoryDates: carryMemoryDates(merged, pinned, fresh.memoryDates, existingMemory, changes, Date.now()),
             ...(memoryStanding ? { memoryStanding } : {}),
+            ...(changedFacts.length ? { factChanges: addFactChanges(fresh.factChanges, changedFacts) } : {}),
           })));
           void dispatch(condenseMemoryIfDue({ kind: "character", id: speaker.id, name: speaker.name }, userName));
         }

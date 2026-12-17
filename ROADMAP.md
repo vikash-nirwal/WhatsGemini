@@ -1,6 +1,6 @@
 # Kindred roadmap
 
-What's left to build. What's built is mapped in [PROGRESS.md](PROGRESS.md); the details are in the git history. Item numbers never change; new ideas take the next free number (next: #296).
+What's left to build. What's built is mapped in [PROGRESS.md](PROGRESS.md); the details are in the git history. Item numbers never change; new ideas take the next free number (next: #283).
 
 Sizes: **S** = an hour or two, **M** = about a day, **L** = several days.
 
@@ -15,10 +15,7 @@ From a review of what to add. Phases 1 and 2 now; the rest one phase at a time a
 Already built, so not items: catch-up and Simulate a day for time away (#191, #193), routines on the character's home clock (#247), typing and waits, moods that carry over (#106), jealousy and gifts in 1:1 chats.
 - **#279 Group chats catch up: what's left (M).** Plans, "On this day" and gifts work in groups (2026-12-17). Left: secrets, lies and jealousy, which belong to one character, so a group needs rules for who knows what (a secret told to one member, a lie the others may catch).
 
-**Phase 3: memory and continuity**
-- **#280 What they know about you (S).** One page per character: memory, diary, relationship and open threads, editable.
-- **#281 Memory that doesn't contradict itself (S).** New facts checked against old ones; a clash is shown with a choice of which is right.
-- **#282 Promises with dates (S).** Plans and promises get a due date and come up when it arrives.
+**Phase 3: memory and continuity** is built (2026-12-17; see PROGRESS.md). Left for later, if wanted: a check of new facts against old ones before they're saved, rather than after.
 
 **Phase 4: pictures and voice**
 - **#283 The same face every time (M).** A locked reference look per character used by every picture provider; with #259.

@@ -1,5 +1,5 @@
 import { SharedPlan } from "../../types";
-import { applyPlanChanges, buildPlansPrompt, buildPlansSection, daysUntilPlan, mentionsOpenPlan, mentionsPlan, parsePlansReply } from "./sharedPlans";
+import { applyPlanChanges, buildPlansPrompt, buildPlansSection, daysUntilPlan, mentionsOpenPlan, mentionsPlan, parsePlansReply, plansToRemind, markReminded, buildPlanReminderDirective } from "./sharedPlans";
 
 const NOW = new Date(2026, 9, 22, 12).getTime(); // Thursday
 const plan = (what: string, extra: Partial<SharedPlan> = {}): SharedPlan => ({ id: what, what, createdAt: NOW - 1000, ...extra });
@@ -48,5 +48,22 @@ describe("shared plans", () => {
     expect(section).not.toContain("Old");
     expect(section).toContain("Today is the day for picnic");
     expect(buildPlansSection([plan("Old", { doneAt: NOW })], "Sam", NOW)).toBeUndefined();
+  });
+});
+
+describe("plan reminders (#282)", () => {
+  const now = new Date(2026, 5, 10, 12).getTime();
+  const plans = [
+    { id: "a", what: "Picnic", date: "2026-06-10", createdAt: 0 },
+    { id: "b", what: "Movie", date: "2026-06-11", createdAt: 0 },
+    { id: "c", what: "Done one", date: "2026-06-10", createdAt: 0, doneAt: 1 },
+    { id: "d", what: "Already said", date: "2026-06-10", createdAt: 0, remindedAt: 1 },
+  ];
+  it("reminds only of open plans due today, once", () => {
+    expect(plansToRemind(plans, now).map((p) => p.id)).toEqual(["a"]);
+    expect(plansToRemind(markReminded(plans, ["a"], now), now)).toEqual([]);
+  });
+  it("tells the character to message first", () => {
+    expect(buildPlanReminderDirective([plans[0]], "Sam")).toContain("Message Sam first about it");
   });
 });

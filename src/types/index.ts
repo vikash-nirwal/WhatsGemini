@@ -364,6 +364,7 @@ export interface SharedPlan {
   date?: string;
   createdAt: number;
   doneAt?: number;
+  remindedAt?: number; // when the character brought it up on its day (#282)
 }
 
 // A secret a character keeps (#81), and when it can come out.
@@ -411,6 +412,15 @@ export interface CharacterDayLog {
 export interface MemoryFactDates {
   learnedAt: number;
   mentionedAt?: number;
+}
+
+// A fact the memory update rewrote or dropped (#281), kept a while so the
+// user can say which version is right.
+export interface FactChange {
+  id: string;
+  was: string;
+  now?: string; // unset when the fact was dropped
+  at: number;
 }
 
 // A mood that carries over between replies (#106): what the character felt,
@@ -623,6 +633,7 @@ export interface Chat {
   memoryStanding?: MemoryStanding; // "where things stand" for this chat's own memory (#142)
   memoryCategories?: Record<string, MemoryCategory>; // see Character.memoryCategories
   memoryDates?: Record<string, MemoryFactDates>; // see Character.memoryDates (#109)
+  factChanges?: FactChange[]; // see Character.factChanges (#281)
   callbackAt?: number; // when a fact from a while back was last offered to a reply (#109)
   // 1:1 chats only: "chat" keeps this chat's facts in its own Chat.memory
   // (like a room), so a what-if chat doesn't leak into the character's main
@@ -879,6 +890,7 @@ export interface Character {
   // grouping in the Scene panel. Facts with no entry show as "Other".
   memoryCategories?: Record<string, MemoryCategory>;
   memoryDates?: Record<string, MemoryFactDates>; // when each fact was learned and last came up (#109)
+  factChanges?: FactChange[]; // facts the last memory updates rewrote or dropped, to review (#281)
   misremembers?: boolean; // now and then gets a small detail wrong and corrects themselves (#109)
   autoSelfie?: {
     enabled: boolean;

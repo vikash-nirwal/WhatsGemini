@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaBan, FaBookOpen, FaEdit, FaImages, FaMagic, FaStar, FaUndo } from "react-icons/fa";
 import OurStoryDialog from "./OurStoryDialog";
+import OpenThreads from "./OpenThreads";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "src/store/hooks";
 import { useModal } from "src/contexts/ModalContext";
@@ -114,6 +115,7 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
           )}
         </section>
         <div className="flex flex-col gap-[22px] border-t border-border px-[18px] py-[18px]">
+          {(chat?.characterIds?.length || 1) === 1 && <OpenThreads chat={chat} character={character} />}
           <ChatTab {...props} groups={["alive", "inner", "texting", "relationship", "look"]} />
           <RelationshipsSection character={character} />
           <PointsSection character={character} />

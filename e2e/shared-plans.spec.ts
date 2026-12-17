@@ -96,13 +96,16 @@ test("with Notice plans on, a plan made in the chat is added, and ticked off whe
   await expect(page.getByRole("checkbox", { name: "Done: Picnic by the lake" })).toBeChecked();
 });
 
-test("on the plan's day, the character is told to bring it up", async ({ page, mockAI }) => {
+test("on the plan's day, the character messages first and is told to bring it up", async ({ page, mockAI }) => {
   await openChat(page);
   await patchChat(page, { plans: [{ id: "p1", what: "Picnic by the lake", when: "today", date: today(), createdAt: Date.now() - 86_400_000 }] });
   await page.reload();
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
+  // The first message on the day (#282), then your own turn.
+  await expect.poll(() => replies(mockAI.requests).length).toBe(1);
+  await waitForReplyDone(page);
   await sendMessage(page, "Morning!");
   await waitForReplyDone(page);
-  await expect.poll(() => replies(mockAI.requests).length).toBe(1);
-  expect(systemOf(replies(mockAI.requests)[0].messages)).toContain("Today is the day for picnic by the lake");
+  await expect.poll(() => replies(mockAI.requests).length).toBe(2);
+  expect(systemOf(replies(mockAI.requests)[1].messages)).toContain("Today is the day for picnic by the lake");
 });

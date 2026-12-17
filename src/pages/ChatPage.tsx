@@ -97,7 +97,7 @@ import { buildOnThisDayNote } from "../features/chat/onThisDay";
 import { buildGiftBackPrompt, buildGiftReactionDirective, buildGiftsSection, giftBackDirective, giftMessage, newGiftId, parseGiftBack } from "../features/character/gifts";
 import { factsAboutUser } from "../features/character/intimacy";
 import { GiftDialog } from "../components/organisms/GiftDialog";
-import { buildPlansSection } from "../features/chat/sharedPlans";
+import { buildPlansSection, buildPlanReminderDirective, markReminded, plansToRemind } from "../features/chat/sharedPlans";
 import { buildSecretsSection, secretsInPlay } from "../features/character/secrets";
 import { ambientFor, ambientSceneTexts } from "../features/chat/ambientSound";
 import { useAmbientSound } from "./chat/useAmbientSound";
@@ -1512,6 +1512,28 @@ const ChatPage = () => {
       autoReplyInFlightRef.current = false;
     }
   };
+
+  // Promises with dates (#282): on a plan's day, the character (in a group,
+  // whoever the round picks) messages first about it, once per plan. Marked
+  // before the call, like dates that matter, so a reload doesn't repeat it.
+  const remindedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chatIdNum || !currentChat || currentChat.whatIf || roomCharacters.length === 0 || aiLoading || messages.length === 0) return;
+    const now = Date.now();
+    const due = plansToRemind(currentChat.plans, now);
+    const key = `${chatIdNum}-${due.map((p) => p.id).join(",")}`;
+    if (due.length === 0 || remindedRef.current === key || autoReplyInFlightRef.current) return;
+    remindedRef.current = key;
+    autoReplyInFlightRef.current = true;
+    void dispatch(updateChatOptions({ chatId: chatIdNum, patch: { plans: markReminded(currentChat.plans, due.map((p) => p.id), now) } }))
+      .then(() => sendCharacterFollowup(undefined, buildPlanReminderDirective(due, activePersona?.name?.trim() || "the user")))
+      .catch((err) => console.warn("Plan reminder failed (non-fatal):", err))
+      .finally(() => {
+        autoReplyInFlightRef.current = false;
+      });
+    // Runs when the chat, its plans or the busy state change; the rest is read then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatIdNum, currentChat?.plans, roomCharacters.length, aiLoading, messages.length]);
 
   // Dates that matter (#47): on the day, the character messages first, once
   // a year per date. Marked as celebrated before the call, so a failure or a

@@ -7,7 +7,7 @@ import { Button } from "src/components/atoms/button";
 import { Checkbox } from "src/components/atoms/checkbox";
 import ToggleSwitch from "src/components/atoms/ToggleSwitch";
 import { cn } from "src/utils/cn";
-import { newPlanId } from "src/features/chat/sharedPlans";
+import { daysUntilPlan, newPlanId } from "src/features/chat/sharedPlans";
 import { Chat, SharedPlan } from "src/types";
 
 // Shared plans (#84) in the Story tab: tick one off, remove it, or add your
@@ -15,15 +15,22 @@ import { Chat, SharedPlan } from "src/types";
 export const PlansSection: React.FC<{ chat: Chat; characterName: string }> = ({ chat, characterName }) => {
   const dispatch = useAppDispatch();
   const [draft, setDraft] = useState("");
+  // Optional day (#282): the character brings the plan up on it.
+  const [day, setDay] = useState("");
   const plans = chat.plans || [];
   const save = (next: SharedPlan[]) => dispatch(updateChatOptions({ chatId: chat.id!, patch: { plans: next } }));
   const add = () => {
     const what = draft.trim();
     if (!what) return;
-    save([...plans, { id: newPlanId(), what, createdAt: Date.now() }]);
+    save([...plans, { id: newPlanId(), what, createdAt: Date.now(), ...(day ? { date: day } : {}) }]);
     setDraft("");
+    setDay("");
   };
   const open = plans.filter((p) => !p.doneAt);
+  const dueLabel = (p: SharedPlan) => {
+    const days = daysUntilPlan(p, Date.now());
+    return days === 0 ? "Today" : days === 1 ? "Tomorrow" : undefined;
+  };
   // Open plans first, then the last few that happened.
   const shown = [...open, ...plans.filter((p) => p.doneAt).slice(-5).reverse()];
 
@@ -54,6 +61,7 @@ export const PlansSection: React.FC<{ chat: Chat; characterName: string }> = ({ 
               <span className={cn("flex-1 text-foreground", p.doneAt && "line-through text-subtle")}>
                 {p.what}
                 {(p.when || p.date) && <span className="text-subtle"> · {p.when || p.date}</span>}
+                {!p.doneAt && dueLabel(p) && <span className="ml-1.5 rounded-full bg-primary/[0.14] px-1.5 text-[11px] font-semibold text-primary-text">{dueLabel(p)}</span>}
               </span>
               <Button
                 type="button"
@@ -77,6 +85,7 @@ export const PlansSection: React.FC<{ chat: Chat; characterName: string }> = ({ 
         }}
       >
         <Input aria-label="New plan" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. Stargazing on Saturday" className="h-8 text-[12.5px]" />
+        <Input type="date" aria-label="Plan day (optional)" value={day} onChange={(e) => setDay(e.target.value)} className="h-8 w-[9.5rem] text-[12.5px]" />
         <Button type="submit" size="sm" disabled={!draft.trim()}>Add</Button>
       </form>
     </div>
