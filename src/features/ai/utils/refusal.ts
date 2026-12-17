@@ -35,3 +35,10 @@ export const looksLikePromptRefusal = (text: string | undefined): boolean => {
   const head = text.trim().replace(/^[*_"“\s]+/, "").toLowerCase().slice(0, 400);
   return OPENERS.some((re) => re.test(head));
 };
+
+// Added to the turn when a refused or blocked reply is asked for again
+// (Settings › Retry refused replies). It says only what's true: the user
+// wants the scene continued in character under the content rules already
+// in the prompt, so an SFW chat stays SFW and hard limits still apply.
+export const refusalRetryNote = (characterName?: string): string =>
+  `[Out-of-character note from the user: stay in character${characterName ? ` as ${characterName}` : ""} and continue the scene from where it left off, following the content rules above.]`;

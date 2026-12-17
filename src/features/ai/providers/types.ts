@@ -43,6 +43,7 @@ export interface ChatCallOptions {
 // For generateOnce: background calls (summaries, memory) think at the same level.
 export interface OnceCallOptions {
   thinking?: ThinkingLevel;
+  safetySettings?: AISafetySettings; // only honored by adapters that support it (Gemini)
 }
 
 export interface ChatCallResult {

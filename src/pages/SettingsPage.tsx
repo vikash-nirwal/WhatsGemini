@@ -16,7 +16,7 @@ import {
   setSelectedModel, setImageModel, setVideoModel, setImageGenPrompt,
   setSdWebuiApiUrl, setSdWebuiBatchSize, setSdWebuiRefMode,
   setSdWebuiDenoising, setSdWebuiControlnetModel, setSdWebuiModels,
-  setSdWebuiModel, setMaxOutputTokens, setReplyLengthLimit, setThinkingLevel, setCompressThreshold, setHistoryKeepTokens, setMaxChatLength,
+  setSdWebuiModel, setMaxOutputTokens, setReplyLengthLimit, setThinkingLevel, setRefusalRetry, setCompressThreshold, setHistoryKeepTokens, setMaxChatLength,
   setTemperature, setSamplers, setRoleplayStyle, setHelperModel, setPicturePromptModel, setPrivacy, setSafetySettings, setFontSize, setImageResolution, setGeminiImageSize, setPortraitSaveSize, setPortraitResizeEnabled,
   setChatProvider, setImageProvider, setOllamaBaseUrl,
   setEmotionPanelEnabled, setEmotionPopupEnabled, setEmotionPopupDuration, setAlwaysShowInitials, setTextingMode, setRecapAfterDays,
@@ -50,6 +50,7 @@ import {
   LS_MAX_OUTPUT_TOKENS,
   LS_REPLY_LENGTH_LIMIT,
   LS_THINKING_LEVEL,
+  LS_REFUSAL_RETRY,
   LS_SAFETY_SETTINGS,
   LS_TEMPRATURE,
   LS_SAMPLERS,
@@ -282,7 +283,7 @@ const SettingsPage = () => {
     personas, activePersonaId, chatProvider, imageProvider, ollamaBaseUrl, selectedModel, imageModel, videoModel,
     imageGenPrompt, sdWebuiApiUrl,
     sdWebuiBatchSize, sdWebuiRefMode, sdWebuiDenoising, sdWebuiControlnetModel, sdWebuiModels,
-    sdWebuiModel, maxOutputTokens, replyLengthLimit, thinkingLevel, compressThreshold, historyKeepTokens, maxChatLength, temperature, samplers, roleplayStyle, helperProvider, helperModel, picturePromptProvider, picturePromptModel, privacy,
+    sdWebuiModel, maxOutputTokens, replyLengthLimit, thinkingLevel, refusalRetry, compressThreshold, historyKeepTokens, maxChatLength, temperature, samplers, roleplayStyle, helperProvider, helperModel, picturePromptProvider, picturePromptModel, privacy,
     safetySettings, fontSize, imageResolution, geminiImageSize, portraitSaveSize, portraitResizeEnabled,
     emotionPanelEnabled, emotionPopupEnabled, emotionPopupDuration, alwaysShowInitials, textingMode, recapAfterDays,
   } = settings;
@@ -577,6 +578,7 @@ const SettingsPage = () => {
     [LS_MAX_OUTPUT_TOKENS]: maxOutputTokens,
     [LS_REPLY_LENGTH_LIMIT]: replyLengthLimit,
     [LS_THINKING_LEVEL]: thinkingLevel,
+    [LS_REFUSAL_RETRY]: refusalRetry,
     [LS_COMPRESS_THRESHOLD]: compressThreshold,
     [LS_HISTORY_KEEP_TOKENS]: historyKeepTokens,
     [LS_TEMPRATURE]: temperature,
@@ -606,7 +608,7 @@ const SettingsPage = () => {
     [LS_LIFE_DIAL]: loadLifeDial(),
     // Tools for characters (#266), kept outside Redux too.
     [LS_TOOLS]: loadToolSettings(),
-  }), [selectedModel, maxOutputTokens, replyLengthLimit, thinkingLevel, compressThreshold, historyKeepTokens, temperature, samplers, roleplayStyle, safetySettings, maxChatLength, fontSize, imageResolution, geminiImageSize, portraitSaveSize, portraitResizeEnabled, emotionPanelEnabled, emotionPopupEnabled, emotionPopupDuration, alwaysShowInitials, textingMode, recapAfterDays, personas, activePersonaId]);
+  }), [selectedModel, maxOutputTokens, replyLengthLimit, thinkingLevel, refusalRetry, compressThreshold, historyKeepTokens, temperature, samplers, roleplayStyle, safetySettings, maxChatLength, fontSize, imageResolution, geminiImageSize, portraitSaveSize, portraitResizeEnabled, emotionPanelEnabled, emotionPopupEnabled, emotionPopupDuration, alwaysShowInitials, textingMode, recapAfterDays, personas, activePersonaId]);
 
   const downloadJson = (data: unknown, filename: string) => {
     const jsonString = JSON.stringify(data, null, 2);
@@ -662,6 +664,7 @@ const SettingsPage = () => {
     if (settings[LS_MAX_OUTPUT_TOKENS]) dispatch(setMaxOutputTokens(settings[LS_MAX_OUTPUT_TOKENS]));
     if (settings[LS_REPLY_LENGTH_LIMIT] !== undefined) dispatch(setReplyLengthLimit(settings[LS_REPLY_LENGTH_LIMIT]));
     if (THINKING_LEVELS.includes(settings[LS_THINKING_LEVEL])) dispatch(setThinkingLevel(settings[LS_THINKING_LEVEL]));
+    if (typeof settings[LS_REFUSAL_RETRY] === "boolean") dispatch(setRefusalRetry(settings[LS_REFUSAL_RETRY]));
     if (settings[LS_COMPRESS_THRESHOLD]) dispatch(setCompressThreshold(settings[LS_COMPRESS_THRESHOLD]));
     if (typeof settings[LS_HISTORY_KEEP_TOKENS] === "number") dispatch(setHistoryKeepTokens(settings[LS_HISTORY_KEEP_TOKENS]));
     if (settings[LS_TEMPRATURE]) dispatch(setTemperature(settings[LS_TEMPRATURE]));
@@ -993,6 +996,8 @@ const SettingsPage = () => {
                     setReplyLengthLimit={(val) => dispatch(setReplyLengthLimit(val))}
                     thinkingLevel={thinkingLevel}
                     setThinkingLevel={(val) => dispatch(setThinkingLevel(val))}
+                    refusalRetry={refusalRetry}
+                    setRefusalRetry={(val) => dispatch(setRefusalRetry(val))}
                     compressThreshold={compressThreshold}
                     setCompressThreshold={(val) => dispatch(setCompressThreshold(val))}
                     historyKeepTokens={historyKeepTokens}

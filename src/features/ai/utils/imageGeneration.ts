@@ -171,15 +171,19 @@ export const deriveImagePrompt = async (
     };
   }
 
+  // Fewer refusals (2026-12-17): worded as the story situation it is.
+  // "(INTERNAL DIRECTIVE)", "IN CHARACTER" and "MUST INCLUDE" mid-roleplay
+  // read like an injected instruction and drew refusals. The SCENE/REPLY
+  // format and the [Image Context] tag are unchanged, so parsing is too.
   const requestContext = isCharacterInitiated
-    ? `(INTERNAL DIRECTIVE) You are sending a follow-up message and have decided, entirely on your own initiative, to share a picture as part of it. There was no request from the user for this - you're choosing to send it because it fits the moment.`
+    ? "You're sending a follow-up message, and you've decided on your own to share a picture with it. Nobody asked for one; it just fits the moment."
     : isAutoSelfie
-      ? `(INTERNAL DIRECTIVE) You are replying to the user's message: "${prompt}" as usual, but you've also decided, entirely on your own initiative, to attach a selfie of yourself to your reply. There was no request for this picture - you just felt like sharing one that fits the moment.`
-      : `(INTERNAL DIRECTIVE) The user's message: "${prompt}"\nA picture will go with your reply. Base it on the user's message and the surrounding context - do not assume the message itself explicitly asked for a picture unless it actually did.`;
+      ? `You're replying to the user's message ("${prompt}"), and you've decided on your own to attach a selfie. They didn't ask for one; it just fits the moment.`
+      : `The user's message: "${prompt}"\nA picture goes with your reply. Base it on that message and the scene so far; only treat the message as asking for a picture if it actually does.`;
 
   const summaryInstruction = isCharacterInitiated || isAutoSelfie
-    ? `<Respond IN CHARACTER, maintaining your exact persona, personality, and tone, as a natural message. Naturally mention that you're sharing a picture, framed as your own idea - never imply the user asked for it.`
-    : `<Respond IN CHARACTER to the user's message above, maintaining your exact persona, personality, and tone. Only say you're "sending/showing the picture they asked for" if their message literally asked for one - otherwise just reply naturally to what they actually said, and let the picture accompany your reply without claiming they requested it.`;
+    ? "<Your reply, in character and in your usual voice. Mention the picture as your own idea, never as something the user asked for."
+    : "<Your reply to the user's message, in character and in your usual voice. Only say you're sending the picture they asked for if their message actually asked for one; otherwise just reply to what they said.";
 
   // Who is in it and from where (2026-11-23): pictures mixed in other
   // characters from the chat or the story, and came out as selfies or from
@@ -194,13 +198,13 @@ export const deriveImagePrompt = async (
 
   const scenePrompt = `${requestContext}
 
-Write two sections, formatted exactly like this:
+Answer in two sections, like this:
 
 SCENE:
 <What the picture shows, in plain sentences: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}${adult ? ADULT_SCENE_NOTE : ""}${shots > 1 ? seriesSceneNote(shots) : ""}>
 
 REPLY:
-${summaryInstruction} MUST INCLUDE: At the end of your response, append [Image Context: <short visual description of the picture>] so you can remember what you sent in future turns.>`;
+${summaryInstruction} End it with [Image Context: <a short description of the picture>] so you remember what you sent.>`;
 
   tagPurpose("picture-prompt");
   const sceneResult = await chatAdapter.generateChat(

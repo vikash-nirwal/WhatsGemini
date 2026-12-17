@@ -79,6 +79,16 @@ export const effectiveContentRating = (c: Character | undefined): ContentRating 
   return undefined;
 };
 
+// The rating a whole chat runs under, matching how its replies are prompted:
+// NSFW only when every participant is effectively NSFW (a room is only as
+// permissive as its most restrictive member), SFW when anyone is rated at
+// all, and no rule when nobody is.
+export const chatContentRating = (participants: (Character | undefined)[]): ContentRating | undefined => {
+  const ratings = participants.filter(Boolean).map(effectiveContentRating);
+  if (ratings.length > 0 && ratings.every((r) => r === "nsfw")) return "nsfw";
+  return ratings.some((r) => r) ? "sfw" : undefined;
+};
+
 // True when there's someone in the picture or chat and every one of them is
 // effectively NSFW. A single SFW or unrated member keeps the whole thing SFW,
 // the same rule rooms use for prompts (othersAllowNsfw).

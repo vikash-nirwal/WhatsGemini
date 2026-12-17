@@ -1,4 +1,4 @@
-import { buildChatHistory, buildSystemInstruction, buildTurnContext, buildPostHistoryNote, buildTimeSection, contentNoteFor, NSFW_CONTENT_RULE, SFW_CONTENT_RULE } from "./promptComposition";
+import { buildBackgroundInstruction, buildChatHistory, buildSystemInstruction, buildTurnContext, buildPostHistoryNote, buildTimeSection, contentNoteFor, NSFW_CONTENT_RULE, SFW_CONTENT_RULE } from "./promptComposition";
 import { DEFAULT_ROLEPLAY_STYLE } from "../../../utils/constants";
 import { YOU, AI } from "../../../utils/constants";
 import { Character, Message, UserProfile, World } from "../../../types";
@@ -461,5 +461,18 @@ describe("tone down and content notes (#254, #256)", () => {
     expect(contentNoteFor("sfw", "explicit")).toBe(SFW_CONTENT_RULE);
     expect(contentNoteFor("nsfw")).toBe(NSFW_CONTENT_RULE);
     expect(contentNoteFor("nsfw", "fade")).toContain("fade to black");
+  });
+});
+
+describe("buildBackgroundInstruction", () => {
+  it("frames the task as continuity notes and carries the chat's content rule", () => {
+    const nsfw = buildBackgroundInstruction("nsfw");
+    expect(nsfw).toContain("continuity notes");
+    expect(nsfw).toContain(NSFW_CONTENT_RULE);
+    expect(nsfw).toMatch(/without reproducing explicit detail/);
+    expect(buildBackgroundInstruction("sfw")).toContain(SFW_CONTENT_RULE);
+    const unrated = buildBackgroundInstruction(undefined);
+    expect(unrated).not.toContain(NSFW_CONTENT_RULE);
+    expect(unrated).not.toContain(SFW_CONTENT_RULE);
   });
 });

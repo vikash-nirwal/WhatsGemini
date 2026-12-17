@@ -36,7 +36,7 @@ export const pictureThisTurn = (settings: PictureSettings, random: () => number 
 // What the character is told when a picture goes with its reply. It must
 // send one, but the kind and what it shows are its call, to fit the moment.
 export const PICTURE_SEND_NOTE =
-  "(INTERNAL DIRECTIVE) You're sending the user a picture with this reply, as people do while texting: pick what fits this moment, showing how you look right now and what you want to express. End your reply with [Send picture: selfie - <what it shows>] for a selfie you take, or [Send picture: photo - <what it shows>] for a photo of you that isn't a selfie (a mirror shot, one a friend took, on a timer). Say what it shows in a few words: you, what you're doing, where, your expression. Mention it only if you naturally would.";
+  "You're sending the user a picture with this reply, as people do while texting: pick what fits this moment, showing how you look right now and what you want to express. End your reply with [Send picture: selfie - <what it shows>] for a selfie you take, or [Send picture: photo - <what it shows>] for a photo of you that isn't a selfie (a mirror shot, one a friend took, on a timer). Say what it shows in a few words: you, what you're doing, where, your expression. Mention it only if you naturally would.";
 
 const SEND_PICTURE = /\[\s*Send picture\s*:\s*(selfie|photo)\s*(?:[-–—:]\s*([^\]]*))?\]/i;
 

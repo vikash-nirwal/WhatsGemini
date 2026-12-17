@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { writeRecap } from "../aiSlice";
 import { updateChatOptions } from "../chatSlice";
-import { Chat, Message } from "../../types";
+import { Chat, ContentRating, Message } from "../../types";
 import { TranscriptNames } from "../ai/utils/transcript";
 import { decideRecap } from "./recap";
 
@@ -16,7 +16,9 @@ export interface RecapView {
 // The "Previously on..." card for the open chat (#46): undefined when there's
 // nothing to show. Each recap is written at most once per return (the
 // attempt is remembered by the message it covers) and saved on the chat.
-export const useChatRecap = (chat: Chat | undefined, messages: Message[], names: TranscriptNames): RecapView | undefined => {
+export const useChatRecap = (chat: Chat | undefined, messages: Message[], names: TranscriptNames, contentRating?: ContentRating): RecapView | undefined => {
+  const ratingRef = useRef(contentRating);
+  ratingRef.current = contentRating;
   const dispatch = useAppDispatch();
   const afterDays = useAppSelector((state) => state.settings.recapAfterDays);
   // Decided when the chat opens (or its last message changes), not on every
@@ -40,7 +42,7 @@ export const useChatRecap = (chat: Chat | undefined, messages: Message[], names:
       attempted.current = forMessageId;
       setFailedFor(null);
       try {
-        const text = await dispatch(writeRecap({ messages: messagesRef.current, names: namesRef.current })).unwrap();
+        const text = await dispatch(writeRecap({ messages: messagesRef.current, names: namesRef.current, contentRating: ratingRef.current })).unwrap();
         await dispatch(updateChatOptions({ chatId: chat.id, patch: { recap: { text, forMessageId, createdAt: Date.now() } } }));
       } catch {
         setFailedFor(forMessageId);

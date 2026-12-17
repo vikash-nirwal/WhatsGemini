@@ -1,4 +1,4 @@
-import { allAdults, detectMinorIndicators, effectiveContentRating, effectiveStoryRating } from "./contentRating";
+import { allAdults, chatContentRating, detectMinorIndicators, effectiveContentRating, effectiveStoryRating } from "./contentRating";
 import { Adventure, Character } from "../../types";
 
 const char = (overrides: Partial<Character>): Character => ({ id: 1, name: "Mira", description: "", prompt: "Sly.", ...overrides });
@@ -86,5 +86,22 @@ describe("effectiveStoryRating (#253)", () => {
     const beatHit = story({ contentRating: "nsfw", adultsConfirmed: true });
     beatHit.storyScript!.beats = [{ id: "b1", text: "Prom", details: "Her 9th grader brother tags along." }];
     expect(effectiveStoryRating(beatHit)).toBe("sfw");
+  });
+});
+
+describe("chatContentRating", () => {
+  const adult = char({ contentRating: "nsfw", adultsConfirmed: true });
+  const unrated = char({});
+
+  it("is NSFW only when every participant is", () => {
+    expect(chatContentRating([adult])).toBe("nsfw");
+    expect(chatContentRating([adult, unrated])).toBe("sfw");
+    expect(chatContentRating([adult, char({ contentRating: "sfw" })])).toBe("sfw");
+  });
+
+  it("holds an unconfirmed NSFW card to SFW, and sends no rule when nobody is rated", () => {
+    expect(chatContentRating([char({ contentRating: "nsfw" })])).toBe("sfw");
+    expect(chatContentRating([unrated])).toBeUndefined();
+    expect(chatContentRating([undefined])).toBeUndefined();
   });
 });

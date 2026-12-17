@@ -137,9 +137,9 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { Message, Chat, Character, ImageShot, WhatIfChat } from "../types";
 import { stripLeakedBase64 } from "../features/ai/utils/apiUtils";
 import { adventureContentRating } from "../features/ai/utils/adventurePrompt";
-import { buildSystemInstruction, buildTurnContext, contentNoteFor, AUTO_REPLY_DIRECTIVE, FOLLOWUP_CONTINUATION_PROMPT, RoomContext, SceneContext } from "../features/ai/utils/promptComposition";
+import { buildTurnContext, contentNoteFor, AUTO_REPLY_DIRECTIVE, FOLLOWUP_CONTINUATION_PROMPT, RoomContext, SceneContext } from "../features/ai/utils/promptComposition";
 import { resolveEmotionPortrait } from "../features/ai/utils/emotionUtils";
-import { allAdults, effectiveContentRating } from "../features/character/contentRating";
+import { allAdults, chatContentRating, effectiveContentRating } from "../features/character/contentRating";
 import { replyLengthFor } from "../features/world/worldVoice";
 import { resolveNextSpeaker, parseMention, stripSpeakerPrefix, getActiveParticipants } from "../features/ai/utils/roomRouting";
 import { everyoneAfter, MAX_CHAIN } from "../features/ai/utils/roomTurns";
@@ -278,6 +278,8 @@ const ChatPage = () => {
   // Whether fal's checker may be off for this chat's pictures under "Off
   // for 18+ characters": every member has to be an 18+ character.
   const adultImages = useMemo(() => allAdults(roomCharacters), [roomCharacters]);
+  // The rule summaries, recaps and memory run under: the chat's own.
+  const contentRating = useMemo(() => chatContentRating(roomCharacters), [roomCharacters]);
   // Who can't take a turn: muted members, and (#69) members the scene
   // tracker says have left. An @mention can still call on either.
   const unavailableIds = useMemo(
@@ -615,7 +617,7 @@ const ChatPage = () => {
   );
 
   // "Previously on..." after a few days away (#46).
-  const recap = useChatRecap(currentChat, messages, transcriptNames());
+  const recap = useChatRecap(currentChat, messages, transcriptNames(), contentRating);
 
   // Where they live (#112): fetch the weather and holidays when the chat
   // opens, and render again once they're in.
@@ -1019,7 +1021,7 @@ const ChatPage = () => {
   // it is; the summary goes in when it's ready (compressChatInBackground).
   const compressInBackground = () => {
     if (!chatIdNum) return;
-    void dispatch(compressChatInBackground({ chatId: chatIdNum, names: transcriptNames() }))
+    void dispatch(compressChatInBackground({ chatId: chatIdNum, names: transcriptNames(), contentRating }))
       .unwrap()
       .then(({ error }) => warnBackgroundFailure("compress", error))
       .catch((err) => warnBackgroundFailure("compress", err?.message || String(err)));
@@ -2497,6 +2499,13 @@ const ChatPage = () => {
       if (isGenerationSuccess(aiResponse)) {
         const payloadObj = aiResponse.payload as any;
         await trackUsage(payloadObj?.tokenCount, payloadObj?.costEstimate);
+        // A continuation that refuses (still, after the retry) isn't glued
+        // onto the character's message; it stays as it was and the user
+        // is told why nothing was added.
+        if (payloadObj?.isRefusal) {
+          setError("The model stepped out of character instead of continuing. Try again, or switch models.");
+          return;
+        }
         const continuationText = finalizeSpeakerText(typeof payloadObj?.text === "string" ? payloadObj.text : (payloadObj as string), speaker);
         const existingText = targetMessage.txt || "";
 
@@ -2573,9 +2582,8 @@ const ChatPage = () => {
       // deleted, so the history and its branches stay readable.
       const cutoff = messages.length - 2;
       const msgsToCompress = messages.slice(compressibleStart, cutoff);
-      const { text: systemInstructionText } = buildSystemInstruction(characterData, undefined, undefined, activePersona);
 
-      const { summary, tokens: compressTokens, cost: compressCost } = await dispatch(compressChatHistory({ messages: msgsToCompress, names: transcriptNames(), systemInstruction: systemInstructionText })).unwrap();
+      const { summary, tokens: compressTokens, cost: compressCost } = await dispatch(compressChatHistory({ messages: msgsToCompress, names: transcriptNames(), contentRating })).unwrap();
       await trackUsage(compressTokens, compressCost);
 
       if (summary) {
@@ -2607,8 +2615,7 @@ const ChatPage = () => {
     const covered = all.slice(start);
     const lastCovered = all[all.length - 1];
     if (covered.length === 0 || !lastCovered) return;
-    const { text: systemInstructionText } = buildSystemInstruction(characterData, undefined, undefined, activePersona);
-    const chapter = await dispatch(summarizeChapter({ messages: covered, names: transcriptNames(), systemInstruction: systemInstructionText })).unwrap();
+    const chapter = await dispatch(summarizeChapter({ messages: covered, names: transcriptNames(), contentRating })).unwrap();
     await trackUsage(chapter.tokens, chapter.cost);
     const number = all.filter((m) => m.chapterTitle).length + 1;
     const title = named || chapter.title || `Chapter ${number}`;
@@ -2690,8 +2697,7 @@ const ChatPage = () => {
       const latest = latestSummaryIndex(content);
       const covered = content.slice(latest >= 0 ? latest : countSeedMessages(content));
       const lastCovered = content[content.length - 1];
-      const { text: systemInstructionText } = buildSystemInstruction(characterData, undefined, undefined, activePersona);
-      const chapter = await dispatch(summarizeChapter({ messages: covered, names: transcriptNames(), systemInstruction: systemInstructionText })).unwrap();
+      const chapter = await dispatch(summarizeChapter({ messages: covered, names: transcriptNames(), contentRating })).unwrap();
       await trackUsage(chapter.tokens, chapter.cost);
       const recent = covered.filter((m) => !m.isSystem && !m.isCompressionSummary).slice(-12);
       const teaserReply = await dispatch(generateAssistText({ instruction: buildTeaserPrompt(characterData.name, activePersona?.name?.trim() || "the user", formatTranscript(recent, transcriptNames())), background: true })).unwrap().catch(() => "");

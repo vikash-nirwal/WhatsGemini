@@ -21,6 +21,7 @@ import { applyPlanChanges, buildPlansPrompt, mentionsOpenPlan, mentionsPlan, ope
 import { generateNodeId } from "../../features/chat/messageTree";
 import { logChatMoment } from "../../features/world/chatMoments";
 import { STAGE_LABELS, STAGES } from "../../features/character/relationshipStages";
+import { chatContentRating } from "../../features/character/contentRating";
 import { nudgePoints, pointsMoveIn, YOU_MOMENTS } from "../../features/world/pointsNotes";
 import { tieBaseline } from "../../features/world/bonds";
 import { addJokes, buildGroupJokesPrompt, buildJokesPrompt, jokeCheckDue, parseJokesReply } from "../../features/chat/insideJokes";
@@ -108,6 +109,7 @@ export const useBackgroundUpdates = ({
           memory: existingMemory,
           pinnedMemory: pinned,
           names: { ...names, charName: isRoom ? undefined : speaker.name },
+          contentRating: chatContentRating(roomCharacters.length > 0 ? roomCharacters : [characterData]),
         })
       ).unwrap();
 

@@ -195,6 +195,10 @@ const generateOnce = async (
   const { thinkingConfig } = thinkingFor(model, options?.thinking);
   const modelConfig: GenerateContentConfig = thinkingConfig ? { thinkingConfig } : {};
   if (systemInstruction) modelConfig.systemInstruction = systemInstruction;
+  // Background work on a chat gets the chat's own safety settings; without
+  // them Gemini applies its defaults and blocks summaries of mature scenes.
+  const safetySettings = formatSafetySettings(options?.safetySettings, model);
+  if (safetySettings) modelConfig.safetySettings = safetySettings;
 
   const result = await ai.models.generateContent({ model, contents: prompt, config: modelConfig });
   const blockReason = blockReasonOf(result as any);

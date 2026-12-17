@@ -109,7 +109,7 @@ export const buildSceneBrief = (input: SceneBriefInput): string => {
 export const pictureReplyNote = (ownIdea: boolean, selfie: boolean, video = false): string => {
   const what = video ? "a short video" : selfie ? "a selfie" : "a picture of you as the user sees you right now";
   return [
-    `(INTERNAL DIRECTIVE) ${what[0].toUpperCase()}${what.slice(1)} goes with this reply; it is made separately, so don't describe how to make it.`,
+    `${what[0].toUpperCase()}${what.slice(1)} goes with this reply; it is made separately, so don't describe how to make it.`,
     ownIdea
       ? "Sending it is your own idea: mention it naturally, and never imply the user asked for it."
       : "Only say you're sending what they asked for if their message literally asked for it; otherwise just reply to what they said.",

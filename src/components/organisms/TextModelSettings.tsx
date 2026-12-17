@@ -61,6 +61,8 @@ interface TextModelSettingsProps {
   setReplyLengthLimit: (chars: number) => void;
   thinkingLevel: ThinkingLevel;
   setThinkingLevel: (level: ThinkingLevel) => void;
+  refusalRetry: boolean;
+  setRefusalRetry: (on: boolean) => void;
   compressThreshold: number;
   setCompressThreshold: (threshold: number) => void;
   historyKeepTokens: number;
@@ -99,6 +101,8 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
   setReplyLengthLimit,
   thinkingLevel,
   setThinkingLevel,
+  refusalRetry,
+  setRefusalRetry,
   compressThreshold,
   setCompressThreshold,
   historyKeepTokens,
@@ -294,6 +298,14 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
           <Select aria-label="Thinking" value={thinkingLevel} onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)} className="w-48">
             {THINKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          label="Retry refused replies"
+          hint="When the model refuses out of character, or the provider blocks the reply, it's asked once more with a short note to stay in character under this chat's content rules. Nothing else is loosened."
+          align="start"
+        >
+          <ToggleSwitch checked={refusalRetry} onChange={setRefusalRetry} />
         </SettingsRow>
 
         {/* By size (2026-10-30): the recent chat word for word, older summarised. */}

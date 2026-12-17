@@ -11,6 +11,7 @@ import {
   LS_REPLY_LENGTH_LIMIT,
   DEFAULT_REPLY_LENGTH_LIMIT,
   LS_THINKING_LEVEL,
+  LS_REFUSAL_RETRY,
   LS_SAFETY_SETTINGS,
   LS_TEMPRATURE,
   LS_FONT_SIZE,
@@ -121,6 +122,7 @@ export interface SettingsState {
   maxOutputTokens: number;
   replyLengthLimit: number;
   thinkingLevel: ThinkingLevel; // how much a thinking model may think before replying
+  refusalRetry: boolean; // a refused or blocked reply is asked for once more
   compressThreshold: number;
   historyKeepTokens: number; // recent chat kept word for word; older is summarised
   maxChatLength: number;
@@ -180,6 +182,7 @@ const initialState: SettingsState = {
   sdWebuiModel: localStorage.getItem(LS_SD_WEBUI_MODEL) || DEFAULT_SD_WEBUI_MODEL,
   maxOutputTokens: getStoredValue(LS_MAX_OUTPUT_TOKENS, DEFAULT_OUTPUT_TOKENS),
   replyLengthLimit: getStoredValue(LS_REPLY_LENGTH_LIMIT, DEFAULT_REPLY_LENGTH_LIMIT),
+  refusalRetry: getStoredValue(LS_REFUSAL_RETRY, true),
   thinkingLevel: THINKING_LEVELS.includes(getStoredValue<ThinkingLevel>(LS_THINKING_LEVEL, DEFAULT_THINKING_LEVEL)) ? getStoredValue<ThinkingLevel>(LS_THINKING_LEVEL, DEFAULT_THINKING_LEVEL) : DEFAULT_THINKING_LEVEL,
   compressThreshold: getStoredValue(LS_COMPRESS_THRESHOLD, DEFAULT_COMPRESS_THRESHOLD),
   historyKeepTokens: getStoredValue(LS_HISTORY_KEEP_TOKENS, DEFAULT_HISTORY_KEEP_TOKENS),
@@ -296,6 +299,9 @@ const settingsSlice = createSlice({
     setThinkingLevel: (state, action: PayloadAction<ThinkingLevel>) => {
       state.thinkingLevel = action.payload;
     },
+    setRefusalRetry: (state, action: PayloadAction<boolean>) => {
+      state.refusalRetry = action.payload;
+    },
     setHistoryKeepTokens: (state, action: PayloadAction<number>) => {
       state.historyKeepTokens = action.payload;
     },
@@ -391,6 +397,7 @@ export const {
   setMaxOutputTokens,
   setReplyLengthLimit,
   setThinkingLevel,
+  setRefusalRetry,
   setCompressThreshold,
   setHistoryKeepTokens,
   setMaxChatLength,

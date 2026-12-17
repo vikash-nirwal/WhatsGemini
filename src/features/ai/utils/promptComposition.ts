@@ -258,6 +258,20 @@ export const NSFW_CONTENT_RULE =
 export const SFW_CONTENT_RULE =
   "Content: keep this story non-explicit. No sexual content; if a scene heads that way, fade to black or steer it elsewhere.";
 
+// System prompt for bookkeeping on a chat (summaries, recaps, memory). It
+// says what the task is, keeping continuity notes on the user's own fiction
+// rather than writing more of it, and carries the chat's content rule, so a
+// mature story's summary reads as the bookkeeping it is and an SFW chat
+// stays SFW. Without it the model sees a bare transcript (or, for the
+// Compress button, the character's whole roleplay prompt) and is more
+// likely to refuse or to carry on the scene.
+export const buildBackgroundInstruction = (rating?: ContentRating): string =>
+  [
+    "You help the user keep continuity notes for an interactive story they are writing with AI characters. The conversation you are given is that user-authored fiction. Your task is to summarize or extract from it as instructed, not to continue it, judge it or address anyone in it.",
+    rating === "nsfw" ? NSFW_CONTENT_RULE : rating === "sfw" ? SFW_CONTENT_RULE : undefined,
+    "Describe events plainly and factually. For intimate or violent scenes, note that they happened and what changed because of them, without reproducing explicit detail.",
+  ].filter(Boolean).join("\n\n");
+
 const POV_RULES: Record<Exclude<RoleplayStyle["pov"], "auto">, string> = {
   first: "Write your own narration in first person (\"I\").",
   second: "Narrate in second person, addressing the user's character as \"you\".",

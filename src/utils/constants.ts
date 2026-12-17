@@ -456,6 +456,7 @@ export const DEFAULT_IMAGE_GEN_PROMPT = "Create a high quality, detailed image."
 export const LS_MAX_OUTPUT_TOKENS = "max_output_tokens";
 export const LS_REPLY_LENGTH_LIMIT = "reply_length_limit";
 export const LS_THINKING_LEVEL = "thinking_level";
+export const LS_REFUSAL_RETRY = "refusal_retry";
 export const LS_MAX_CHAT_LENGTH = "max_chat_length";
 export const LS_TEMPRATURE = "temperature";
 export const LS_SAMPLERS = "samplers";

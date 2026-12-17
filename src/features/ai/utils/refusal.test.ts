@@ -1,4 +1,4 @@
-import { looksLikePromptRefusal, looksLikeRefusal } from "./refusal";
+import { looksLikePromptRefusal, looksLikeRefusal, refusalRetryNote } from "./refusal";
 
 describe("looksLikeRefusal", () => {
   it.each([
@@ -37,4 +37,9 @@ describe("looksLikePromptRefusal", () => {
   it.each(["1girl, solo, rainy cafe window, smiling", "a woman taking a selfie by a rainy window", ""])("does not flag the prompt %p", (text) => {
     expect(looksLikePromptRefusal(text)).toBe(false);
   });
+});
+
+test("the retry note asks to stay in character under the chat's own rules", () => {
+  expect(refusalRetryNote("Mira")).toBe("[Out-of-character note from the user: stay in character as Mira and continue the scene from where it left off, following the content rules above.]");
+  expect(refusalRetryNote()).toContain("stay in character and continue");
 });
