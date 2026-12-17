@@ -23,8 +23,7 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 **Phase 6: cost, speed and control** is built (2026-12-17; see PROGRESS.md).
 
-**Phase 7: safety and privacy.** #291 and #273's character and adventure pictures are built (2026-12-17; see PROGRESS.md). Left:
-- **#290 Encryption at rest (M), waiting on the user.** A 4–6 digit PIN can't protect data at rest: anyone with a copy of the browser's storage tries every PIN in minutes. It needs a passphrase, a forgotten one loses everything, and every read and write of Dexie goes through it (a DBCore middleware; cursors and `table.each` too). Decide passphrase vs. not doing it before building.
+**Phase 7: safety and privacy** is built (2026-12-17; see PROGRESS.md). #290 (encryption at rest) was dropped by the user.
 
 **Phase 8: everyday polish** is built (2026-12-17; see PROGRESS.md), but for what #275 still lists.
 
