@@ -20,6 +20,9 @@ import {
   setTemperature, setSamplers, setRoleplayStyle, setHelperModel, setPicturePromptModel, setPrivacy, setSafetySettings, setFontSize, setImageResolution, setGeminiImageSize, setPortraitSaveSize, setPortraitResizeEnabled,
   setChatProvider, setImageProvider, setOllamaBaseUrl,
   setEmotionPanelEnabled, setEmotionPopupEnabled, setEmotionPopupDuration, setAlwaysShowInitials, setTextingMode, setRecapAfterDays,
+  restoreSettingsFields,
+  BACKUP_FIELDS,
+  BACKUP_SETTINGS_KEY,
 } from "../features/settingsSlice";
 import { FaUser, FaMicrochip, FaImage, FaComments, FaShieldAlt, FaDatabase, FaPalette, FaLock, FaWallet, FaChevronRight, FaGlobe, FaWrench } from "react-icons/fa";
 import Header from "src/components/organisms/Header";
@@ -51,6 +54,9 @@ import {
   LS_REPLY_LENGTH_LIMIT,
   LS_THINKING_LEVEL,
   LS_REFUSAL_RETRY,
+  LS_THEME,
+  LS_COLOR_THEME,
+  LS_ACCENT_PALETTE,
   LS_SAFETY_SETTINGS,
   LS_TEMPRATURE,
   LS_SAMPLERS,
@@ -608,7 +614,13 @@ const SettingsPage = () => {
     [LS_LIFE_DIAL]: loadLifeDial(),
     // Tools for characters (#266), kept outside Redux too.
     [LS_TOOLS]: loadToolSettings(),
-  }), [selectedModel, maxOutputTokens, replyLengthLimit, thinkingLevel, refusalRetry, compressThreshold, historyKeepTokens, temperature, samplers, roleplayStyle, safetySettings, maxChatLength, fontSize, imageResolution, geminiImageSize, portraitSaveSize, portraitResizeEnabled, emotionPanelEnabled, emotionPopupEnabled, emotionPopupDuration, alwaysShowInitials, textingMode, recapAfterDays, personas, activePersonaId]);
+    // Providers, models, picture setup, addresses and privacy (2026-12-17).
+    [BACKUP_SETTINGS_KEY]: Object.fromEntries(BACKUP_FIELDS.map((field) => [field, settings[field]])),
+    // The look lives outside Redux (ThemeContext); restored on the next load.
+    [LS_THEME]: localStorage.getItem(LS_THEME),
+    [LS_COLOR_THEME]: localStorage.getItem(LS_COLOR_THEME),
+    [LS_ACCENT_PALETTE]: localStorage.getItem(LS_ACCENT_PALETTE),
+  }), [selectedModel, maxOutputTokens, replyLengthLimit, thinkingLevel, refusalRetry, compressThreshold, historyKeepTokens, temperature, samplers, roleplayStyle, safetySettings, maxChatLength, fontSize, imageResolution, geminiImageSize, portraitSaveSize, portraitResizeEnabled, emotionPanelEnabled, emotionPopupEnabled, emotionPopupDuration, alwaysShowInitials, textingMode, recapAfterDays, personas, activePersonaId, settings]);
 
   const downloadJson = (data: unknown, filename: string) => {
     const jsonString = JSON.stringify(data, null, 2);
@@ -665,6 +677,10 @@ const SettingsPage = () => {
     if (settings[LS_REPLY_LENGTH_LIMIT] !== undefined) dispatch(setReplyLengthLimit(settings[LS_REPLY_LENGTH_LIMIT]));
     if (THINKING_LEVELS.includes(settings[LS_THINKING_LEVEL])) dispatch(setThinkingLevel(settings[LS_THINKING_LEVEL]));
     if (typeof settings[LS_REFUSAL_RETRY] === "boolean") dispatch(setRefusalRetry(settings[LS_REFUSAL_RETRY]));
+    if (settings[BACKUP_SETTINGS_KEY] && typeof settings[BACKUP_SETTINGS_KEY] === "object") dispatch(restoreSettingsFields(settings[BACKUP_SETTINGS_KEY]));
+    for (const key of [LS_THEME, LS_COLOR_THEME, LS_ACCENT_PALETTE]) {
+      if (typeof settings[key] === "string") localStorage.setItem(key, settings[key]);
+    }
     if (settings[LS_COMPRESS_THRESHOLD]) dispatch(setCompressThreshold(settings[LS_COMPRESS_THRESHOLD]));
     if (typeof settings[LS_HISTORY_KEEP_TOKENS] === "number") dispatch(setHistoryKeepTokens(settings[LS_HISTORY_KEEP_TOKENS]));
     if (settings[LS_TEMPRATURE]) dispatch(setTemperature(settings[LS_TEMPRATURE]));

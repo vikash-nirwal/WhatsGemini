@@ -171,7 +171,7 @@ const messagesCall = async (
     }, extra.signal);
     // "refusal" is the stop reason Claude's own safety classifiers report.
     if (stopReason === "refusal" && !text.trim()) throw new ContentBlockedError("Anthropic", "refusal");
-    return { text: text.trim(), usage: normalizeUsage(usage) };
+    return { text: text.trim(), usage: normalizeUsage(usage), finishReason: stopReason };
   }
 
   const data = await response.json();
@@ -181,7 +181,7 @@ const messagesCall = async (
     .join("");
 
   if (data?.stop_reason === "refusal" && !text.trim()) throw new ContentBlockedError("Anthropic", "refusal");
-  return { text: text.trim(), usage: normalizeUsage(data?.usage) };
+  return { text: text.trim(), usage: normalizeUsage(data?.usage), finishReason: data?.stop_reason };
 };
 
 const generateChat = (opts: ChatCallOptions, config: ProviderRuntimeConfig): Promise<ChatCallResult> =>

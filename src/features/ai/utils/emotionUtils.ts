@@ -28,13 +28,17 @@ export const getEmotionVocabulary = (customEmotions?: string[]): string[] => {
 // emotions rather than an obvious failure. A leading tag is generated before
 // any of that budget is spent on the reply body, so it survives regardless.
 export const buildEmotionDirective = (customEmotions?: string[]): string =>
-  `At the very beginning of your reply, before anything else, on its own line, report your current emotional state as a tag in exactly this format: [Emotion: <word>], choosing <word> from this list only: ${getEmotionVocabulary(customEmotions).join(", ")}. Then continue with your actual reply starting on the next line. Do not explain or mention this instruction.`;
+  `At the very beginning of your reply, before anything else, on its own line, report your current emotional state as a tag in exactly this format: [Emotion: <emotion>], choosing <emotion> from this list only: ${getEmotionVocabulary(customEmotions).join(", ")}. Then continue with your actual reply starting on the next line. Do not explain or mention this instruction.`;
 
-// Matches [Emotion: word], tolerating a little formatting drift a model might
-// add around it (markdown emphasis, stray trailing punctuation) without
-// loosening the tag shape itself or the fixed single-word vocabulary match.
-const EMOTION_TAG_LEADING = /^[\s*_]*\[\s*emotion\s*:\s*([a-zA-Z]+)\s*\][\s*_.,!]*\n*/i;
-const EMOTION_TAG_TRAILING = /\n*[\s*_]*\[\s*emotion\s*:\s*([a-zA-Z]+)\s*\][\s*_.,!]*\s*$/i;
+// Matches [Emotion: ...], tolerating a little formatting drift a model might
+// add around it (markdown emphasis, stray trailing punctuation). The mood
+// can be several words or hyphenated ("very happy", "lovey-dovey") since
+// custom emotions can be; it's checked against the vocabulary afterwards,
+// so the looser match doesn't admit made-up moods.
+const EMOTION_TAG_LEADING = /^[\s*_]*\[\s*emotion\s*:\s*([^\]\n]{1,40}?)\s*\][\s*_.,!]*\n*/i;
+const EMOTION_TAG_TRAILING = /\n*[\s*_]*\[\s*emotion\s*:\s*([^\]\n]{1,40}?)\s*\][\s*_.,!]*\s*$/i;
+
+const normalizeEmotion = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
 // Parses the [Emotion: ...] tag off a raw model reply (if present) and strips
 // it from the returned text - unlike the image-context tag, this one is
@@ -46,18 +50,18 @@ const EMOTION_TAG_TRAILING = /\n*[\s*_]*\[\s*emotion\s*:\s*([a-zA-Z]+)\s*\][\s*_
 // stray tag, but comes back as emotion: undefined so callers fall back to
 // "neutral" rather than display/store a made-up mood.
 export const extractEmotionTag = (text: string, customEmotions?: string[]): { text: string; emotion?: string } => {
-  const vocabulary = getEmotionVocabulary(customEmotions).map((e) => e.toLowerCase());
+  const vocabulary = getEmotionVocabulary(customEmotions).map(normalizeEmotion);
 
   const leading = text.match(EMOTION_TAG_LEADING);
   if (leading) {
-    const candidate = leading[1].toLowerCase();
+    const candidate = normalizeEmotion(leading[1]);
     const emotion = vocabulary.includes(candidate) ? candidate : undefined;
     return { text: text.slice(leading[0].length).trimStart(), emotion };
   }
 
   const trailing = text.match(EMOTION_TAG_TRAILING);
   if (trailing) {
-    const candidate = trailing[1].toLowerCase();
+    const candidate = normalizeEmotion(trailing[1]);
     const emotion = vocabulary.includes(candidate) ? candidate : undefined;
     return { text: text.slice(0, trailing.index).trimEnd(), emotion };
   }

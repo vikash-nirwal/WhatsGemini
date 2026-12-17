@@ -41,7 +41,7 @@ export const PlansSection: React.FC<{ chat: Chat; characterName: string }> = ({ 
         />
       </div>
       {shown.length === 0 ? (
-        <p className="text-[12.5px] text-subtle mb-2">No plans yet. {characterName} remembers the ones here and brings them up when the day comes.</p>
+        <p className="text-[12.5px] text-subtle mb-2">No plans yet. {characterName[0].toUpperCase() + characterName.slice(1)} {characterName === "the group" ? "remember" : "remembers"} the ones here and brings them up when the day comes.</p>
       ) : (
         <ul className="flex flex-col gap-1.5 mb-2" aria-label="Plans together">
           {shown.map((p) => (

@@ -340,11 +340,13 @@ export const useBackgroundUpdates = ({
     if (chatIdNum) dispatch(updateChatOptions({ chatId: chatIdNum, patch: { stageSuggestion: undefined } }));
   };
 
-  // Shared plans (#84): with "Notice plans" on, a 1:1 exchange that sounds
+  // Shared plans (#84): with "Notice plans" on, an exchange that sounds
   // like a plan (or mentions an open one) gets a helper check, which may add
-  // plans and tick off the ones that just happened.
+  // plans and tick off the ones that just happened. In a group (#279) the
+  // plans are the whole group's.
   const maybeTrackPlans = async (allMessages: Message[], speaker = characterData) => {
-    if (!chatIdNum || isRoom || !speaker || !currentChat?.planTracking) return;
+    if (!chatIdNum || !speaker || !currentChat?.planTracking) return;
+    const withWhom = isRoom ? roomCharacters.map((c) => c.name).join(" and ") : speaker.name;
     const exchange = allMessages.filter((m) => !m.isSystem).slice(-2);
     const text = exchange.map((m) => m.txt || "").join("\n");
     const open = openPlans(currentChat.plans);
@@ -352,7 +354,7 @@ export const useBackgroundUpdates = ({
     try {
       const now = Date.now();
       const reply = await dispatch(generateAssistText({
-        instruction: buildPlansPrompt(speaker.name, activePersona?.name?.trim() || "the user", open, formatTranscript(exchange, transcriptNames()), now),
+        instruction: buildPlansPrompt(withWhom, activePersona?.name?.trim() || "the user", open, formatTranscript(exchange, transcriptNames()), now),
         background: true,
       })).unwrap();
       const changes = parsePlansReply(reply, open.length);

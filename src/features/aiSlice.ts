@@ -42,6 +42,7 @@ import type { NormalizedImage } from "./ai/types";
 
 import { extractMemoryChanges } from "./ai/utils/memoryExtraction";
 import { looksLikePromptRefusal, looksLikeRefusal, refusalRetryNote } from "./ai/utils/refusal";
+import { describeEmptyReply } from "./ai/utils/emptyReply";
 import { imageSafetyFor } from "./ai/utils/imageSafety";
 import { buildCalibrationPrompt, cleanCalibrationRules } from "./ai/utils/imageCalibration";
 import { imageSetupFor } from "./ai/imagePresets";
@@ -264,9 +265,26 @@ const toneRewriter = (settings: RootState["settings"]) => async (prompt: string,
 
 // Async Thunk for generating AI response
 
+// One signal that aborts when either does. AbortSignal.any isn't in every
+// browser the app supports (Safari before 17.4).
+const eitherSignal = (a: AbortSignal, b: AbortSignal): AbortSignal => {
+  const both = new AbortController();
+  const abort = () => both.abort();
+  if (a.aborted || b.aborted) abort();
+  a.addEventListener("abort", abort, { once: true });
+  b.addEventListener("abort", abort, { once: true });
+  return both.signal;
+};
+
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
-  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots }: { pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal }) => {
+  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
+    // Stop (2026-12-17): the caller's own signal, apart from the thunk's.
+    // Aborting the thunk rejects it at once and loses what had streamed;
+    // a Stop after text has arrived keeps that text as the reply instead.
+    const signal = stop ? eitherSignal(thunkSignal, stop) : thunkSignal;
+    let latestText = "";
+    let stopped = false;
     try {
       const state = getState() as RootState;
       const settings = state.settings;
@@ -478,14 +496,16 @@ export const generateAIResponse = createAsyncThunk(
         // Throttled so a fast stream doesn't dispatch (and re-render, and
         // re-sync settings to localStorage) on every token.
         let lastEmit = 0;
-        const onToken = streamKey
-          ? (textSoFar: string) => {
-              const now = Date.now();
-              if (now - lastEmit < STREAM_UPDATE_INTERVAL_MS) return;
-              lastEmit = now;
-              dispatch(setStreamingReply({ key: streamKey, text: textSoFar }));
-            }
-          : undefined;
+        const onToken = (textSoFar: string) => {
+          // Tracked on every token, unthrottled, so a Stop keeps everything
+          // that had actually arrived.
+          latestText = textSoFar;
+          if (!streamKey) return;
+          const now = Date.now();
+          if (now - lastEmit < STREAM_UPDATE_INTERVAL_MS) return;
+          lastEmit = now;
+          dispatch(setStreamingReply({ key: streamKey, text: textSoFar }));
+        };
         if (streamKey) dispatch(setStreamingReply({ key: streamKey, text: "" }));
         // Tools for characters (#266): the tools switched on in Settings are
         // offered in the system prompt. An adventure keeps its own dice and
@@ -572,13 +592,23 @@ export const generateAIResponse = createAsyncThunk(
 
         let streamed;
         try {
-          streamed = await callWithRetry(basePrompt);
+          try {
+            streamed = await callWithRetry(basePrompt);
+          } catch (e) {
+            // A Stop once text has arrived: what came is the reply.
+            if (!stop?.aborted || !latestText.trim()) throw e;
+            streamed = { text: latestText, usage: undefined };
+          }
+          stopped = Boolean(stop?.aborted);
           trackUsage(streamed.usage, chatProviderId, selectedModel);
+          // Nothing written at all (a thinking model spending its whole
+          // budget, an "OTHER" stop) is an error, not an empty bubble.
+          if (!streamed.text.trim()) throw new Error(describeEmptyReply(streamed.finishReason));
           // A reply that asks for a tool is not the reply: the tool runs and
           // the turn is asked again with what it gave, twice at most. Any
           // text written around the tag is dropped with it.
           const notes: string[] = [];
-          for (let used = 0; used < MAX_TOOL_CALLS && toolGroups.length > 0; used++) {
+          for (let used = 0; used < MAX_TOOL_CALLS && toolGroups.length > 0 && !stopped; used++) {
             const call = parseToolCall(streamed.text);
             if (!call) break;
             const outcome = await runTool(call, { groups: toolGroups, now: Date.now(), lookup: canLookUp ? lookup : undefined, reader: toolSettings.reader });
@@ -655,7 +685,7 @@ export const generateAIResponse = createAsyncThunk(
       // A reply that should have a picture but forgot the tag still gets
       // one: a selfie of the moment the reply describes.
       const tagged = sendPicture && !isImageRequest && !isVideoRequest ? extractSendPicture(responseWithoutTags) : { text: responseWithoutTags };
-      const sent = sendPicture && !isImageRequest && !isVideoRequest && !tagged.picture && !looksLikeRefusal(tagged.text)
+      const sent = !stopped && sendPicture && !isImageRequest && !isVideoRequest && !tagged.picture && !looksLikeRefusal(tagged.text)
         ? { text: tagged.text, picture: { kind: "selfie" as const, what: "" } }
         : tagged;
       let replyText = sent.picture ? `${sent.text}${sent.picture.what ? `\n[Image Context: ${sent.picture.what}]` : ""}` : sent.text;

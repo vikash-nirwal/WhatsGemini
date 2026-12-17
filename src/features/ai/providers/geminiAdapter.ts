@@ -145,6 +145,7 @@ const generateChat = async (opts: ChatCallOptions, config: ProviderRuntimeConfig
     let text = "";
     let usage: GenerateContentResponseUsageMetadata | undefined;
     let blockReason: string | undefined;
+    let finishReason: string | undefined;
     for await (const chunk of stream) {
       if (opts.signal?.aborted) {
         console.log("AI response generation aborted by user.");
@@ -157,6 +158,7 @@ const generateChat = async (opts: ChatCallOptions, config: ProviderRuntimeConfig
         }
         if (chunk.usageMetadata) usage = chunk.usageMetadata;
         blockReason = blockReasonOf(chunk as any) || blockReason;
+        finishReason = (chunk as any).candidates?.[0]?.finishReason || finishReason;
       } catch (e) {
         console.warn("Could not parse Gemini stream chunk:", e);
       }
@@ -166,7 +168,7 @@ const generateChat = async (opts: ChatCallOptions, config: ProviderRuntimeConfig
     // continue or regenerate); a block before any text is an error, not an
     // empty character message.
     if (blockReason && !text.trim()) throw new ContentBlockedError("Gemini", blockReason);
-    return { text, usage: normalizeUsage(usage) };
+    return { text, usage: normalizeUsage(usage), finishReason };
   };
 
   const sendPenalties = wantsPenalties && !modelsWithoutPenalties.has(opts.model);

@@ -177,10 +177,11 @@ const Sidebar = () => {
     const confirmed = await showConfirm("Delete Chat", "Are you sure you want to delete this chat?");
     if (confirmed) {
       dispatch(deleteChat(chatId));
-      navigate("/");
+      // Home only when the chat being deleted is the one that's open.
+      if (location.pathname === `/chat/${chatId}`) navigate("/");
       close();
     }
-  }, [dispatch, navigate, showConfirm, close]);
+  }, [dispatch, navigate, showConfirm, close, location.pathname]);
 
   const handleTogglePin = useCallback((chatId: number, pinned: boolean) => {
     dispatch(updateChatPinned({ chatId, pinned: !pinned }));

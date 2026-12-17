@@ -49,6 +49,7 @@ export interface OnceCallOptions {
 export interface ChatCallResult {
   text: string;
   usage?: UsageInfo;
+  finishReason?: string; // the provider's own stop reason, for the empty-reply error
 }
 
 // Web lookup and link reading (#270, #271): a search, or one page to read.

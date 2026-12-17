@@ -3,6 +3,7 @@ import { FAL_LORA_ENDPOINT, loadFalLora } from "../providers/falLora";
 import { calibrationGuide, calibrationKey, ImageCalibration, loadCalibration } from "./imageCalibration";
 import { ComfyUISettings, loadComfySettings, loadCustomWorkflows, modelNoteKey, templateForCharacter, templateOptionsFor } from "../comfyui/settings";
 import type { WorkflowTemplate } from "../comfyui/templates";
+import { sanitizeSdParams } from "./sdParams";
 
 // Each image model wants its prompt written its own way: Stable Diffusion 1.5
 // reads comma-separated tags, Pony and Illustrious need their own lead-in
@@ -275,7 +276,9 @@ const splitParams = (reply: string, wantsParams: boolean): { text: string; param
   if (!match) return { text, params: {} };
   let params: Record<string, unknown> = {};
   try {
-    params = JSON.parse(match[1].trim().replace(/^```json\s*/i, "").replace(/```\s*$/, "")) || {};
+    // Cut down to what SD WebUI can use (known keys, sane ranges, a
+    // sampler it has), so a model's odd value can't fail the request.
+    params = sanitizeSdParams(JSON.parse(match[1].trim().replace(/^```json\s*/i, "").replace(/```\s*$/, ""))) as Record<string, unknown>;
   } catch {
     params = {};
   }
@@ -290,7 +293,9 @@ export const parseImagePromptReply = (reply: string, wantsParams: boolean): { pr
     const match = text.match(/PARAMS:\s*([\s\S]*)$/i);
     if (match) {
       try {
-        params = JSON.parse(match[1].trim().replace(/^```json\s*/i, "").replace(/```\s*$/, "")) || {};
+        // Cut down to what SD WebUI can use (known keys, sane ranges, a
+    // sampler it has), so a model's odd value can't fail the request.
+    params = sanitizeSdParams(JSON.parse(match[1].trim().replace(/^```json\s*/i, "").replace(/```\s*$/, ""))) as Record<string, unknown>;
       } catch {
         params = {};
       }

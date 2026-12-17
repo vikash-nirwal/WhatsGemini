@@ -166,13 +166,13 @@ const chatCompletions = async (
       if (chunk?.usage) usage = chunk.usage;
     }, extra.signal);
     if (finishReason === "content_filter" && !text.trim()) throw new ContentBlockedError(def.label, "content_filter");
-    return { text: text.trim(), usage: normalizeUsage(usage) };
+    return { text: text.trim(), usage: normalizeUsage(usage), finishReason };
   }
 
   const data = await response.json();
   const text = data?.choices?.[0]?.message?.content || "";
   if (data?.choices?.[0]?.finish_reason === "content_filter" && !text.trim()) throw new ContentBlockedError(def.label, "content_filter");
-  return { text: text.trim(), usage: normalizeUsage(data?.usage) };
+  return { text: text.trim(), usage: normalizeUsage(data?.usage), finishReason: data?.choices?.[0]?.finish_reason };
 };
 
 // GET .../models is the one part of the OpenAI wire format DeepSeek, Qwen and

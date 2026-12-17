@@ -1,8 +1,45 @@
 # Kindred roadmap
 
-What's left to build. What's built is mapped in [PROGRESS.md](PROGRESS.md); the details are in the git history. Item numbers never change; new ideas take the next free number (next: #274).
+What's left to build. What's built is mapped in [PROGRESS.md](PROGRESS.md); the details are in the git history. Item numbers never change; new ideas take the next free number (next: #296).
 
 Sizes: **S** = an hour or two, **M** = about a day, **L** = several days.
+
+## Phases (the user's plan, 2026-12-17)
+
+From a review of what to add. Phases 1 and 2 now; the rest one phase at a time after. Check what already exists before starting an item: much of the app is built (see PROGRESS.md).
+
+**Phase 1: make what's built work well (now)**
+- **#132** below (the tuning pass). #276 and #277 are built (see PROGRESS.md); this is what's left, and it needs real replies from the user.
+
+**Phase 2: characters feel more alive (now)**
+Already built, so not items: catch-up and Simulate a day for time away (#191, #193), routines on the character's home clock (#247), typing and waits, moods that carry over (#106), jealousy and gifts in 1:1 chats.
+- **#279 Group chats catch up: what's left (M).** Plans, "On this day" and gifts work in groups (2026-12-17). Left: secrets, lies and jealousy, which belong to one character, so a group needs rules for who knows what (a secret told to one member, a lie the others may catch).
+
+**Phase 3: memory and continuity**
+- **#280 What they know about you (S).** One page per character: memory, diary, relationship and open threads, editable.
+- **#281 Memory that doesn't contradict itself (S).** New facts checked against old ones; a clash is shown with a choice of which is right.
+- **#282 Promises with dates (S).** Plans and promises get a due date and come up when it arrives.
+
+**Phase 4: pictures and voice**
+- **#283 The same face every time (M).** A locked reference look per character used by every picture provider; with #259.
+- **#284 Better voices (M).** Optional paid voices (ElevenLabs, OpenAI) and a turn-taking voice-call mode.
+- **#285 Reacting to your photos (S).** The character answers what a photo you send shows.
+
+**Phase 5: stories and 18+**
+- #257–#260 below, then **#286 A start screen for stories (S)**: genre, tone, length and limits, then a generated opening and cast.
+
+**Phase 6: cost, speed and control**
+- **#287 Cost per chat and per day (S)**, with a daily cap that warns or moves to the cheap model.
+- **#288 One screen for models per job (S)**: reply, picture prompt, memory, summaries.
+- **#289 Context bar (S)**: how full the prompt is and what fills it.
+
+**Phase 7: safety and privacy**
+- **#290 Encryption at rest (M)** with the PIN.
+- **#291 Scheduled Drive backups and reminders (S).**
+- #273 below (pictures out of character records).
+
+**Phase 8: everyday polish**
+- #275 below, **#292 a conflict view for sync (S)**, **#293 a first-run tour with sample characters (S)**, **#294 search across all chats (S)**, **#295 housekeeping (S)**: the failing statusUpdates test, the SettingsPage lint warning, the e2e lint rule.
 
 ## Next: 18+ stories, more
 

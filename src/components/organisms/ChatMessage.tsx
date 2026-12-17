@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { useColorTheme } from "../../hooks/useColorTheme";
-import { FaReply, FaShare, FaInfoCircle, FaCopy, FaRedo, FaEdit, FaChevronLeft, FaChevronRight, FaTrash, FaCompressArrowsAlt, FaForward, FaMask, FaBookmark, FaStar, FaCode, FaVolumeUp, FaStop, FaLanguage, FaCodeBranch, FaEllipsisH, FaWrench } from "react-icons/fa";
+import { FaReply, FaShare, FaInfoCircle, FaCopy, FaRedo, FaEdit, FaChevronLeft, FaChevronRight, FaTrash, FaCompressArrowsAlt, FaForward, FaMask, FaBookmark, FaStar, FaCode, FaVolumeUp, FaStop, FaLanguage, FaCodeBranch, FaEllipsisH, FaWrench, FaFlag } from "react-icons/fa";
+import FeltOffDialog from "./FeltOffDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "src/components/molecules/dropdown-menu";
 import { motion } from "framer-motion";
 import { cn } from "../../utils/cn";
@@ -231,6 +232,8 @@ const ChatMessage = React.memo(({
   const neumorphic = is("neumorphic");
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
   const [termReactOpen, setTermReactOpen] = useState(false);
+  // "This felt off" (#277) for a character's reply.
+  const [feltOffOpen, setFeltOffOpen] = useState(false);
   // Deleted texts the user has tapped open, by their place in the reply.
   const [shownDeleted, setShownDeleted] = useState<Set<number>>(() => new Set());
   const toggleDeleted = (i: number) =>
@@ -430,6 +433,7 @@ const ChatMessage = React.memo(({
     { label: "Edit", icon: FaEdit, onSelect: handleEdit, disabled: isUser && aiLoading },
     ...(onToggleBookmark ? [{ label: bookmarkLabel, icon: FaStar, onSelect: handleToggleBookmark }] : []),
     ...(canInspect ? [{ label: "Show what was sent", icon: FaCode, onSelect: handleInspect }] : []),
+    ...(canInspect ? [{ label: "This felt off", icon: FaFlag, onSelect: () => setFeltOffOpen(true) }] : []),
     ...(canTranslate ? [{ label: "Translate", icon: FaLanguage, onSelect: handleTranslate, disabled: translating }] : []),
     ...(canFork ? [{ label: "Start a new chat from here", icon: FaCodeBranch, onSelect: handleFork, disabled: aiLoading }] : []),
     ...(onDeleteBranch ? [{ label: siblingInfo ? "Delete this variant" : "Delete message", icon: FaTrash, onSelect: handleDeleteBranch, disabled: aiLoading, danger: true }] : []),
@@ -1136,6 +1140,7 @@ const ChatMessage = React.memo(({
         </div>
       ) : bubble}
       {actionSheet}
+      {feltOffOpen && <FeltOffDialog open={feltOffOpen} onOpenChange={setFeltOffOpen} reply={msg.txt || ""} />}
     </motion.div>
   );
 });

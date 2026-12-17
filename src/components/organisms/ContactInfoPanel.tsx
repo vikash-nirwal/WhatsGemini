@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FaBan, FaEdit, FaImages, FaMagic, FaStar, FaUndo } from "react-icons/fa";
+import { FaBan, FaBookOpen, FaEdit, FaImages, FaMagic, FaStar, FaUndo } from "react-icons/fa";
+import OurStoryDialog from "./OurStoryDialog";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "src/store/hooks";
 import { useModal } from "src/contexts/ModalContext";
@@ -37,6 +38,7 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
   const chat = useAppSelector((state) => state.chat.chats.find((c) => c.id === props.chatId));
   const [changing, setChanging] = useState(false);
   const [resetting, setResetting] = useState(false); // Reset (#158)
+  const [storyOpen, setStoryOpen] = useState(false); // Our story (#278)
   if (!character) return null;
   // Changing them with AI (2026-12-13): kept changes save at once through
   // patchCharacter, like any edit, and the toast can put them back.
@@ -63,6 +65,8 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
     { label: "Edit", icon: FaEdit, onClick: () => navigate(`/characters/${character.id}/edit`) },
     { label: "Photos", icon: FaImages, onClick: () => navigate(`/characters/${character.id}/gallery`) },
     { label: "Starred", icon: FaStar, onClick: () => navigate("/starred") },
+    // Our story (#278): only for a 1:1 chat, where it's the two of you.
+    ...(chat && (chat.characterIds?.length || 1) === 1 ? [{ label: "Our story", icon: FaBookOpen, onClick: () => setStoryOpen(true) }] : []),
   ];
 
   return (
@@ -77,7 +81,7 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
           {character.relationship && (
             <span className="rounded-full bg-primary/[0.14] px-2.5 py-0.5 text-[12px] font-semibold text-primary-text">{character.relationship}</span>
           )}
-          <div className="mt-2 grid w-full grid-cols-3 gap-2">
+          <div className={`mt-2 grid w-full gap-2 ${actions.length > 3 ? "grid-cols-4" : "grid-cols-3"}`}>
             {actions.map(({ label, icon: Icon, onClick }) => (
               <button key={label} type="button" onClick={onClick} className="flex flex-col items-center gap-1.5 rounded-card bg-raised py-2.5 text-[12.5px] font-semibold text-foreground ring-1 ring-inset ring-border hover:ring-primary/50">
                 <Icon size={15} aria-hidden className="text-primary-text" />
@@ -130,6 +134,7 @@ const ContactInfoPanel: React.FC<ScenePanelTabProps> = (props) => {
           </button>
         </div>
       </div>
+      {chat && storyOpen && <OurStoryDialog open={storyOpen} onOpenChange={setStoryOpen} chat={chat} character={character} />}
       <ResetDialog
         open={resetting}
         onOpenChange={setResetting}

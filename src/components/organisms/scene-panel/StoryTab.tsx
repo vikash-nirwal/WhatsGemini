@@ -50,6 +50,8 @@ const StoryTab: React.FC<ScenePanelTabProps> = ({ chatId, character, isRoom, onC
           <div className="flex flex-col gap-[22px]">
           {chat && <GodTruthsSection chat={chat} />}
           {!isRoom && character && chat && <PlansSection chat={chat} characterName={character.name} />}
+          {/* A group's plans (#279) are everyone's. */}
+          {isRoom && chat && <PlansSection chat={chat} characterName="the group" />}
           {!isRoom && character && chat && <InsideJokesSection chat={chat} characterName={character.name} />}
           {/* A group's own inside jokes (#250) */}
           {isRoom && chat && <InsideJokesSection chat={chat} characterName="Someone" />}

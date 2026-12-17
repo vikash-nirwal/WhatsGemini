@@ -1,6 +1,6 @@
 import { MotionConfig } from "framer-motion";
 import React, { useContext, useEffect, useState, lazy, Suspense } from "react";
-import { HashRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate, useNavigate, useParams } from "react-router-dom";
 import { Provider } from "react-redux";
 import { AuthProvider, AuthContext } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -55,6 +55,13 @@ import HostRouterBridge from "src/components/molecules/HostRouterBridge";
 import { useNotificationClicks } from "./features/notifications/useNotifications";
 
 const ChatPage = lazy(() => import("./pages/ChatPage"));
+// A fresh ChatPage per chat: without the key, switching chats kept the same
+// instance mounted, carrying the draft (and its impersonate/silent toggles),
+// open panels, edit dialog and error over into the next chat.
+const KeyedChatPage = () => {
+  const { chatId } = useParams();
+  return <ChatPage key={chatId} />;
+};
 const Login = lazy(() => import("./pages/Login"));
 const CharacterPage = lazy(() => import("./pages/CharacterPage"));
 const UpdatesPage = lazy(() => import("./pages/UpdatesPage"));
@@ -280,7 +287,7 @@ const AppContent = () => {
           <main className="app-main flex-1 bg-background relative z-1 min-w-0">
             <Suspense fallback={<PageLoader />}>
               <Routes>
-                <Route path="/chat/:chatId" element={<ChatPage />} />
+                <Route path="/chat/:chatId" element={<KeyedChatPage />} />
                 <Route path="/characters" element={<CharacterPage />} />
                 <Route path="/characters/new" element={<CharacterEditorPage />} />
                 <Route path="/characters/quick" element={<QuickCreatePage />} />

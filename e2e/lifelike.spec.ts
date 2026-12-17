@@ -41,7 +41,7 @@ test("a mood lingers after a reply and colours the next one, until cleared (#106
 
   await sendAndWait(page, mockAI.requests, "I forgot your birthday");
   // The reply is asked to report its emotion, even without emotion portraits.
-  expect(lastSystem(mockAI.requests)).toContain("[Emotion: <word>]");
+  expect(lastSystem(mockAI.requests)).toContain("[Emotion: <emotion>]");
   await openOptions(page);
   await expect(moodLine).toHaveText(/Still sad · since/);
   await closePanel(page);

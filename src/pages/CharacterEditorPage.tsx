@@ -823,12 +823,12 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
   };
 
   // Lets a character report moods beyond the fixed EMOTIONS list (e.g.
-  // "smug", "flustered") - normalized to a single lowercase word so it stays
-  // compatible with the [Emotion: <word>] tag format the model is asked to
-  // reply in (see extractEmotionTag's regex, which only matches letters).
+  // "smug", "very happy", "lovey-dovey") - lowercase letters, spaces and
+  // hyphens, which extractEmotionTag reads back (2026-12-17; it used to
+  // match a single word only).
   const [newCustomEmotion, setNewCustomEmotion] = useState("");
   const handleAddCustomEmotion = () => {
-    const normalized = newCustomEmotion.trim().toLowerCase().replace(/[^a-z]/g, "");
+    const normalized = newCustomEmotion.toLowerCase().replace(/[^a-z -]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
     if (!normalized) {
       setEmotionGenError("Enter a single word (letters only) for the custom mood.");
       return;

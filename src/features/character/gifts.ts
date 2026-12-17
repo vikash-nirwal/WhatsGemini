@@ -20,7 +20,8 @@ export const giftPhrase = (what: string): string => {
 };
 
 // The action line that goes in the chat as your message.
-export const giftMessage = (what: string): string => `*gives you ${giftPhrase(what)}*`;
+// In a group (#279) the message names who it's for.
+export const giftMessage = (what: string, to?: string): string => `*gives ${to || "you"} ${giftPhrase(what)}*`;
 
 export const buildGiftReactionDirective = (what: string, userName: string): string =>
   `${userName} just gave you a gift: ${giftPhrase(what)}. React in character, the way you really would: what you feel, what you do with it, and anything it reminds you of. Make it personal to the two of you, not a generic thank-you.`;

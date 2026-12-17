@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { SettingsCard, SettingsCardHeader, SettingsRow } from "src/components/molecules/settings-card";
 import ToggleSwitch from "src/components/atoms/ToggleSwitch";
 import { Button } from "src/components/atoms/button";
-import { clearReplyLog, exportReplyLog, loadReplyLog, onReplyLog, replyLogOn, ReplyLogEntry, setReplyLogOn } from "src/features/ai/replyLog";
+import { clearReplyLog, exportReplyLog, FLAGGED_KIND, loadReplyLog, onReplyLog, replyLogOn, ReplyLogEntry, setReplyLogOn } from "src/features/ai/replyLog";
 import { replayAll, ReplayReport } from "src/features/ai/replay";
 
 // Helper replies (#214): keep what the background helpers answered, on this
@@ -22,6 +22,9 @@ const HelperRepliesCard = () => {
       stop();
     };
   }, []);
+
+  // Replies flagged with "This felt off" (#277) are kept here too.
+  const flagged = entries.filter((e) => e.kind === FLAGGED_KIND).length;
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([exportReplyLog(entries)], { type: "application/json" }));
@@ -49,7 +52,7 @@ const HelperRepliesCard = () => {
           label={<span className="sr-only">Keep helper replies</span>}
         />
       </SettingsRow>
-      <SettingsRow label={<span data-testid="helper-replies-count">{entries.length} {entries.length === 1 ? "reply" : "replies"} kept</span>} align="start">
+      <SettingsRow label={<span data-testid="helper-replies-count">{entries.length} {entries.length === 1 ? "reply" : "replies"} kept{flagged > 0 ? `, ${flagged} flagged in chats` : ""}</span>} align="start">
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => setReport(replayAll(entries))} disabled={!entries.length}>Check them</Button>
           <Button type="button" variant="outline" onClick={download} disabled={!entries.length}>Export</Button>

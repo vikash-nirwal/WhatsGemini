@@ -69,6 +69,7 @@ export interface ReplyLogEntry {
   instruction: string;
   reply: string;
   model?: string;
+  note?: string; // "This felt off" (#277): what the user says was wrong
 }
 
 export const replyLogOn = (): boolean => {
@@ -147,4 +148,24 @@ export const readReplyExport = (json: string): ReplyLogEntry[] => {
   const list = Array.isArray(data) ? data : (data as { entries?: unknown })?.entries;
   if (!Array.isArray(list)) return [];
   return list.filter((e): e is ReplyLogEntry => Boolean(e) && typeof e.kind === "string" && typeof e.reply === "string").map((e) => ({ ...e, instruction: typeof e.instruction === "string" ? e.instruction : "" }));
+};
+
+// "This felt off" (#277): a reply the user flags from the chat, kept with
+// what was sent for it (the prompt inspector's record, when it's still in
+// memory) and their note, so the tuning pass (#132) reads real moments
+// rather than guesses. Kept whether or not the helper-reply switch is on:
+// flagging is the user's own choice, one reply at a time.
+export const FLAGGED_KIND = "flagged";
+export const KEEP_FLAGGED = 100;
+export const flagReply = ({ reply, note, model, systemInstruction, history, prompt }: { reply: string; note: string; model?: string; systemInstruction?: string; history?: { role: string; text: string }[]; prompt?: string }, now = Date.now()): Promise<void> => {
+  const sent = [
+    systemInstruction ? `SYSTEM:\n${systemInstruction}` : "",
+    ...(history || []).slice(-8).map((m) => `${m.role.toUpperCase()}: ${m.text}`),
+    prompt ? `PROMPT:\n${prompt}` : "",
+  ].filter(Boolean).join("\n\n");
+  const entry: ReplyLogEntry = { at: now, kind: FLAGGED_KIND, instruction: sent.slice(-INSTRUCTION_MAX * 3), reply: reply.slice(0, REPLY_MAX), note: note.trim(), ...(model ? { model } : {}) };
+  return queue(async () => {
+    await dbService.setSetting(REPLY_LOG_KEY, addToReplyLog(await loadReplyLog(), entry, KEEP_FLAGGED));
+    listeners.forEach((l) => l());
+  });
 };

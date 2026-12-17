@@ -225,6 +225,13 @@ const ChatPage = () => {
   // const [characterData, setCharacterData] = useState<Character | null>(null);
   const [error, setError] = useState<string | null>(null);
   const aiPromiseRef = useRef<any>(null);
+  // Stop for the reply being written (2026-12-17): it ends the stream and
+  // keeps what had arrived, where aborting the request would lose it.
+  const stopRef = useRef<AbortController | null>(null);
+  const newStop = () => {
+    stopRef.current = new AbortController();
+    return stopRef.current.signal;
+  };
 
   // Memoize chatIdNum to avoid redundant conversions
   const chatIdNum = useMemo(() => (chatId ? Number(chatId) : null), [chatId]);
@@ -479,8 +486,9 @@ const ChatPage = () => {
   scene.groupsNote = mainStory ? groupChatsNoteFor(characterData, chats, characters, userNameForNotes, chatIdNum) : undefined;
   scene.giftsNote = mainStory && characterData ? buildGiftsSection(characterData.gifts, characterData.name, userNameForNotes) : undefined;
   scene.secretsNote = mainStory && characterData ? buildSecretsSection(characterData.name, userNameForNotes, secretsInPlay(characterData, currentChat)) : undefined;
-  scene.plansNote = mainStory ? buildPlansSection(currentChat?.plans, userNameForNotes, noteTime) : undefined;
-  scene.onThisDayNote = mainStory ? buildOnThisDayNote(currentChat?.content || [], userNameForNotes, noteTime) : undefined;
+  // Plans and dates belong to the whole chat, so groups get them too (#279).
+  scene.plansNote = !currentChat?.whatIf ? buildPlansSection(currentChat?.plans, userNameForNotes, noteTime) : undefined;
+  scene.onThisDayNote = !currentChat?.whatIf ? buildOnThisDayNote(currentChat?.content || [], userNameForNotes, noteTime) : undefined;
   scene.whatIfNote = !isRoom && characterData && currentChat?.whatIf ? buildWhatIfSection(currentChat.whatIf, characterData.name, userNameForNotes) : undefined;
   // A fact from a while back (#109), offered every couple of days and
   // steady all day; noted on the chat once a reply has had it.
@@ -609,7 +617,9 @@ const ChatPage = () => {
       return buildTurnContext(msgs, personaAsCharacter(activePersona, characterData), [buildSwapDirective(characterData.name, activePersona?.name?.trim() || "User", swap.bodySwap), ...(extra || [])], limit, characterAsPersona(characterData), undefined, swapScene);
     }
     const rumor = rumorNoteFor(speaker);
-    return buildTurnContext(msgs, speaker, rumor ? [...(extra || []), rumor] : extra, limit, activePersona, buildRoomContext(speaker), scene);
+    // In a group (#279) each member remembers their own gifts.
+    const sceneFor = isRoom && !currentChat?.whatIf ? { ...scene, giftsNote: buildGiftsSection(speaker.gifts, speaker.name, userNameForNotes) } : scene;
+    return buildTurnContext(msgs, speaker, rumor ? [...(extra || []), rumor] : extra, limit, activePersona, buildRoomContext(speaker), sceneFor);
   };
   const globalActivePersona = useMemo(
     () => personas.find((p) => p.id === globalActivePersonaId) || personas[0],
@@ -1105,6 +1115,9 @@ const ChatPage = () => {
   const [scenarioOpen, setScenarioOpen] = useState(false);
   const [timeSkipOpen, setTimeSkipOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
+  // Who the gift is for: the character, or in a group (#279) the member picked.
+  const [giftForId, setGiftForId] = useState<number | undefined>(undefined);
+  const giftFor = (giftForId !== undefined && roomCharacters.find((c) => c.id === giftForId)) || characterData;
   // Ambient sound (#89), while this chat is open.
   useAmbientSound(ambientFor(currentChat?.ambient, ...ambientSceneTexts(currentChat, isRoom ? undefined : characterData)), currentChat?.ambient?.volume);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -1471,15 +1484,16 @@ const ChatPage = () => {
   // Gifts (#82): kept on the character, shown in the chat as your action,
   // and the character's next reply reacts to it.
   const handleGiveGift = async (what: string) => {
-    if (!chatIdNum || !characterData || autoReplyInFlightRef.current || aiLoading) return;
+    const recipient = giftFor;
+    if (!chatIdNum || !recipient || autoReplyInFlightRef.current || aiLoading) return;
     setGiftOpen(false);
     autoReplyInFlightRef.current = true;
     try {
-      await dispatch(patchCharacter(characterData.id, (fresh) => ({ gifts: [...(fresh.gifts || []), { id: newGiftId(), what, at: Date.now(), from: "you", chatId: chatIdNum }] })));
-      dispatch(logChatMoment(currentChat, characterData, `You gave ${characterData.name} ${what}`));
-      if (pointsMoveIn(currentChat)) await dispatch(patchCharacter(characterData.id, (fresh) => nudgePoints(fresh, "you", YOU_MOMENTS.gift, Date.now(), `you gave them ${what}`)));
-      await dispatch(addMessage({ chatId: chatIdNum, role: YOU, text: giftMessage(what) }));
-      await sendCharacterFollowup(undefined, buildGiftReactionDirective(what, activePersona?.name?.trim() || "The user"));
+      await dispatch(patchCharacter(recipient.id, (fresh) => ({ gifts: [...(fresh.gifts || []), { id: newGiftId(), what, at: Date.now(), from: "you", chatId: chatIdNum }] })));
+      dispatch(logChatMoment(currentChat, recipient, `You gave ${recipient.name} ${what}`));
+      if (pointsMoveIn(currentChat)) await dispatch(patchCharacter(recipient.id, (fresh) => nudgePoints(fresh, "you", YOU_MOMENTS.gift, Date.now(), `you gave them ${what}`)));
+      await dispatch(addMessage({ chatId: chatIdNum, role: YOU, text: giftMessage(what, isRoom ? recipient.name : undefined) }));
+      await sendCharacterFollowup(isRoom ? recipient.id : undefined, buildGiftReactionDirective(what, activePersona?.name?.trim() || "The user"));
     } catch (err) {
       toast.error(typeof err === "string" ? err : "Couldn't give the gift. Check your model settings.");
     } finally {
@@ -1811,7 +1825,7 @@ const ChatPage = () => {
       const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
       // Matches the "(voice note)" mark buildChatHistory puts on the same
       // message, so it's recognized as the prompt and not sent twice.
-      aiPromiseRef.current = dispatch(generateAIResponse({ userName: activePersona?.name, prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -1933,7 +1947,7 @@ const ChatPage = () => {
         await recallFor(speaker, contextUpToEdit);
         const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(contextUpToEdit, speaker, undefined, replyLengthLimit);
         const editVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
-        aiPromiseRef.current = dispatch(generateAIResponse({ userName: activePersona?.name, prompt: newText, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+        aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: newText, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
         const aiResponse = await aiPromiseRef.current;
         setRecordingVoiceNote(false);
         aiPromiseRef.current = null;
@@ -2092,7 +2106,7 @@ const ChatPage = () => {
       await recallFor(speaker, historyUpToTarget);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(historyUpToTarget, speaker, extraDirectives, replyLengthLimit);
       const regenVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
-      aiPromiseRef.current = dispatch(generateAIResponse({ userName: activePersona?.name, prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, existingImageShots: targetMessage?.imageShots, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, existingImageShots: targetMessage?.imageShots, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -2491,7 +2505,7 @@ const ChatPage = () => {
       await recallFor(speaker, historyUpToTarget);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, protectedCount, appearanceLocks } = turnContextFor([...historyUpToTarget, targetMessage], speaker, [continueDirective], replyLengthLimit);
 
-      aiPromiseRef.current = dispatch(generateAIResponse({ userName: activePersona?.name, prompt: "Continue.", history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker.artStyle, customEmotions: speaker.emotionPortraits?.customEmotions, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, localImageSettings: speaker.localImageSettings }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: "Continue.", history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker.artStyle, customEmotions: speaker.emotionPortraits?.customEmotions, protectedCount, modelOverride: speaker.modelOverride, appearanceLocks, localImageSettings: speaker.localImageSettings }));
       const aiResponse = await aiPromiseRef.current;
       aiPromiseRef.current = null;
       reportGenerationFailure(aiResponse);
@@ -2557,10 +2571,13 @@ const ChatPage = () => {
   };
 
   const handleStopGenerating = () => {
-    if (aiPromiseRef.current) {
+    if (stopRef.current) {
+      stopRef.current.abort();
+      stopRef.current = null;
+    } else if (aiPromiseRef.current) {
       aiPromiseRef.current.abort();
-      aiPromiseRef.current = null;
     }
+    aiPromiseRef.current = null;
   };
 
   // Where the part of the chat the model still sees begins (after the seed,
@@ -2902,7 +2919,10 @@ const ChatPage = () => {
           ? [{ icon: FaGamepad, label: "Play a game", onClick: () => setGameOpen(true), disabled: aiLoading || Boolean(currentChat?.game) }]
           : []),
         ...(!isRoom && characterData && messages.length > 0
-          ? [{ icon: FaGift, label: `Give ${characterData.name} a gift`, onClick: () => setGiftOpen(true) }]
+          ? [{ icon: FaGift, label: `Give ${characterData.name} a gift`, onClick: () => { setGiftForId(undefined); setGiftOpen(true); } }]
+          : []),
+        ...(isRoom && messages.length > 0
+          ? roomCharacters.map((c) => ({ icon: FaGift, label: `Give ${c.name} a gift`, onClick: () => { setGiftForId(c.id); setGiftOpen(true); } }))
           : []),
         ...(isRoom
           ? [{ icon: FaPoll, label: "Create poll", onClick: () => setPollOpen(true), disabled: aiLoading }]
@@ -3105,8 +3125,8 @@ const ChatPage = () => {
             onKeep={handleKeepCompared}
           />
         )}
-        {!isRoom && characterData && (
-          <GiftDialog open={giftOpen} onOpenChange={setGiftOpen} characterName={characterData.name} gifts={characterData.gifts || []} disabled={aiLoading} onGive={handleGiveGift} />
+        {characterData && (
+          <GiftDialog open={giftOpen} onOpenChange={setGiftOpen} characterName={giftFor?.name || characterData.name} gifts={giftFor?.gifts || []} disabled={aiLoading} onGive={handleGiveGift} />
         )}
         {!isRoom && characterData && <AlbumDialog open={albumOpen} onOpenChange={setAlbumOpen} character={characterData} stage={currentChat?.stage} />}
         {!isRoom && characterData && <PovDialog open={povOpen} onOpenChange={setPovOpen} characterName={characterData.name} text={povText} onKeep={handleKeepPov} />}

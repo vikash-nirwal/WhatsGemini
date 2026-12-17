@@ -210,6 +210,17 @@ const initialState: SettingsState = {
   recapAfterDays: getStoredValue<number>(LS_RECAP_AFTER_DAYS, 3),
 };
 
+// Settings that backups carry as fields (2026-12-17): providers, models,
+// the picture setup, addresses and privacy, which the older per-key export
+// left out. Never API keys or the PIN, which aren't in this state at all.
+export const BACKUP_FIELDS = [
+  "chatProvider", "imageProvider", "ollamaBaseUrl", "imageModel", "videoModel", "imageGenPrompt",
+  "useSdWebui", "sdWebuiApiUrl", "sdWebuiBatchSize", "sdWebuiRefMode", "sdWebuiDenoising", "sdWebuiControlnetModel", "sdWebuiModel",
+  "helperProvider", "helperModel", "picturePromptProvider", "picturePromptModel",
+  "showNsfwCharacters", "privacy", "geminiImageSize",
+] as const satisfies readonly (keyof SettingsState)[];
+export const BACKUP_SETTINGS_KEY = "settings_fields";
+
 const settingsSlice = createSlice({
   name: 'settings',
   initialState,
@@ -301,6 +312,16 @@ const settingsSlice = createSlice({
     },
     setRefusalRetry: (state, action: PayloadAction<boolean>) => {
       state.refusalRetry = action.payload;
+    },
+    // A restore puts back only the listed fields, each only when its type
+    // matches what's there, so an odd or old file can't break the state.
+    restoreSettingsFields: (state, action: PayloadAction<Record<string, unknown>>) => {
+      const target = state as unknown as Record<string, unknown>;
+      for (const field of BACKUP_FIELDS) {
+        const value = action.payload?.[field];
+        if (value === undefined || value === null || typeof value !== typeof target[field]) continue;
+        target[field] = typeof value === "object" ? { ...(target[field] as object), ...(value as object) } : value;
+      }
     },
     setHistoryKeepTokens: (state, action: PayloadAction<number>) => {
       state.historyKeepTokens = action.payload;
@@ -398,6 +419,7 @@ export const {
   setReplyLengthLimit,
   setThinkingLevel,
   setRefusalRetry,
+  restoreSettingsFields,
   setCompressThreshold,
   setHistoryKeepTokens,
   setMaxChatLength,
