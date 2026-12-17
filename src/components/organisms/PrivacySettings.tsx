@@ -62,7 +62,7 @@ const PrivacySettings: React.FC<PrivacySettingsProps> = ({ privacy, setPrivacy }
         <SettingsRow label="Blur NSFW images" hint="Portraits and generated images of NSFW characters stay blurred until tapped." align="start">
           <ToggleSwitch checked={privacy.blurNsfwMedia} onChange={(v) => setPrivacy({ ...privacy, blurNsfwMedia: v })} />
         </SettingsRow>
-        <SettingsRow label="Discreet chat list" hint="Hide the preview line of chats with NSFW characters in the sidebar." align="start">
+        <SettingsRow label="Discreet chat list" hint="Hide the preview line of chats with NSFW characters in the sidebar, and the titles of 18+ stories." align="start">
           <ToggleSwitch checked={privacy.discreetMode} onChange={(v) => setPrivacy({ ...privacy, discreetMode: v })} />
         </SettingsRow>
       </SettingsCard>

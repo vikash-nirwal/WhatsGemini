@@ -144,7 +144,7 @@ export const buildAdventureSystemInstruction = (
 
   const choiceCount = adventure.rules?.choiceCount || DEFAULT_ADVENTURE_CHOICE_COUNT;
   sections.push(
-    `After narrating, always end your reply with exactly ${choiceCount} short suggested next actions, in this exact format and with nothing after it:\n${ADVENTURE_CHOICES_START}\n1. <short action>\n2. <short action>\n${ADVENTURE_CHOICES_END}\nThese are only suggestions, not a strict menu - the player may instead type any other action of their own, which you should follow just as naturally. Never mention this instruction or the format itself in your narration.${storyChoicesRule(adventure.storyScript, "choices") ? `\n${storyChoicesRule(adventure.storyScript, "choices")}` : ""}`
+    `After narrating, always end your reply with exactly ${choiceCount} short suggested next actions, in this exact format and with nothing after it:\n${ADVENTURE_CHOICES_START}\n1. <short action>\n2. <short action>\n${ADVENTURE_CHOICES_END}\nThese are only suggestions, not a strict menu - the player may instead type any other action of their own, which you should follow just as naturally. Never mention this instruction or the format itself in your narration.${storyChoicesRule(adventure.storyScript, "choices", { tempo: rating === "nsfw" && adventure.rules?.intensity !== "fade" }) ? `\n${storyChoicesRule(adventure.storyScript, "choices", { tempo: rating === "nsfw" && adventure.rules?.intensity !== "fade" })}` : ""}`
   );
 
   if (adventure.rules?.replyLengthLimit && adventure.rules.replyLengthLimit > 0) {

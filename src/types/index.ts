@@ -558,6 +558,7 @@ export interface StoryCastMember {
   about: string;
   playedBy?: "user" | "character";
   playedById?: number;
+  look?: string; // a short, fixed look for scene pictures (#259), like a card's locked look
 }
 export interface StoryScript {
   premise: string;
@@ -573,6 +574,9 @@ export interface StoryScript {
   // strict: nothing outside the script; loose: improvise between beats.
   mode: "strict" | "loose";
   currentBeat: number; // index into beats; beats.length once all are done
+  // Stay in this moment (#257): the scene holds and the story doesn't move
+  // toward the next beat (and isn't checked for it) until "Move on".
+  holding?: boolean;
   // The pasted story itself (#240), kept so it can be read again later. It
   // never goes into a reply prompt: only the helper's "Read the story again"
   // calls see it.

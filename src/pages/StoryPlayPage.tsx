@@ -13,7 +13,8 @@ import { Intensity, StoryCastMember, StoryScript } from "src/types";
 import { applyCastRenames, buildScriptDraftPrompt, cleanScript, emptyScript, keepSource, makeBeat, parseScriptDraft } from "src/features/chat/storyScript";
 import { Button } from "src/components/atoms/button";
 import { Card } from "src/components/atoms/card";
-import { TextArea, TextInput } from "src/components/molecules/form-controls";
+import { Select, TextArea, TextInput } from "src/components/molecules/form-controls";
+import { buildStoryIdeaPrompt, parseStoryIdeaReply, STORY_GENRES, STORY_TONES } from "src/features/chat/storyIdea";
 import { SegmentedControl } from "src/components/molecules/SegmentedControl";
 import { StoryCastEditor } from "src/components/molecules/StoryCastEditor";
 import { STORY_LENGTH_OPTIONS, STORY_LENGTHS, StoryLength } from "src/features/chat/storyLength";
@@ -32,6 +33,8 @@ import type { AdaptStory } from "src/features/embed/hostBridge";
 const TILE_COLORS = ["#4A3B5C", "#2F5F55", "#8A4A22", "#2B3A55", "#A0396B", "#5B3F9E"];
 const tileColor = (id: number) => TILE_COLORS[Math.abs(id) % TILE_COLORS.length];
 const partOf = (script: StoryScript | undefined) => script?.cast?.find((c) => c.playedBy === "user");
+// An 18+ story (#260): one the author marked adult.
+export const isAdultStory = (a: { contentRating?: string; adultsConfirmed?: boolean }) => a.contentRating === "nsfw" && Boolean(a.adultsConfirmed);
 
 export const StoryPlayGalleryPage = () => {
   const shell = usePhoneShell();
@@ -40,9 +43,14 @@ export const StoryPlayGalleryPage = () => {
   const { showConfirm } = useModal();
   const all = useAppSelector((state) => state.adventure.adventures);
   const loading = useAppSelector((state) => state.adventure.loading);
+  // Privacy for 18+ stories (#260): hidden with "Show NSFW characters" off,
+  // like characters; untitled in discreet mode.
+  const showNsfw = useAppSelector((state) => state.settings.showNsfwCharacters);
+  const discreet = useAppSelector((state) => state.settings.privacy.discreetMode);
+  const hiddenCount = useMemo(() => (showNsfw ? 0 : all.filter((a) => a.storyPlay && isAdultStory(a)).length), [all, showNsfw]);
   const stories = useMemo(
-    () => all.filter((a) => a.storyPlay).sort((a, b) => (b.content[b.content.length - 1]?.timestamp || b.timestamp) - (a.content[a.content.length - 1]?.timestamp || a.timestamp)),
-    [all]
+    () => all.filter((a) => a.storyPlay && (showNsfw || !isAdultStory(a))).sort((a, b) => (b.content[b.content.length - 1]?.timestamp || b.timestamp) - (a.content[a.content.length - 1]?.timestamp || a.timestamp)),
+    [all, showNsfw]
   );
 
   const handleDelete = async (id: number, title: string) => {
@@ -57,7 +65,10 @@ export const StoryPlayGalleryPage = () => {
           <div className="flex items-end justify-between gap-4 flex-wrap mb-6">
             <div>
               <h2 className="text-[26px] font-bold tracking-tight text-foreground">Your stories</h2>
-              <p className="text-sm text-muted-foreground mt-1">{loading ? "Loading..." : `${stories.length} stor${stories.length === 1 ? "y" : "ies"}`}</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {loading ? "Loading..." : `${stories.length} stor${stories.length === 1 ? "y" : "ies"}`}
+                {hiddenCount > 0 && <span className="text-subtle">{` · ${hiddenCount} 18+ hidden (Show NSFW characters is off)`}</span>}
+              </p>
             </div>
             <Button onClick={() => navigate("/stories/new")} aria-label="New story" className="flex-shrink-0">
               <FaPlus size={12} /> <span className="hidden sm:inline">New story</span>
@@ -76,6 +87,8 @@ export const StoryPlayGalleryPage = () => {
             <ul aria-label="Stories" className="flex flex-col gap-2.5">
               {stories.map((story) => {
                 const part = partOf(story.storyScript);
+                const plain = discreet && isAdultStory(story);
+                const title = plain ? "An 18+ story" : story.title;
                 const beats = story.storyScript?.beats.length || 0;
                 const at = Math.min(story.storyScript?.currentBeat || 0, beats);
                 return (
@@ -85,14 +98,14 @@ export const StoryPlayGalleryPage = () => {
                         <FaBookOpen size={22} />
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate text-[15px] font-bold text-foreground">{story.title}</span>
-                        <span className="truncate text-[12.5px] text-muted-foreground">{story.storyScript?.premise || "No premise."}</span>
+                        <span className="truncate text-[15px] font-bold text-foreground">{title}</span>
+                        {!plain && <span className="truncate text-[12.5px] text-muted-foreground">{story.storyScript?.premise || "No premise."}</span>}
                         <span className="truncate text-[12px] text-subtle">
                           {[part ? `You play ${part.name}` : "You play yourself", beats > 0 ? (at >= beats ? "All beats done" : `Beat ${at + 1} of ${beats}`) : undefined].filter(Boolean).join(" · ")}
                         </span>
                       </span>
                     </button>
-                    <Button onClick={() => handleDelete(story.id, story.title)} variant="ghost" size="icon" className="h-9 w-9 flex-none hover:text-destructive" aria-label={`Delete ${story.title}`}>
+                    <Button onClick={() => handleDelete(story.id, title)} variant="ghost" size="icon" className="h-9 w-9 flex-none hover:text-destructive" aria-label={`Delete ${title}`}>
                       <FaTrash size={13} />
                     </Button>
                   </li>
@@ -134,6 +147,11 @@ export const NewStoryPlayPage = () => {
   const [readAdult, setReadAdult] = useState(false);
   const [reading, setReading] = useState(false);
   const [starting, setStarting] = useState(false);
+  // Write one for me (#286): genre, tone and an idea instead of a pasted story.
+  const [genre, setGenre] = useState(STORY_GENRES[0]);
+  const [tone, setTone] = useState(STORY_TONES[0]);
+  const [idea, setIdea] = useState("");
+  const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // A story sent by a host app to adapt (#264, HostRouterBridge): its text
@@ -161,6 +179,24 @@ export const NewStoryPlayPage = () => {
   const cast = draft?.cast || [];
   const part = cast.find((c) => c.playedBy === "user");
   const choosePart = (id: string | undefined) => update({ cast: cast.map((c) => ({ ...c, playedBy: c.id === id ? "user" : c.playedBy === "user" ? undefined : c.playedBy })) });
+
+  const handleWrite = async () => {
+    setWriting(true);
+    setError(null);
+    try {
+      const reply = await dispatch(generateAssistText({ instruction: buildStoryIdeaPrompt({ genre, tone, idea, adult }), purpose: "story-play" })).unwrap();
+      const story = parseStoryIdeaReply(reply);
+      if (!story) throw new Error("The AI didn't write a story. Try again.");
+      setPasted(story.text);
+      if (story.title && !title.trim()) setTitle(story.title);
+      setDraft(null);
+      setCastBefore(undefined);
+    } catch (err: any) {
+      setError(typeof err === "string" ? err : err?.message || "Couldn't write a story.");
+    } finally {
+      setWriting(false);
+    }
+  };
 
   const handleRead = async () => {
     if (!pasted.trim()) return;
@@ -218,6 +254,30 @@ export const NewStoryPlayPage = () => {
       <Header title="New story" subtitle="Paste it, pick your part, play" onBack={() => navigate("/stories")} />
       <div className="flex-1 overflow-auto p-4 md:p-8">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 text-sm">
+          <section aria-label="Write one for me" className="flex flex-col gap-2 rounded-card bg-raised p-3 ring-1 ring-inset ring-border">
+            <span className="text-[13px] font-semibold text-foreground">No story to paste? Have one written</span>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11.5px] text-muted-foreground">Genre</span>
+                <Select aria-label="Genre" value={genre} onChange={(e) => setGenre(e.target.value)}>
+                  {STORY_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+                </Select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11.5px] text-muted-foreground">Tone</span>
+                <Select aria-label="Tone" value={tone} onChange={(e) => setTone(e.target.value)}>
+                  {STORY_TONES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </Select>
+              </label>
+            </div>
+            <TextInput aria-label="Story idea (optional)" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="An idea, if you have one: a lighthouse keeper vanishes..." />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-subtle">It goes in the box below. For an 18+ story, turn on 18+ below first.</span>
+              <Button type="button" size="sm" onClick={() => void handleWrite()} disabled={writing || reading}>
+                <FaMagic size={11} /> {writing ? "Writing..." : "Write a story"}
+              </Button>
+            </div>
+          </section>
           <section className="flex flex-col gap-2">
             <label className="flex flex-col gap-1.5">
               <span className="text-[11.5px] text-muted-foreground">The story</span>

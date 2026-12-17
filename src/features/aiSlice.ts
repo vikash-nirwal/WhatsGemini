@@ -54,7 +54,7 @@ import { ContentBlockedError, ProviderRuntimeConfig } from "./ai/providers/types
 import { backgroundAdapter } from "./ai/backgroundAdapter";
 import { ChatMessage, UsageInfo } from "./ai/types";
 import { RootState } from "../store/store";
-import { SDImageParams, Message, ArtStyle, AdventureChoice, Character, ContentRating, UserProfile, World, DiaryEntry, LocalImageSettings, SceneState, PictureKind, ImageShot } from "../types";
+import { SDImageParams, Message, ArtStyle, AdventureChoice, Character, ContentRating, UserProfile, World, DiaryEntry, LocalImageSettings, SceneState, PictureKind, ImageShot, StoryCastMember } from "../types";
 import { buildBackgroundInstruction } from "./ai/utils/promptComposition";
 import { shotsFor } from "./ai/utils/pictureSeries";
 import { buildDiaryPrompt, cleanDiaryEntry } from "./ai/utils/diary";
@@ -63,7 +63,7 @@ import { insertCompressionSummary, fetchChatById, incrementChatUsage } from "./c
 import { dbService } from "../services/dbService";
 import { runBackgroundCompression } from "./chat/backgroundCompression";
 import { resolveTurnModel } from "./ai/modelResolution";
-import { AppearanceLock, appearanceLocksFor, applyAppearanceLocks } from "./ai/utils/appearanceLock";
+import { AppearanceLock, appearanceLocksFor, applyAppearanceLocks, buildAppearanceLockInstruction } from "./ai/utils/appearanceLock";
 import { insertAdventureCompressionSummary } from "./adventureSlice";
 import { recordReply, ReplyKind } from "./ai/replyLog";
 import { enabledGroups, loadToolSettings } from "./tools/toolSettings";
@@ -1390,10 +1390,14 @@ export const generateAvatarImage = createAsyncThunk(
 // image with reference photos of whichever cast members the narration names,
 // plus the player's persona photos. Saved to the Image Save Directory the
 // same way chat images are, so callers get back local: refs when possible.
+// Whether a story person is named in the narration, as a whole word.
+const namedIn = (text: string, name: string): boolean =>
+  new RegExp(`(^|[^\\p{L}\\p{N}])${name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(text);
+
 export const generateAdventureSceneImage = createAsyncThunk(
   "ai/generateAdventureSceneImage",
   async (
-    { narration, world, cast, persona, artStyle, existingImagePrompt, castEmotions, requestedFocus, includeFullCast }: { narration: string; world?: World; cast: Character[]; persona?: UserProfile; artStyle?: ArtStyle; existingImagePrompt?: string; castEmotions?: Record<number, string>; requestedFocus?: string; includeFullCast?: boolean },
+    { narration, world, cast, persona, artStyle, existingImagePrompt, castEmotions, requestedFocus, includeFullCast, adults, storyCast }: { narration: string; world?: World; cast: Character[]; persona?: UserProfile; artStyle?: ArtStyle; existingImagePrompt?: string; castEmotions?: Record<number, string>; requestedFocus?: string; includeFullCast?: boolean; adults?: boolean; storyCast?: StoryCastMember[] },
     { getState, rejectWithValue }
   ) => {
     try {
@@ -1417,6 +1421,11 @@ export const generateAdventureSceneImage = createAsyncThunk(
 
       // Normally only NPCs the narration names; an explicit request can ask for everyone.
       const presentCast = includeFullCast ? cast : findCastInNarration(narration, cast);
+      // The story's own people (#259) with a look, when they're in the scene
+      // and no card plays them: their look is locked in like a card's.
+      const storyLocks: AppearanceLock[] = (storyCast || [])
+        .filter((m) => !m.playedById && m.look?.trim() && m.name.trim() && (includeFullCast || namedIn(narration, m.name)))
+        .map((m) => ({ name: m.name.trim(), visualTags: m.look!.trim() }));
       const hasReferences = presentCast.some((c) => c.appearanceImages?.length) || Boolean(persona?.avatar || persona?.appearanceImages?.length);
       const sceneTarget = resolveImagePromptTarget({ providerId: imageProviderId, imageModel: imageModelName, sdWebuiModel: settings.sdWebuiModel, hasReference: hasReferences, artStyle: artStyle || DEFAULT_ART_STYLE });
       let imagePrompt = existingImagePrompt;
@@ -1435,7 +1444,7 @@ export const generateAdventureSceneImage = createAsyncThunk(
           stripLeakedBase64(narration), world, presentCast, persona,
           ART_STYLE_CLAUSES[artStyle || DEFAULT_ART_STYLE], settings.imageGenPrompt, sceneTarget,
           { castEmotions, requestedFocus, includeFullCast }
-        );
+        ) + (storyLocks.length ? `\n\n${buildAppearanceLockInstruction(storyLocks)}` : "");
         tagPurpose("picture-prompt");
         const derivation = await chatAdapter.generateOnce(instruction, writerModel, chatConfig);
         trackUsage(derivation.usage, writerId, writerModel);
@@ -1443,7 +1452,7 @@ export const generateAdventureSceneImage = createAsyncThunk(
       }
       if (looksLikePromptRefusal(imagePrompt)) throw new Error(IMAGE_PROMPT_REFUSED_MESSAGE);
       // Each drawn NPC's locked look (#34), guaranteed in the final prompt.
-      imagePrompt = applyAppearanceLocks(imagePrompt, appearanceLocksFor(presentCast), sceneTarget.tags ? "tags" : "sentences");
+      imagePrompt = applyAppearanceLocks(imagePrompt, [...appearanceLocksFor(presentCast), ...storyLocks], sceneTarget.tags ? "tags" : "sentences");
 
       const references: RoomReferenceCharacter[] = presentCast
         .filter((c) => c.appearanceImages && c.appearanceImages.length > 0)
@@ -1460,10 +1469,11 @@ export const generateAdventureSceneImage = createAsyncThunk(
       const result = await generateImage(
         imageProviderId, imageConfig, useSdWebui, imageModelName, imagePrompt,
         useSdWebui ? { width: 768, height: 512 } : {},
-        undefined, solo?.name, imageSafetyFor(settings.safetySettings, allAdults(cast)), undefined, settings.geminiImageSize, "16:9",
+        // A story confirmed adult (#259) counts for "Off for 18+", like a chat of adults.
+        undefined, solo?.name, imageSafetyFor(settings.safetySettings, adults ?? allAdults(cast)), undefined, settings.geminiImageSize, "16:9",
         references.length > 0 ? references : undefined, solo?.localImageSettings, artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), undefined,
         // The cast without photos, and the player, by name.
-        [...presentCast.map((c) => c.name), ...(persona?.name ? [persona.name] : [])]
+        [...presentCast.map((c) => c.name), ...storyLocks.map((l) => l.name), ...(persona?.name ? [persona.name] : [])]
       );
       trackUsage(result.usage, imageProviderId, imageModelName);
 

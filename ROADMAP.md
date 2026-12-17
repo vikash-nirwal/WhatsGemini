@@ -19,8 +19,7 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 **Phase 4: pictures and voice** is built (2026-12-17; see PROGRESS.md). Found already built: the locked look and reference photos for every picture provider but GLM, whose API takes none (#283); the character answering what your photo shows (#285, built as #48); turn-taking calls (#56). Left, if wanted: paid voices counted in the spending limit.
 
-**Phase 5: stories and 18+**
-- #257–#260 below, then **#286 A start screen for stories (S)**: genre, tone, length and limits, then a generated opening and cast.
+**Phase 5: stories and 18+** is built (2026-12-17; see PROGRESS.md).
 
 **Phase 6: cost, speed and control**
 - **#287 Cost per chat and per day (S)**, with a daily cap that warns or moves to the cheap model.
@@ -39,10 +38,6 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 Built on #253–#256 (18+ stories, intensity, intimate beats, limits and tone down; see PROGRESS.md). The user asked for these on 2026-11-08.
 
-- **#257 Stay in this moment (S).** A toggle in the story's menu and progress panel: the narrator holds the current scene and doesn't move toward the next beat (the reminder and `storyChoicesRule` say so), and the beat check is skipped; "Move on" turns it off.
-- **#258 Paths Ahead with a tempo (S).** In an NSFW story with intensity above fade, the choices cover leaning in, slowing down or pulling back, and the plot (`storyChoicesRule`), so there's always a way to steer an intimate scene, not only forward.
-- **#259 Pictures for 18+ stories (M).** A story confirmed adult (#253) counts for "Off for 18+" in `imageSafetyFor`, so its scene pictures work as a chat's do; a short look per story person (`StoryCastMember.look`, editable in `StoryCastEditor`) goes into scene prompts so people look the same from picture to picture. No names to image models, as everywhere (`hideNames`).
-- **#260 Privacy for 18+ stories (S).** NSFW stories follow "show NSFW characters" and blur on the Stories page (`StoryPlayGalleryPage`), discreet mode hides their titles and premises, and "Export as a book" can use a plain title.
 
 ## After that: tools for characters, the rest
 

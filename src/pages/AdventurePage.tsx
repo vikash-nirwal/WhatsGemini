@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { FaAlignLeft, FaTrash, FaGlobe, FaPaperPlane, FaCheckCircle, FaUndo, FaRedo, FaImage, FaSyncAlt, FaTimes, FaPalette, FaBookOpen, FaComments, FaFont, FaShieldAlt, FaCompressArrowsAlt, FaDiceD20, FaListUl, FaBrain, FaBookmark, FaMap, FaFileDownload } from "react-icons/fa";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { deleteAdventure, addAdventureMessage, updateAdventureStatus, incrementAdventureUsage, updateAdventureMessage, updateAdventureRules, removeAdventureCompressionSummary, updateAdventureMemory, insertAdventureCompressionSummary, updateAdventureStoryScript, updateAdventureRating } from "../features/adventureSlice";
-import { BEAT_CHECK_MESSAGES, beatStamp, beatStarts, buildBeatBridgePrompt, buildBeatCheckPrompt, buildNextBeatPrompt, buildStoryReminder, extractBeatTag, isFinished, moveBeat, parseBeatCheckReply } from "../features/chat/storyScript";
+import { BEAT_CHECK_MESSAGES, beatStamp, beatStarts, buildBeatBridgePrompt, buildBeatCheckPrompt, buildNextBeatPrompt, buildStoryReminder, extractBeatTag, isFinished, holdScene, moveBeat, parseBeatCheckReply } from "../features/chat/storyScript";
 import StoryScriptDialog from "src/components/organisms/StoryScriptDialog";
 import { bookFileName, buildBookHtml, buildBookMarkdown } from "../features/chat/storyExport";
 import { WorldMapView } from "src/components/molecules/WorldMapView";
@@ -84,6 +84,7 @@ const AdventurePage = () => {
   // Texting mode (#141), the app's setting: the chat view splits the
   // narrator's turns into texts, like a chat's replies.
   const textingMode = useAppSelector((state) => state.settings.textingMode);
+  const discreetMode = useAppSelector((state) => state.settings.privacy.discreetMode);
   // View mode: novel (storybook) vs chat (bubbles)
   const [viewMode, setViewMode] = useState<"chat" | "novel">(() => {
     try {
@@ -201,6 +202,10 @@ const AdventurePage = () => {
             castEmotions: msg.castEmotions,
             requestedFocus,
             includeFullCast,
+            // An 18+ story (#259): its pictures follow "Off for 18+", and its
+            // own people keep their looks.
+            adults: adventureContentRating(cast, adventure) === "nsfw" || undefined,
+            storyCast: adventure.storyScript?.cast,
             // The saved prompt has its style and casting written into it, so
             // it's only reusable if neither has changed since.
             existingImagePrompt:
@@ -265,7 +270,8 @@ const AdventurePage = () => {
   // helper's check, as in chats: that's what moves the story on by itself.
   const checkBeatReached = useCallback(
     async (content: Message[], script: StoryScript) => {
-      if (!adventure || script.beats.length === 0 || isFinished(script)) return;
+      // A held moment (#257) isn't checked: the story stays put until "Move on".
+      if (!adventure || script.beats.length === 0 || isFinished(script) || script.holding) return;
       try {
         const recent = trimToLatestSummary(content).filter((m) => !m.isSystem).slice(-BEAT_CHECK_MESSAGES);
         const reply = await dispatch(generateAssistText({ instruction: buildBeatCheckPrompt(script, formatTranscript(recent, { userName: playerName, charName: "Narrator" })), background: true, purpose: "beat-check" })).unwrap();
@@ -325,7 +331,7 @@ const AdventurePage = () => {
       const { text, beatDone } = extractBeatTag(withBeatTag);
       const choices = rawChoices.map(parseChoiceCheck);
       const content = await dispatch(addAdventureMessage({ adventureId: adventure.id, message: { role: AI, txt: text, choices, castEmotions, gameState: changed?.state, gameChanges: changed?.changes, ...beatStamp(adventure.storyScript) } })).unwrap();
-      if (beatDone && adventure.storyScript) dispatch(updateAdventureStoryScript({ adventureId: adventure.id, storyScript: moveBeat(adventure.storyScript, 1) }));
+      if (beatDone && adventure.storyScript && !adventure.storyScript.holding) dispatch(updateAdventureStoryScript({ adventureId: adventure.id, storyScript: moveBeat(adventure.storyScript, 1) }));
       else if (adventure.storyScript) void checkBeatReached(content, adventure.storyScript);
       maybeExtractMemory(content);
       if (result.tokenCount || result.costEstimate) {
@@ -576,13 +582,15 @@ const AdventurePage = () => {
 
   // "Export as a book" (#241): the story so far as Markdown or one HTML
   // page, downloaded like a chat's "Export as story".
+  // In discreet mode an 18+ story (#260) exports under a plain title.
   const handleExportBook = (format: "md" | "html") => {
-    const input = { title: adventure.title, premise: script?.premise || adventure.premise, playerName: playerName || "You", script, messages: adventure.content };
+    const plainTitle = discreetMode && adventure.contentRating === "nsfw" && adventure.adultsConfirmed ? "A story" : adventure.title;
+    const input = { title: plainTitle, premise: script?.premise || adventure.premise, playerName: playerName || "You", script, messages: adventure.content };
     const blob = format === "md" ? new Blob([buildBookMarkdown(input)], { type: "text/markdown" }) : new Blob([buildBookHtml(input)], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = bookFileName(adventure.title, format);
+    a.download = bookFileName(plainTitle, format);
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -925,7 +933,7 @@ const AdventurePage = () => {
               <p className="text-xs text-destructive">{error}</p>
             )}
             {script && adventure.content.length > 0 && !isCompleted && (
-              <StoryProgress script={script} onMove={(step) => dispatch(updateAdventureStoryScript({ adventureId: adventure.id, storyScript: moveBeat(script, step) }))} onEdit={() => setStoryOpen(true)} onFinish={generating ? undefined : () => setFinishBeatOpen(true)} />
+              <StoryProgress script={script} onMove={(step) => dispatch(updateAdventureStoryScript({ adventureId: adventure.id, storyScript: moveBeat(script, step) }))} onHold={(holding) => dispatch(updateAdventureStoryScript({ adventureId: adventure.id, storyScript: holdScene(script, holding) }))} onEdit={() => setStoryOpen(true)} onFinish={generating ? undefined : () => setFinishBeatOpen(true)} />
             )}
             <div ref={endRef} />
           </div>

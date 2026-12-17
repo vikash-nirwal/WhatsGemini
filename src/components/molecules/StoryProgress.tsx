@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FaBookOpen, FaCheck, FaChevronUp, FaForward, FaStepBackward } from "react-icons/fa";
+import { FaBookOpen, FaCheck, FaChevronUp, FaForward, FaPause, FaPlay, FaStepBackward } from "react-icons/fa";
 import { cn } from "src/utils/cn";
 import { Button } from "src/components/atoms/button";
 import { StoryScript } from "src/types";
@@ -17,11 +17,14 @@ export const StoryProgress = ({
   onMove,
   onEdit,
   onFinish,
+  onHold,
   finishing = false,
   terminal = false,
 }: {
   script: StoryScript;
   onMove: (step: number) => void;
+  // Stay in this moment (#257) and Move on.
+  onHold?: (holding: boolean) => void;
   onEdit: () => void;
   onFinish?: () => void;
   finishing?: boolean;
@@ -36,7 +39,7 @@ export const StoryProgress = ({
       ? "Following your story script"
       : finished
         ? `All ${total} beats done${script.ending ? ": heading for the ending" : ""}`
-        : `Beat ${current + 1} of ${total}`;
+        : `Beat ${current + 1} of ${total}${script.holding ? ", staying in this moment" : ""}`;
 
   if (!open) {
     return (
@@ -101,7 +104,14 @@ export const StoryProgress = ({
         </ol>
       )}
       <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1 border-t border-border/50 pt-2">
-        <span className="w-full text-[11px] text-subtle sm:mr-auto sm:w-auto">{total > 0 ? "Moves on by itself as the story reaches each beat." : "Every reply stays inside your story."}</span>
+        <span className="w-full text-[11px] text-subtle sm:mr-auto sm:w-auto">
+          {total === 0 ? "Every reply stays inside your story." : script.holding ? "Holding this scene until you move on." : "Moves on by itself as the story reaches each beat."}
+        </span>
+        {onHold && total > 0 && !finished && (
+          <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => onHold(!script.holding)} aria-pressed={Boolean(script.holding)}>
+            {script.holding ? <FaPlay size={10} /> : <FaPause size={10} />} {script.holding ? "Move on" : "Stay in this moment"}
+          </Button>
+        )}
         {total > 0 && (
           <>
             <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => onMove(-1)} disabled={script.currentBeat === 0} aria-label="Previous beat">

@@ -99,6 +99,14 @@ export const StoryCastEditor = ({
               placeholder="Who they are"
               className="text-[13px]"
             />
+            {/* Their look (#259): kept word for word in scene pictures, so they look the same each time. */}
+            <TextInput
+              aria-label={`Look of ${member.name || `story character ${i + 1}`}`}
+              value={member.look || ""}
+              onChange={(e) => patch(member.id, { look: e.target.value || undefined })}
+              placeholder="Look in pictures, e.g. tall, red curly hair, freckles"
+              className="text-[13px]"
+            />
           </li>
         ))}
       </ul>

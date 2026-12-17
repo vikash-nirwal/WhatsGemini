@@ -230,7 +230,7 @@ export const useBackgroundUpdates = ({
     const recent = trimToLatestSummary(allMessages).slice(-NARRATIVE_CONTEXT_MESSAGES);
     try {
       const reply = await dispatch(generateAssistText({
-        instruction: buildReplySuggestionsPrompt(userName, speaker.name, formatTranscript(recent, transcriptNames()), storyChoicesRule(currentChat.storyScript)),
+        instruction: buildReplySuggestionsPrompt(userName, speaker.name, formatTranscript(recent, transcriptNames()), storyChoicesRule(currentChat.storyScript, "suggestions", { tempo: chatContentRating(roomCharacters.length > 0 ? roomCharacters : [speaker]) === "nsfw" && currentChat.intensity !== "fade" })),
         background: true,
       })).unwrap();
       const items = parseReplySuggestions(reply);

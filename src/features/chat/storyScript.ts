@@ -67,10 +67,15 @@ export const beatStarts = (messages: { beat?: number }[]): Set<number> => {
 
 // Moves to another beat: +1 when the current one is done (or skipped), -1
 // to go back. Past the last beat means the story has reached its end.
+// Moving the story on also ends a held moment (#257).
 export const moveBeat = (script: StoryScript, step: number): StoryScript => ({
   ...script,
   currentBeat: Math.max(0, Math.min(script.currentBeat + step, script.beats.length)),
+  holding: undefined,
 });
+
+// Stay in this moment (#257), or move on again.
+export const holdScene = (script: StoryScript, holding: boolean): StoryScript => ({ ...script, holding: holding || undefined });
 
 const MODE_RULES: Record<StoryScript["mode"], string> = {
   strict:
@@ -410,6 +415,11 @@ export const buildStoryReminder = (script: StoryScript | undefined, { adult = fa
   if (isFinished(script)) return `Story: every beat has happened; ${script.ending ? `bring it to its ending: ${script.ending}` : "wrap it up"}.`;
   const beat = script.beats[script.currentBeat];
   const where = `Story: beat ${script.currentBeat + 1} of ${script.beats.length}, "${beat.text}"${beat.details ? ` (${beat.details})` : ""}.`;
+  const heldLine = `${where} The reader asked to stay in this moment: let the current scene play out and linger in it; don't move toward the next beat or end the scene.`;
+  if (script.holding) {
+    const heat = adult ? beatHeatLine(script) : undefined;
+    return heat ? `${heldLine} ${heat}` : heldLine;
+  }
   const reminder = script.mode === "strict"
     ? `${where} This reply stays inside the story and moves the scene toward that beat with the story's own events, people and lines; no new plot, people or twists.`
     : `${where} Keep the scene moving toward it.`;
@@ -429,11 +439,17 @@ export const beatHeatLine = (script: StoryScript): string | undefined => {
 // What the suggested next moves (an adventure's choices, a chat's reply
 // suggestions) must do with the story, so they carry it forward instead of
 // only answering the last message.
-export const storyChoicesRule = (script: StoryScript | undefined, what = "suggestions"): string | undefined => {
-  if (!script || script.beats.length === 0) return undefined;
-  if (isFinished(script)) return `The story has reached its last part: at least one of the ${what} heads for its ending${script.ending ? ` (${script.ending})` : ""}.`;
+// `tempo` (#258): in an 18+ story with intensity above fade, the moves also
+// cover the pace of an intimate scene, so it can be steered, not only pushed on.
+export const storyChoicesRule = (script: StoryScript | undefined, what = "suggestions", { tempo = false }: { tempo?: boolean } = {}): string | undefined => {
+  const tempoLine = tempo
+    ? ` When the scene is intimate or heading that way, the ${what} also cover its pace: one leans in, one slows down or lingers, one pulls back or changes the subject.`
+    : "";
+  if (!script || script.beats.length === 0) return tempo ? tempoLine.trim() : undefined;
+  if (script.holding) return `The reader is staying in this moment: the ${what} keep to the current scene, and none move on to the next event.${tempoLine}`;
+  if (isFinished(script)) return `The story has reached its last part: at least one of the ${what} heads for its ending${script.ending ? ` (${script.ending})` : ""}.${tempoLine}`;
   const beat = script.beats[script.currentBeat];
-  return `The story is heading for its next event: "${beat.text}"${beat.details ? ` (${beat.details})` : ""}. At least one of the ${what} moves straight toward it${script.mode === "strict" ? `, and all of them stay inside the story` : ""}.`;
+  return `The story is heading for its next event: "${beat.text}"${beat.details ? ` (${beat.details})` : ""}. At least one of the ${what} moves straight toward it${script.mode === "strict" ? `, and all of them stay inside the story` : ""}.${tempoLine}`;
 };
 
 // "Finish this beat": the rest of the current beat written out, from what

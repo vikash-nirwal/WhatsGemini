@@ -1,4 +1,4 @@
-import { applyCastRenames, beatHeatLine, beatRange, buildBeatBridgePrompt, buildStoryReminder, storyChoicesRule, beatStamp, beatStarts, beatsMissingDetails, buildBeatCheckPrompt, buildFillDetailsPrompt, buildNextBeatPrompt, buildResplitPrompt, buildScriptDraftPrompt, keepSource, parseFillDetails, parseResplit, STORY_SOURCE_MAX, buildStoryScriptSection, cleanScript, emptyScript, extractBeatTag, makeBeat, makeCastMember, moveBeat, parseBeatCheckReply, parseScriptDraft, renameInText, stripStreamingBeatTag, unplayedVoices } from "./storyScript";
+import { applyCastRenames, beatHeatLine, beatRange, buildBeatBridgePrompt, buildStoryReminder, storyChoicesRule, beatStamp, beatStarts, beatsMissingDetails, buildBeatCheckPrompt, buildFillDetailsPrompt, buildNextBeatPrompt, buildResplitPrompt, buildScriptDraftPrompt, keepSource, parseFillDetails, parseResplit, STORY_SOURCE_MAX, buildStoryScriptSection, cleanScript, emptyScript, extractBeatTag, makeBeat, makeCastMember, moveBeat, holdScene, parseBeatCheckReply, parseScriptDraft, renameInText, stripStreamingBeatTag, unplayedVoices } from "./storyScript";
 import { StoryScript } from "../../types";
 
 const script = (overrides: Partial<StoryScript> = {}): StoryScript => ({
@@ -413,5 +413,22 @@ describe("reading a story as 18+ (#262)", () => {
   it("keeps the intimate marks the reading gives", () => {
     const draft = parseScriptDraft(JSON.stringify({ premise: "A ball.", beats: [{ beat: "They meet.", events: "A dance.", intimate: false }, { beat: "The night after.", intimate: true }, "Morning."] }))!;
     expect(draft.beats.map((b) => Boolean(b.intimate))).toEqual([false, true, false]);
+  });
+});
+
+describe("stay in this moment and tempo (#257, #258)", () => {
+  const s = { ...emptyScript(), beats: [makeBeat("They meet."), makeBeat("They part.")], mode: "strict" as const, currentBeat: 0 };
+  it("a held scene lingers, keeps its suggestions in the scene, and moving on lets go", () => {
+    const held = holdScene(s, true);
+    expect(buildStoryReminder(held)).toContain("stay in this moment");
+    expect(buildStoryReminder(held)).not.toContain("moves the scene toward");
+    expect(storyChoicesRule(held)).toContain("keep to the current scene");
+    expect(moveBeat(held, 1).holding).toBeUndefined();
+    expect(holdScene(held, false).holding).toBeUndefined();
+  });
+  it("tempo adds leaning in, slowing down and pulling back", () => {
+    expect(storyChoicesRule(s, "choices", { tempo: true })).toContain("one leans in, one slows down or lingers, one pulls back");
+    expect(storyChoicesRule(s, "choices")).not.toContain("leans in");
+    expect(storyChoicesRule(undefined, "suggestions", { tempo: true })).toContain("leans in");
   });
 });

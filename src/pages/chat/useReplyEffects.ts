@@ -9,7 +9,7 @@ import { formatTranscript, TranscriptNames } from "../../features/ai/utils/chatH
 import { trimToLatestSummary } from "../../features/ai/utils/transcript";
 import { NARRATIVE_CONTEXT_MESSAGES, parseReplySuggestions } from "../../features/ai/utils/narrativeTools";
 import { buildNarrationPrompt, buildWhoRepliesPrompt, cleanNarration, MAX_CHAIN, parseWhoReplies } from "../../features/ai/utils/roomTurns";
-import { BEAT_CHECK_MESSAGES, buildBeatCheckPrompt, isFinished, moveBeat, parseBeatCheckReply } from "../../features/chat/storyScript";
+import { BEAT_CHECK_MESSAGES, buildBeatCheckPrompt, isFinished, moveBeat, holdScene, parseBeatCheckReply } from "../../features/chat/storyScript";
 import { findQuotedMessage, quoteTextOf } from "../../features/chat/replyQuotes";
 import { buildPollVotesPrompt, castYourVote, parsePollVotes } from "../../features/chat/groupLife";
 import { renameGroupChat } from "../../features/chatSlice";
@@ -76,11 +76,15 @@ export const useReplyEffects = ({
   const moveStoryBeat = (step: number) => {
     if (currentChat?.storyScript) saveStoryScript(moveBeat(currentChat.storyScript, step));
   };
+  const holdStoryBeat = (holding: boolean) => {
+    if (currentChat?.storyScript) saveStoryScript(holdScene(currentChat.storyScript, holding));
+  };
   const checkBeatReached = async (allMessages: Message[]) => {
     const script = currentChat?.storyScript;
     const last = allMessages[allMessages.length - 1];
     // Only for a reply written for the current beat, the one the check asks about.
-    if (!chatIdNum || !script || script.beats.length === 0 || isFinished(script) || last?.role !== AI || last.beat !== script.currentBeat + 1) return;
+    // A held moment (#257) isn't checked: the story stays put until "Move on".
+    if (!chatIdNum || !script || script.beats.length === 0 || isFinished(script) || script.holding || last?.role !== AI || last.beat !== script.currentBeat + 1) return;
     try {
       const recent = trimToLatestSummary(allMessages).filter((m) => !m.isSystem).slice(-BEAT_CHECK_MESSAGES);
       const reply = await dispatch(generateAssistText({ instruction: buildBeatCheckPrompt(script, formatTranscript(recent, transcriptNames())), background: true })).unwrap();
@@ -191,7 +195,7 @@ export const useReplyEffects = ({
     void dispatch(updateChatMessage({ chatId: chatIdNum, messageId: msg.id, patch: { poll: castYourVote(msg.poll, option, Date.now()) } }));
   };
   const advanceStoryIfDone = (payload: { beatDone?: boolean } | undefined, allMessages?: Message[]) => {
-    if (payload?.beatDone) moveStoryBeat(1);
+    if (payload?.beatDone && !currentChat?.storyScript?.holding) moveStoryBeat(1);
     else if (allMessages) void checkBeatReached(allMessages);
   };
 
@@ -426,6 +430,7 @@ export const useReplyEffects = ({
   return {
     saveStoryScript,
     moveStoryBeat,
+    holdStoryBeat,
     advanceStoryIfDone,
     applyReplyQuote,
     markViewOnce,
