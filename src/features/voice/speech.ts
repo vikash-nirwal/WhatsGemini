@@ -1,6 +1,7 @@
 import { CharacterVoice } from "../../types";
 import { extractEmotionTag } from "../ai/utils/emotionUtils";
 import { stripStreamingTags } from "../ai/utils/messageTags";
+import { fetchCloudSpeech, usesCloudVoice } from "./cloudSpeech";
 
 // Text-to-speech (#12) with the browser's own Web Speech API: free, no key,
 // no server, and on most systems the voices work offline. Everything here
@@ -139,9 +140,16 @@ export const subscribeSpeaking = (listener: () => void): (() => void) => {
 
 export const getSpeakingState = (): SpeakingState | null => state;
 
+// The paid voice playing now (#284), if any.
+let audio: HTMLAudioElement | null = null;
+
 export const stopSpeaking = () => {
   generation++;
   getSynth()?.cancel();
+  if (audio) {
+    audio.pause();
+    audio = null;
+  }
   if (state) setState(null);
 };
 
@@ -176,12 +184,49 @@ export const moodTone = (voice: CharacterVoice | undefined, emotion?: string): {
 // whatever was playing. Returns false when there's nothing to say or no
 // speech in this browser. `emotion` is the reply's mood, for #76.
 export const speak = (key: string, spokenText: string, voice?: CharacterVoice, voices?: SpeechSynthesisVoice[], emotion?: string): boolean => {
-  const synth = getSynth();
   stopSpeaking();
+  if (!spokenText.trim()) return false;
+  // A paid voice (#284): fetched, then played; the browser's voice reads it
+  // instead if the call or the playback fails.
+  if (usesCloudVoice(voice)) {
+    const mine = ++generation;
+    setState({ key, startedAt: Date.now(), durationMs: estimateSpeechSeconds(spokenText) * 1000, spokenChars: 0, totalChars: spokenText.length });
+    const fallback = (err: unknown) => {
+      if (mine !== generation) return;
+      console.warn("Paid voice failed, using the browser's:", err);
+      if (!speakWithBrowser(key, spokenText, voice, voices, emotion, mine)) setState(null);
+    };
+    fetchCloudSpeech(spokenText, voice, emotion)
+      .then((url) => {
+        if (mine !== generation) return;
+        const player = new Audio(url);
+        audio = player;
+        player.onloadedmetadata = () => {
+          if (mine === generation && state && Number.isFinite(player.duration)) setState({ ...state, startedAt: Date.now(), durationMs: player.duration * 1000 });
+        };
+        player.ontimeupdate = () => {
+          if (mine === generation && state && player.duration) setState({ ...state, spokenChars: Math.round((player.currentTime / player.duration) * state.totalChars) });
+        };
+        player.onended = () => {
+          if (mine !== generation) return;
+          audio = null;
+          setState(null);
+        };
+        player.onerror = () => fallback(new Error("Couldn't play the audio"));
+        return player.play();
+      })
+      .catch(fallback);
+    return true;
+  }
+  const mine = ++generation;
+  return speakWithBrowser(key, spokenText, voice, voices, emotion, mine);
+};
+
+// The browser's own voice, for generation `mine`.
+const speakWithBrowser = (key: string, spokenText: string, voice: CharacterVoice | undefined, voices: SpeechSynthesisVoice[] | undefined, emotion: string | undefined, mine: number): boolean => {
+  const synth = getSynth();
   const chunks = splitForSpeech(spokenText);
   if (!synth || chunks.length === 0) return false;
-
-  const mine = ++generation;
   const { rate, pitch } = moodTone(voice, emotion);
   const chosen = pickVoice(voices ?? synth.getVoices(), voice);
   const totalChars = chunks.reduce((n, c) => n + c.length + 1, 0);

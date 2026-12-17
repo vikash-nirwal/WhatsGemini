@@ -7,6 +7,7 @@ import ToggleSwitch from "src/components/atoms/ToggleSwitch";
 import { CharacterVoice, VoiceNoteFrequency } from "src/types";
 import { DEFAULT_PITCH, DEFAULT_RATE, isSpeechSupported, speak, stopSpeaking } from "src/features/voice/speech";
 import { useSpeakingFor, useVoices } from "src/features/voice/useSpeech";
+import CloudVoicePicker from "./CloudVoicePicker";
 
 interface VoiceSectionProps {
   name: string;
@@ -36,6 +37,11 @@ export const cleanVoice = (voice: CharacterVoice | undefined): CharacterVoice | 
   if (voice.pitch != null && voice.pitch !== DEFAULT_PITCH) cleaned.pitch = voice.pitch;
   if (voice.voiceNotes && voice.voiceNotes !== "off") cleaned.voiceNotes = voice.voiceNotes;
   if (voice.flatTone) cleaned.flatTone = true;
+  if (voice.engine && voice.engine !== "browser") {
+    cleaned.engine = voice.engine;
+    if (voice.cloudVoiceId) cleaned.cloudVoiceId = voice.cloudVoiceId;
+    if (voice.cloudVoiceName) cleaned.cloudVoiceName = voice.cloudVoiceName;
+  }
   return Object.keys(cleaned).length > 0 ? cleaned : undefined;
 };
 
@@ -77,7 +83,7 @@ const VoiceSection: React.FC<VoiceSectionProps> = ({ name, value, onChange }) =>
   };
 
   const summary = [
-    voice.voiceName || "Browser default",
+    voice.engine === "openai" ? `OpenAI ${voice.cloudVoiceId || "coral"}` : voice.engine === "elevenlabs" ? `ElevenLabs ${voice.cloudVoiceName || ""}`.trim() : voice.voiceName || "Browser default",
     `voice notes ${voice.voiceNotes && voice.voiceNotes !== "off" ? voice.voiceNotes : "off"}`,
   ].join(", ");
 
@@ -90,6 +96,7 @@ const VoiceSection: React.FC<VoiceSectionProps> = ({ name, value, onChange }) =>
       </summary>
 
       <div className="mt-4 flex flex-col gap-4 max-w-sm">
+        <CloudVoicePicker voice={voice} update={update} />
         {!supported ? (
           <p className="text-xs text-muted-foreground">
             This browser can't read text aloud, so "Read aloud" and voice notes won't play here. The settings below still apply on your other devices.
@@ -140,7 +147,7 @@ const VoiceSection: React.FC<VoiceSectionProps> = ({ name, value, onChange }) =>
         />
 
         <div>
-          <Button type="button" variant="outline" size="sm" onClick={preview} disabled={!supported}>
+          <Button type="button" variant="outline" size="sm" onClick={preview} disabled={!supported && !voice.engine}>
             {previewing ? <FaStop size={10} /> : <FaPlay size={10} />} {previewing ? "Stop" : "Preview"}
           </Button>
         </div>

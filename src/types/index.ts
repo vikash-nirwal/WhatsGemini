@@ -782,7 +782,15 @@ export interface CharacterVoice {
   pitch?: number; // 0-2, 1 when unset
   voiceNotes?: VoiceNoteFrequency; // "off" when unset
   flatTone?: boolean; // #76: don't change rate and pitch with the reply's mood
+  // Paid voices (#284): read by OpenAI or ElevenLabs instead of the
+  // browser, with the user's own key. The browser voice above stays as the
+  // fallback when the call fails.
+  engine?: VoiceEngine; // "browser" when unset
+  cloudVoiceId?: string; // OpenAI's voice name, or ElevenLabs' voice id
+  cloudVoiceName?: string; // for display
 }
+
+export type VoiceEngine = "browser" | "openai" | "elevenlabs";
 
 // What a long-term memory fact is about.
 export type MemoryCategory = "user" | "relationship" | "story";

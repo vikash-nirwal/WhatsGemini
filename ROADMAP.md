@@ -17,10 +17,7 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 **Phase 3: memory and continuity** is built (2026-12-17; see PROGRESS.md). Left for later, if wanted: a check of new facts against old ones before they're saved, rather than after.
 
-**Phase 4: pictures and voice**
-- **#283 The same face every time (M).** A locked reference look per character used by every picture provider; with #259.
-- **#284 Better voices (M).** Optional paid voices (ElevenLabs, OpenAI) and a turn-taking voice-call mode.
-- **#285 Reacting to your photos (S).** The character answers what a photo you send shows.
+**Phase 4: pictures and voice** is built (2026-12-17; see PROGRESS.md). Found already built: the locked look and reference photos for every picture provider but GLM, whose API takes none (#283); the character answering what your photo shows (#285, built as #48); turn-taking calls (#56). Left, if wanted: paid voices counted in the spending limit.
 
 **Phase 5: stories and 18+**
 - #257–#260 below, then **#286 A start screen for stories (S)**: genre, tone, length and limits, then a generated opening and cast.
