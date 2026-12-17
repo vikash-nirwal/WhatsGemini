@@ -1,8 +1,8 @@
 {
   "files": {
     "main.css": "/WhatsGemini/static/css/main.89159540.css",
-    "main.js": "/WhatsGemini/static/js/main.2bf9ca25.js",
-    "static/js/4713.b7a1912b.chunk.js": "/WhatsGemini/static/js/4713.b7a1912b.chunk.js",
+    "main.js": "/WhatsGemini/static/js/main.e750383e.js",
+    "static/js/4713.e9523dde.chunk.js": "/WhatsGemini/static/js/4713.e9523dde.chunk.js",
     "static/js/3220.ef79453b.chunk.js": "/WhatsGemini/static/js/3220.ef79453b.chunk.js",
     "static/js/4067.157b6955.chunk.js": "/WhatsGemini/static/js/4067.157b6955.chunk.js",
     "static/js/1358.5058bb6d.chunk.js": "/WhatsGemini/static/js/1358.5058bb6d.chunk.js",
@@ -13,12 +13,12 @@
     "static/js/4370.cbb253de.chunk.js": "/WhatsGemini/static/js/4370.cbb253de.chunk.js",
     "static/js/2663.5df7ca21.chunk.js": "/WhatsGemini/static/js/2663.5df7ca21.chunk.js",
     "static/js/1150.d0e91b5d.chunk.js": "/WhatsGemini/static/js/1150.d0e91b5d.chunk.js",
-    "static/js/2501.03fd409a.chunk.js": "/WhatsGemini/static/js/2501.03fd409a.chunk.js",
+    "static/js/2501.cd7b89c7.chunk.js": "/WhatsGemini/static/js/2501.cd7b89c7.chunk.js",
     "static/js/9215.cf6c2cc0.chunk.js": "/WhatsGemini/static/js/9215.cf6c2cc0.chunk.js",
     "static/js/7541.a18075f3.chunk.js": "/WhatsGemini/static/js/7541.a18075f3.chunk.js",
     "static/js/3328.5d005ef7.chunk.js": "/WhatsGemini/static/js/3328.5d005ef7.chunk.js",
     "static/js/6567.4ac1c269.chunk.js": "/WhatsGemini/static/js/6567.4ac1c269.chunk.js",
-    "static/js/9693.84366cf4.chunk.js": "/WhatsGemini/static/js/9693.84366cf4.chunk.js",
+    "static/js/9693.781f917b.chunk.js": "/WhatsGemini/static/js/9693.781f917b.chunk.js",
     "static/js/4352.e8cc97d8.chunk.js": "/WhatsGemini/static/js/4352.e8cc97d8.chunk.js",
     "static/js/5123.88c71a00.chunk.js": "/WhatsGemini/static/js/5123.88c71a00.chunk.js",
     "static/js/347.8d78a370.chunk.js": "/WhatsGemini/static/js/347.8d78a370.chunk.js",
@@ -321,8 +321,8 @@
     "service-worker.js": "/WhatsGemini/service-worker.js",
     "index.html": "/WhatsGemini/index.html",
     "main.89159540.css.map": "/WhatsGemini/static/css/main.89159540.css.map",
-    "main.2bf9ca25.js.map": "/WhatsGemini/static/js/main.2bf9ca25.js.map",
-    "4713.b7a1912b.chunk.js.map": "/WhatsGemini/static/js/4713.b7a1912b.chunk.js.map",
+    "main.e750383e.js.map": "/WhatsGemini/static/js/main.e750383e.js.map",
+    "4713.e9523dde.chunk.js.map": "/WhatsGemini/static/js/4713.e9523dde.chunk.js.map",
     "3220.ef79453b.chunk.js.map": "/WhatsGemini/static/js/3220.ef79453b.chunk.js.map",
     "4067.157b6955.chunk.js.map": "/WhatsGemini/static/js/4067.157b6955.chunk.js.map",
     "1358.5058bb6d.chunk.js.map": "/WhatsGemini/static/js/1358.5058bb6d.chunk.js.map",
@@ -333,12 +333,12 @@
     "4370.cbb253de.chunk.js.map": "/WhatsGemini/static/js/4370.cbb253de.chunk.js.map",
     "2663.5df7ca21.chunk.js.map": "/WhatsGemini/static/js/2663.5df7ca21.chunk.js.map",
     "1150.d0e91b5d.chunk.js.map": "/WhatsGemini/static/js/1150.d0e91b5d.chunk.js.map",
-    "2501.03fd409a.chunk.js.map": "/WhatsGemini/static/js/2501.03fd409a.chunk.js.map",
+    "2501.cd7b89c7.chunk.js.map": "/WhatsGemini/static/js/2501.cd7b89c7.chunk.js.map",
     "9215.cf6c2cc0.chunk.js.map": "/WhatsGemini/static/js/9215.cf6c2cc0.chunk.js.map",
     "7541.a18075f3.chunk.js.map": "/WhatsGemini/static/js/7541.a18075f3.chunk.js.map",
     "3328.5d005ef7.chunk.js.map": "/WhatsGemini/static/js/3328.5d005ef7.chunk.js.map",
     "6567.4ac1c269.chunk.js.map": "/WhatsGemini/static/js/6567.4ac1c269.chunk.js.map",
-    "9693.84366cf4.chunk.js.map": "/WhatsGemini/static/js/9693.84366cf4.chunk.js.map",
+    "9693.781f917b.chunk.js.map": "/WhatsGemini/static/js/9693.781f917b.chunk.js.map",
     "4352.e8cc97d8.chunk.js.map": "/WhatsGemini/static/js/4352.e8cc97d8.chunk.js.map",
     "5123.88c71a00.chunk.js.map": "/WhatsGemini/static/js/5123.88c71a00.chunk.js.map",
     "347.8d78a370.chunk.js.map": "/WhatsGemini/static/js/347.8d78a370.chunk.js.map",
@@ -641,6 +641,6 @@
   },
   "entrypoints": [
     "static/css/main.89159540.css",
-    "static/js/main.2bf9ca25.js"
+    "static/js/main.e750383e.js"
   ]
 }
