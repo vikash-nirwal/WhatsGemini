@@ -64,6 +64,7 @@ import {
   DEFAULT_ROLEPLAY_STYLE,
   LS_HELPER_PROVIDER,
   LS_HELPER_MODEL,
+  LS_JOB_MODELS,
   LS_PICTURE_PROMPT_PROVIDER,
   LS_PICTURE_PROMPT_MODEL,
   LS_SHOW_NSFW_CHARACTERS,
@@ -133,6 +134,10 @@ export interface SettingsState {
   // extraction, history compression). "" = use the main chat model.
   helperProvider: string;
   helperModel: string;
+  // Models per job (#288): which model does memory, summaries and the other
+  // helper work. Unset = the background model (the chat model's cheaper one
+  // when no background model is set), as before.
+  jobModels: JobModels;
   // Optional model that writes chat pictures' prompts from a short brief of
   // the scene (sceneBrief.ts) instead of the chat model reading the whole
   // chat. "" = the chat model, as before; "helper" = the background model.
@@ -192,6 +197,7 @@ const initialState: SettingsState = {
   roleplayStyle: { ...DEFAULT_ROLEPLAY_STYLE, ...getStoredValue<Partial<RoleplayStyle>>(LS_ROLEPLAY_STYLE, {}) },
   helperProvider: localStorage.getItem(LS_HELPER_PROVIDER) || "",
   helperModel: localStorage.getItem(LS_HELPER_MODEL) || "",
+  jobModels: getStoredValue<JobModels>(LS_JOB_MODELS, {}),
   picturePromptProvider: localStorage.getItem(LS_PICTURE_PROMPT_PROVIDER) || "",
   picturePromptModel: localStorage.getItem(LS_PICTURE_PROMPT_MODEL) || "",
   showNsfwCharacters: localStorage.getItem(LS_SHOW_NSFW_CHARACTERS) !== "false",
@@ -210,13 +216,18 @@ const initialState: SettingsState = {
   recapAfterDays: getStoredValue<number>(LS_RECAP_AFTER_DAYS, 3),
 };
 
+// Background jobs and the model each uses (#288).
+export type HelperJob = "memory" | "summaries" | "helpers";
+export type JobModelChoice = "background" | "chat";
+export type JobModels = Partial<Record<HelperJob, JobModelChoice>>;
+
 // Settings that backups carry as fields (2026-12-17): providers, models,
 // the picture setup, addresses and privacy, which the older per-key export
 // left out. Never API keys or the PIN, which aren't in this state at all.
 export const BACKUP_FIELDS = [
   "chatProvider", "imageProvider", "ollamaBaseUrl", "imageModel", "videoModel", "imageGenPrompt",
   "useSdWebui", "sdWebuiApiUrl", "sdWebuiBatchSize", "sdWebuiRefMode", "sdWebuiDenoising", "sdWebuiControlnetModel", "sdWebuiModel",
-  "helperProvider", "helperModel", "picturePromptProvider", "picturePromptModel",
+  "helperProvider", "helperModel", "jobModels", "picturePromptProvider", "picturePromptModel",
   "showNsfwCharacters", "privacy", "geminiImageSize",
 ] as const satisfies readonly (keyof SettingsState)[];
 export const BACKUP_SETTINGS_KEY = "settings_fields";
@@ -351,6 +362,10 @@ const settingsSlice = createSlice({
       state.helperProvider = action.payload.provider;
       state.helperModel = action.payload.model;
     },
+    setJobModel: (state, action: PayloadAction<{ job: HelperJob; model: JobModelChoice }>) => {
+      if (action.payload.model === "background") delete state.jobModels[action.payload.job];
+      else state.jobModels = { ...state.jobModels, [action.payload.job]: action.payload.model };
+    },
     setPicturePromptModel: (state, action: PayloadAction<{ provider: string; model: string }>) => {
       state.picturePromptProvider = action.payload.provider;
       state.picturePromptModel = action.payload.model;
@@ -427,6 +442,7 @@ export const {
   setSamplers,
   setRoleplayStyle,
   setHelperModel,
+  setJobModel,
   setPicturePromptModel,
   setShowNsfwCharacters,
   setPrivacy,

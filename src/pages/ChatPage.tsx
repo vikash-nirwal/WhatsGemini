@@ -735,13 +735,20 @@ const ChatPage = () => {
   // the room's context in a group chat, then the same trimming and protected
   // messages generateAIResponse applies - it used to skip the room parts and
   // under-count group chats.
-  const contextTokenEstimate = useMemo(() => {
+  // What fills it (#289): the parts, for the context ring's details.
+  const contextParts = useMemo(() => {
     const speaker = resolveNextSpeaker(roomCharacters, messages, unavailableIds) || characterData;
     const turn = speaker ? turnContextFor(messages, speaker, undefined, replyLengthLimit) : buildTurnContext(messages, speaker, undefined, replyLengthLimit, activePersona, undefined, scene);
     const effectiveHistory = truncateHistory([...turn.history], maxChatLength, turn.protectedCount);
-    return estimateTokens(turn.systemInstruction) + estimateTokens(turn.postHistoryNote) + estimateHistoryTokens(effectiveHistory.map((m) => m.text));
+    const history = effectiveHistory.filter((m) => m.text);
+    return [
+      { label: "Character, memory and notes", tokens: estimateTokens(turn.systemInstruction) },
+      { label: `Chat history (${history.length} ${history.length === 1 ? "message" : "messages"})`, tokens: estimateHistoryTokens(effectiveHistory.map((m) => m.text)) },
+      { label: "Reminder after the chat", tokens: estimateTokens(turn.postHistoryNote) },
+    ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [characterData, roomCharacters, replyLengthLimit, messages, maxChatLength, activePersona, currentChat?.authorNote, currentChat?.worldTags, currentChat?.hardLimits, currentChat?.intensity, currentChat?.memory, currentChat?.pinnedMemory, currentChat?.memoryScope, currentChat?.scenario, unavailableIds, roleplayStyle]);
+  const contextTokenEstimate = contextParts.reduce((sum, p) => sum + p.tokens, 0);
   // The window of the model this chat's character actually replies with (#32).
   const maxContextTokens = useMemo(() => {
     const turn = resolveTurnModel({ chatProvider, selectedModel, temperature: 0, samplers: {} }, characterData);
@@ -3204,6 +3211,7 @@ const ChatPage = () => {
           // A group's composer names the group, not its first member (#151).
           characterName={isRoom ? "the group" : characterData?.name || character}
           contextTokens={contextTokenEstimate}
+          contextParts={contextParts}
           maxContextTokens={maxContextTokens}
           totalChatTokens={currentChat?.totalTokensUsed}
           totalChatCost={currentChat?.totalCostEstimate}

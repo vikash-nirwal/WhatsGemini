@@ -57,6 +57,7 @@ interface MessageInputProps {
   // drive the live pre-send budget bar below, updated as the draft grows.
   contextTokens?: number;
   maxContextTokens?: number;
+  contextParts?: { label: string; tokens: number }[]; // what fills the context (#289)
   // Running real-usage totals for this chat's whole lifetime (persisted on
   // the Chat record) - keeps growing across turns and compressions, unlike
   // tokenCount/costEstimate above which reset to just the latest turn.
@@ -84,7 +85,7 @@ const ASCII_BAR_CELLS = 40;
 // speaks up near the limit: neutral below 60% of the model's context,
 // amber from 60% (with the percentage beside it), red from 85%. Tapping it
 // shows the numbers and the chat's token cost.
-const BudgetRing = ({ used, max, open, onToggle, details }: { used: number; max: number; open: boolean; onToggle: () => void; details: React.ReactNode }) => {
+const BudgetRing = ({ used, max, open, onToggle, details, parts }: { used: number; max: number; open: boolean; onToggle: () => void; details: React.ReactNode; parts?: { label: string; tokens: number }[] }) => {
   const ratio = Math.min(used / max, 1);
   const percent = Math.round(ratio * 100);
   const circumference = 2 * Math.PI * 9;
@@ -128,6 +129,16 @@ const BudgetRing = ({ used, max, open, onToggle, details }: { used: number; max:
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken">
             <div className={cn("h-full rounded-full bg-current", tone)} style={{ width: `${percent}%` }} />
           </div>
+          {parts && parts.some((p) => p.tokens > 0) && (
+            <ul aria-label="What fills the context" className="mt-2 flex flex-col gap-0.5">
+              {parts.filter((p) => p.tokens > 0).map((p) => (
+                <li key={p.label} className="flex justify-between gap-2">
+                  <span>{p.label}</span>
+                  <span className="tabular-nums text-foreground">{formatTokenCount(p.tokens)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {details && <p className="mt-2 leading-[18px]">{details}</p>}
         </div>
       )}
@@ -155,6 +166,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
   userName,
   contextTokens = 0,
   maxContextTokens = 0,
+  contextParts,
   totalChatTokens = 0,
   totalChatCost = 0,
   roomCharacters,
@@ -1341,6 +1353,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
             max={maxContextTokens}
             open={budgetOpen}
             onToggle={() => setBudgetOpen((v) => !v)}
+            parts={contextParts ? [...contextParts, ...(draftTokens > 0 ? [{ label: "Your message so far", tokens: draftTokens }] : [])] : undefined}
             details={(tokenCount > 0 || totalChatTokens > 0) ? costLine : null}
           />
         )}

@@ -1,4 +1,6 @@
 import { tagPurpose } from "./spending/tokenUsage";
+import { repliesGoCheap } from "./spending/spending";
+import type { HelperJob } from "./settingsSlice";
 import { extractInvite } from "./chat/invites";
 import { buildToneRewritePrompt, cleanToneRewrite, looksBlocked } from "./ai/utils/imageTone";
 import { buildWorldBrief, withWorldBrief } from "./world/worldBrief";
@@ -196,8 +198,11 @@ const resolveProviderConfig = async (providerId: string, requiresBaseUrl: boolea
 // `notes` (2026-12-17): summaries, recaps and memory are framed as
 // continuity notes on the user's story under the chat's content rule
 // (buildBackgroundInstruction); undefined `rating` means no rule.
-const resolveHelperCall = async (settings: RootState["settings"], { cheap = false, notes = false, rating }: { cheap?: boolean; notes?: boolean; rating?: ContentRating } = {}) => {
-  const useHelper = Boolean(settings.helperProvider && settings.helperModel && CHAT_PROVIDERS[settings.helperProvider]);
+const resolveHelperCall = async (settings: RootState["settings"], { cheap = false, notes = false, rating, job }: { cheap?: boolean; notes?: boolean; rating?: ContentRating; job?: HelperJob } = {}) => {
+  // Models per job (#288): a job set to "chat" uses the chat model as it is.
+  const onChat = Boolean(job && settings.jobModels?.[job] === "chat");
+  if (onChat) cheap = false;
+  const useHelper = !onChat && Boolean(settings.helperProvider && settings.helperModel && CHAT_PROVIDERS[settings.helperProvider]);
   const providerId = useHelper ? settings.helperProvider : settings.chatProvider;
   const base = CHAT_PROVIDERS[providerId] || CHAT_PROVIDERS.gemini;
   const config = await resolveProviderConfig(providerId, base.capabilities.requiresBaseUrl);
@@ -276,6 +281,15 @@ const eitherSignal = (a: AbortSignal, b: AbortSignal): AbortSignal => {
   return both.signal;
 };
 
+// The reply model once the daily cap says to save (#287): the background
+// model when one is set, else the provider's cheap model, else unchanged.
+const cheaperForCap = <T extends { provider: string; model: string }>(settings: RootState["settings"], turn: T, media: boolean): T => {
+  if (media || !repliesGoCheap()) return turn;
+  if (settings.helperProvider && settings.helperModel && CHAT_PROVIDERS[settings.helperProvider]) return { ...turn, provider: settings.helperProvider, model: settings.helperModel };
+  const cheap = CHEAP_BACKGROUND_MODELS[turn.provider];
+  return cheap ? { ...turn, model: cheap } : turn;
+};
+
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
   async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
@@ -294,7 +308,9 @@ export const generateAIResponse = createAsyncThunk(
 
       // The replying character's own model settings (#32), falling back to
       // the app's text model settings for anything it doesn't set.
-      const turnModel = resolveTurnModel(settings, { modelOverride });
+      // Over the daily cap set to "move to the cheaper model" (#287): text
+      // replies use the background model, or the provider's cheap one.
+      const turnModel = cheaperForCap(settings, resolveTurnModel(settings, { modelOverride }), isImageRequest || isVideoRequest);
       const chatProviderId = turnModel.provider;
       const chatAdapter = CHAT_PROVIDERS[chatProviderId] || CHAT_PROVIDERS.gemini;
       const chatConfig = await resolveProviderConfig(chatProviderId, chatAdapter.capabilities.requiresBaseUrl);
@@ -976,7 +992,7 @@ const runAutoCompression = async (
 ): Promise<{ messages: Message[]; tokens: number; cost: number; error?: string }> => {
   try {
     if (settings.compressThreshold <= 0 && settings.historyKeepTokens <= 0) return { messages, tokens: 0, cost: 0 };
-    const helper = await resolveHelperCall(settings, { cheap: true, notes: true, rating });
+    const helper = await resolveHelperCall(settings, { job: "summaries", cheap: true, notes: true, rating });
 
     const result = await buildAutoCompressedMessages(helper.adapter, helper.config, helper.model, messages, settings.compressThreshold, names, settings.historyKeepTokens);
     // `error` lets the caller tell the user compression is failing (e.g. a
@@ -1029,7 +1045,7 @@ export const compressChatInBackground = createAsyncThunk(
     const outcome = await runBackgroundCompression(chatId, {
       read: async () => (await dbService.getChatById(chatId)).content,
       summarise: async (messages) => {
-        const helper = await resolveHelperCall(settings, { cheap: true, notes: true, rating: contentRating });
+        const helper = await resolveHelperCall(settings, { job: "summaries", cheap: true, notes: true, rating: contentRating });
         const result = await buildAutoCompressedMessages(helper.adapter, helper.config, helper.model, messages, settings.compressThreshold, names, settings.historyKeepTokens);
         return { ...result, pricing: getModelPricing(helper.providerId, helper.model) };
       },
@@ -1068,7 +1084,7 @@ export const compressChatHistory = createAsyncThunk(
   "ai/compressHistory",
   async ({ messages, names, contentRating }: { messages: Message[]; names?: TranscriptNames; contentRating?: ContentRating }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true, notes: true, rating: contentRating });
+      const helper = await resolveHelperCall((getState() as RootState).settings, { job: "summaries", cheap: true, notes: true, rating: contentRating });
       return await performChatCompression(helper.adapter, helper.config, helper.providerId, helper.model, formatTranscript(messages, names));
     } catch (error: any) {
       console.error("AI Compress Error:", error);
@@ -1084,7 +1100,7 @@ export const summarizeChapter = createAsyncThunk(
   "ai/summarizeChapter",
   async ({ messages, names, contentRating }: { messages: Message[]; names?: TranscriptNames; contentRating?: ContentRating }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true, notes: true, rating: contentRating });
+      const helper = await resolveHelperCall((getState() as RootState).settings, { job: "summaries", cheap: true, notes: true, rating: contentRating });
       const { summary: reply, usage } = await summarizeConversation(
         helper.adapter, helper.config, helper.model, formatTranscript(messages, names), undefined, CHAPTER_INSTRUCTIONS
       );
@@ -1109,7 +1125,7 @@ export const writeDiaryEntry = createAsyncThunk(
     { getState, rejectWithValue }
   ) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings);
+      const helper = await resolveHelperCall((getState() as RootState).settings, { job: "helpers" });
       const prompt = buildDiaryPrompt(charName, userName, formatTranscript(recentMessages, names), previousEntry, others);
       tagPurpose("memory");
       const result = await helper.adapter.generateOnce(prompt, helper.model, helper.config);
@@ -1127,7 +1143,7 @@ export const writeRecap = createAsyncThunk(
   "ai/writeRecap",
   async ({ messages, names, contentRating }: { messages: Message[]; names: TranscriptNames; contentRating?: ContentRating }, { getState, rejectWithValue }) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true, notes: true, rating: contentRating });
+      const helper = await resolveHelperCall((getState() as RootState).settings, { job: "summaries", cheap: true, notes: true, rating: contentRating });
       const prompt = buildRecapPrompt(formatTranscript(recentForRecap(messages), names), latestStorySummary(messages), names.charName || "the character", names.userName || "the user");
       tagPurpose("memory");
       const result = await helper.adapter.generateOnce(prompt, helper.model, helper.config);
@@ -1155,7 +1171,7 @@ export const generateAssistTextWithImage = createAsyncThunk(
       const settings = (getState() as RootState).settings;
       const images = await appendCharacterImages([image]);
       if (images.length === 0) throw new Error("Couldn't read that photo. Try another one.");
-      const helper = await resolveHelperCall(settings).catch(() => undefined);
+      const helper = await resolveHelperCall(settings, { job: "helpers" }).catch(() => undefined);
       let call = helper && modelSeesImages(helper.providerId, helper.model) ? helper : undefined;
       if (!call && modelSeesImages(settings.chatProvider, settings.selectedModel)) {
         const adapter = CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini;
@@ -1219,7 +1235,7 @@ export const generateAssistText = createAsyncThunk(
           keep(result.text, local);
           return result.text.trim();
         }
-        const helper = await resolveHelperCall(settings, { cheap: !activity });
+        const helper = await resolveHelperCall(settings, { job: "helpers", cheap: !activity });
         tagPurpose(backgroundPurpose(activity, purpose));
         const result = await helper.adapter.generateOnce(withWorldBrief(instruction, brief), helper.model, helper.config);
         if (activity) {
@@ -1602,7 +1618,7 @@ export const extractCharacterMemory = createAsyncThunk(
     { getState, rejectWithValue }
   ) => {
     try {
-      const helper = await resolveHelperCall((getState() as RootState).settings, { cheap: true, notes: true, rating: contentRating });
+      const helper = await resolveHelperCall((getState() as RootState).settings, { job: "memory", cheap: true, notes: true, rating: contentRating });
       const conversationText = formatTranscript(recentMessages, names);
 
       const { changes } = await extractMemoryChanges(helper.adapter, helper.config, helper.model, conversationText, memory, pinnedMemory, names);

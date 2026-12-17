@@ -19,6 +19,12 @@ import {
   SpendingLedger,
   subscribeBudgetEvents,
   thresholdToAnnounce,
+  addToDaily,
+  dayKey,
+  lastDays,
+  repliesGoCheap,
+  spentToday,
+  KEEP_DAYS,
 } from "./spending";
 import { getModelPricing, LS_SPENDING_BUDGET, LS_SPENDING_LEDGER } from "../../utils/constants";
 
@@ -205,5 +211,28 @@ describe("the spending store", () => {
     const { ledger } = getSpendingSnapshot();
     expect(monthTotal(ledger, "2026-09")).toBe(4);
     expect(monthTotal(ledger, "2026-10")).toBeCloseTo(1);
+  });
+});
+
+describe("daily spending and cap (#287)", () => {
+  const usage = { inputTokens: 1_000_000, outputTokens: 0, totalTokens: 1_000_000 };
+  it("keeps a month of days, newest last", () => {
+    let daily = {};
+    for (let i = 0; i < KEEP_DAYS + 5; i++) daily = addToDaily(daily, dayKey(new Date(2026, 0, 1 + i)), 1);
+    expect(Object.keys(daily)).toHaveLength(KEEP_DAYS);
+    expect(lastDays(3, new Date(2026, 2, 1))).toEqual(["2026-03-01", "2026-02-28", "2026-02-27"]);
+  });
+  it("records today's spend, announces the cap once, and moves replies to the cheaper model when set to", () => {
+    const events: BudgetEvent[] = [];
+    subscribeBudgetEvents((e) => events.push(e));
+    setBudget({ monthlyLimit: 0, mode: "warn", dailyLimit: 0.01, dailyMode: "cheap" });
+    expect(repliesGoCheap(OCT)).toBe(false);
+    recordSpend({ kind: "text", providerId: "openai", model: "gpt-4o", usage }, OCT);
+    expect(spentToday(OCT)).toBeGreaterThan(0.01);
+    expect(repliesGoCheap(OCT)).toBe(true);
+    recordSpend({ kind: "text", providerId: "openai", model: "gpt-4o", usage }, OCT);
+    expect(events.filter((e) => e.type === "daily")).toHaveLength(1);
+    setBudget({ monthlyLimit: 0, mode: "warn", dailyLimit: 0.01, dailyMode: "warn" });
+    expect(repliesGoCheap(OCT)).toBe(false);
   });
 });

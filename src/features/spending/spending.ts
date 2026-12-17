@@ -7,6 +7,8 @@ import {
   LS_SPENDING_BUDGET,
   LS_SPENDING_LEDGER,
   LS_SPENDING_WARNED,
+  LS_SPENDING_DAILY,
+  LS_SPENDING_DAILY_WARNED,
 } from "../../utils/constants";
 
 // Spending dashboard and monthly limit (#42). Every paid provider call adds
@@ -36,9 +38,34 @@ export interface Budget {
   monthlyLimit: number;
   // What happens at 100%: another warning, or a hard stop on paid calls.
   mode: BudgetMode;
+  // A daily cap (#287), USD; 0 means none. At it, a warning, or replies
+  // move to the cheaper model for the rest of the day.
+  dailyLimit?: number;
+  dailyMode?: DailyMode;
 }
 
+export type DailyMode = "warn" | "cheap";
+
 export const DEFAULT_BUDGET: Budget = { monthlyLimit: 0, mode: "warn" };
+
+// Day ("2026-10-20", local time) -> USD spent that day (#287).
+export type DailyLedger = Record<string, number>;
+export const KEEP_DAYS = 31;
+
+export const dayKey = (date: Date = new Date()): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+// The `count` days ending with `date`'s, newest first.
+export const lastDays = (count: number, date: Date = new Date()): string[] =>
+  Array.from({ length: count }, (_, i) => dayKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - i)));
+
+export const addToDaily = (daily: DailyLedger, day: string, cost: number): DailyLedger => {
+  const next = { ...daily, [day]: (daily[day] || 0) + cost };
+  const keep = Object.keys(next).sort().slice(-KEEP_DAYS);
+  return Object.fromEntries(keep.map((d) => [d, next[d]]));
+};
+
+export const isOverDailyLimit = (spentToday: number, budget: Budget) => Boolean(budget.dailyLimit && budget.dailyLimit > 0 && spentToday >= budget.dailyLimit);
 
 // The highest threshold already announced, so each warning shows once per
 // month and limit. Raising or lowering the limit starts the count again.
@@ -164,11 +191,13 @@ export class BudgetExceededError extends Error {
 export interface SpendingSnapshot {
   ledger: SpendingLedger;
   budget: Budget;
+  daily: DailyLedger;
 }
 
 export type BudgetEvent =
   | { type: "threshold"; level: 80 | 100; spent: number; budget: Budget }
-  | { type: "blocked"; spent: number; budget: Budget };
+  | { type: "blocked"; spent: number; budget: Budget }
+  | { type: "daily"; spent: number; budget: Budget };
 
 const readJson = <T>(key: string, fallback: T): T => {
   try {
@@ -190,11 +219,13 @@ const writeJson = (key: string, value: unknown) => {
 const sanitizeBudget = (value: Partial<Budget> | null | undefined): Budget => ({
   monthlyLimit: typeof value?.monthlyLimit === "number" && value.monthlyLimit > 0 ? value.monthlyLimit : 0,
   mode: value?.mode === "block" ? "block" : "warn",
+  ...(typeof value?.dailyLimit === "number" && value.dailyLimit > 0 ? { dailyLimit: value.dailyLimit, dailyMode: value.dailyMode === "cheap" ? ("cheap" as const) : ("warn" as const) } : {}),
 });
 
 const load = (): SpendingSnapshot => ({
   ledger: readJson<SpendingLedger>(LS_SPENDING_LEDGER, {}),
   budget: sanitizeBudget(readJson<Partial<Budget>>(LS_SPENDING_BUDGET, DEFAULT_BUDGET)),
+  daily: readJson<DailyLedger>(LS_SPENDING_DAILY, {}),
 });
 
 let snapshot: SpendingSnapshot | null = null;
@@ -219,7 +250,7 @@ const emitEvent = (event: BudgetEvent) => {
 // tabs can't each spend up to the limit on their own.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === LS_SPENDING_LEDGER || e.key === LS_SPENDING_BUDGET) setSnapshot(load());
+    if (e.key === LS_SPENDING_LEDGER || e.key === LS_SPENDING_BUDGET || e.key === LS_SPENDING_DAILY) setSnapshot(load());
   });
 }
 
@@ -290,7 +321,30 @@ export const recordSpend = (
   if (isFreeProvider(call.providerId)) return;
   const cost = estimateCallCost(call);
   const ledger = addToLedger(current().ledger, monthKey(now), call.providerId, call.kind, cost, call.usage?.totalTokens || 0);
+  const daily = addToDaily(current().daily, dayKey(now), cost);
   writeJson(LS_SPENDING_LEDGER, ledger);
-  setSnapshot({ ...current(), ledger });
+  writeJson(LS_SPENDING_DAILY, daily);
+  setSnapshot({ ...current(), ledger, daily });
   checkThresholds(now);
+  checkDailyCap(now);
+};
+
+export const spentToday = (now: Date = new Date()): number => current().daily[dayKey(now)] || 0;
+
+// The daily cap (#287), announced once a day when it's reached.
+export const checkDailyCap = (now: Date = new Date()) => {
+  const { budget } = current();
+  const spent = spentToday(now);
+  if (!isOverDailyLimit(spent, budget)) return;
+  const day = dayKey(now);
+  if (readJson<string | null>(LS_SPENDING_DAILY_WARNED, null) === day) return;
+  writeJson(LS_SPENDING_DAILY_WARNED, day);
+  emitEvent({ type: "daily", spent, budget });
+};
+
+// Whether replies should go to the cheaper model now: the daily cap is
+// reached and set to do that.
+export const repliesGoCheap = (now: Date = new Date()): boolean => {
+  const { budget } = current();
+  return budget.dailyMode === "cheap" && isOverDailyLimit(spentToday(now), budget);
 };

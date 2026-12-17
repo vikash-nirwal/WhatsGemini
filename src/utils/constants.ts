@@ -463,6 +463,7 @@ export const LS_SAMPLERS = "samplers";
 export const LS_ROLEPLAY_STYLE = "roleplay_style";
 export const LS_HELPER_PROVIDER = "helper_provider";
 export const LS_HELPER_MODEL = "helper_model";
+export const LS_JOB_MODELS = "job_models"; // which model each background job uses (#288)
 export const LS_PICTURE_PROMPT_PROVIDER = "picture_prompt_provider";
 export const LS_PICTURE_PROMPT_MODEL = "picture_prompt_model";
 export const LS_SHOW_NSFW_CHARACTERS = "show_nsfw_characters";
@@ -575,6 +576,8 @@ export const LS_PROVIDER_API_KEY_PREFIX = "provider_api_key_";
 export const LS_SPENDING_LEDGER = "spending_ledger";
 export const LS_SPENDING_BUDGET = "spending_budget";
 export const LS_SPENDING_WARNED = "spending_warned";
+export const LS_SPENDING_DAILY = "spending_daily"; // day (YYYY-MM-DD) -> USD, last 31 days (#287)
+export const LS_SPENDING_DAILY_WARNED = "spending_daily_warned"; // the day the daily cap was last announced
 // Notifications switch (#43), see src/features/notifications.
 export const LS_NOTIFICATIONS_ENABLED = "notifications_enabled";
 

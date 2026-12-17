@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useContext } from "react";
+import ModelsPerJob from "src/components/organisms/ModelsPerJob";
 import { THINKING_LEVELS } from "../features/ai/utils/thinking";
 import { CHAT_PROVIDER_META } from "../features/ai/providers/registry";
 import { CharacterAvatar } from "src/components/molecules/CharacterAvatar";
@@ -1031,6 +1032,7 @@ const SettingsPage = () => {
                     onLogout={logout}
                   />
                 )}
+                {selectedSection === "text" && <ModelsPerJob />}
 
                 {/* The image playground (#238): try it out without a chat. */}
                 {selectedSection === "image" && (

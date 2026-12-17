@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { checkThresholds, formatUSD, subscribeBudgetEvents } from "../../features/spending/spending";
+import { checkDailyCap, checkThresholds, formatUSD, subscribeBudgetEvents } from "../../features/spending/spending";
 
 // Shows the monthly limit's warnings (#42) as toasts, wherever the call that
 // crossed it was made. Each toast has a button to the Spending settings,
@@ -21,6 +21,14 @@ const SpendingAlerts = () => {
           id: "spending-blocked",
           description: "Paid calls are paused. Raise the limit, or switch to a local provider.",
           action,
+        });
+      } else if (event.type === "daily") {
+        // The daily cap (#287), once a day.
+        toast.warning(`Today's ${formatUSD(event.budget.dailyLimit || 0)} cap reached (${spent} spent)`, {
+          id: "spending-daily",
+          description: event.budget.dailyMode === "cheap" ? "Replies use the cheaper model for the rest of today." : "Calls still work; this cap only warns.",
+          action: { label: "Change cap", onClick: () => navigate("/settings/spending") },
+          duration: 10_000,
         });
       } else if (event.level === 80) {
         toast.warning(`You've used 80% of your ${limit} monthly limit`, {
@@ -43,6 +51,7 @@ const SpendingAlerts = () => {
     // A limit crossed in an earlier visit, or lowered below this month's
     // spending, still gets its one warning when the app opens.
     checkThresholds();
+    checkDailyCap();
     return unsubscribe;
   }, [navigate]);
 

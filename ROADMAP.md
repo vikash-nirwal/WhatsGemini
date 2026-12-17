@@ -21,10 +21,7 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 **Phase 5: stories and 18+** is built (2026-12-17; see PROGRESS.md).
 
-**Phase 6: cost, speed and control**
-- **#287 Cost per chat and per day (S)**, with a daily cap that warns or moves to the cheap model.
-- **#288 One screen for models per job (S)**: reply, picture prompt, memory, summaries.
-- **#289 Context bar (S)**: how full the prompt is and what fills it.
+**Phase 6: cost, speed and control** is built (2026-12-17; see PROGRESS.md).
 
 **Phase 7: safety and privacy**
 - **#290 Encryption at rest (M)** with the PIN.

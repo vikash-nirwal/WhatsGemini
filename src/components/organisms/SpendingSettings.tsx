@@ -15,6 +15,8 @@ import {
   providerBreakdown,
   ProviderSpend,
   setBudget,
+  lastDays,
+  DailyMode,
   SpendKind,
   useSpending,
   WARN_FRACTION,
@@ -65,7 +67,17 @@ const MeterBar: React.FC<{ fraction: number; over?: boolean; label: string; clas
 // the optional monthly limit. Reads the spending store directly, so it
 // updates live while a reply is being paid for in another view.
 const SpendingSettings: React.FC = () => {
-  const { ledger, budget } = useSpending();
+  const { ledger, budget, daily } = useSpending();
+  // Today and the last week (#287).
+  const week = lastDays(7).map((d) => ({ day: d, total: daily[d] || 0 }));
+  const today = week[0].total;
+  const weekMax = Math.max(...week.map((w) => w.total), 0);
+  const [dailyText, setDailyText] = useState(budget.dailyLimit ? String(budget.dailyLimit) : "");
+  const handleDailyChange = (text: string) => {
+    setDailyText(text);
+    const value = Number(text || 0);
+    if (Number.isFinite(value) && value >= 0) setBudget({ ...budget, dailyLimit: Math.round(value * 100) / 100, dailyMode: budget.dailyMode || "warn" });
+  };
   const month = monthKey();
   const spent = monthTotal(ledger, month);
   const breakdown = providerBreakdown(ledger, month);
@@ -186,6 +198,35 @@ const SpendingSettings: React.FC = () => {
             value={budget.mode}
             onChange={(v) => setBudget({ ...budget, mode: v as BudgetMode })}
             options={MODE_OPTIONS}
+          />
+        </SettingsRow>
+      </SettingsCard>
+
+      <SettingsCard>
+        <div className="p-5">
+          <SettingsCardHeader title="Today" hint="What paid calls cost today and over the last week, and an optional daily cap." />
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-semibold text-foreground" data-testid="spent-today">{formatUSD(today)}</span>
+            {budget.dailyLimit ? <span className="text-sm text-muted-foreground">of {formatUSD(budget.dailyLimit)} daily cap</span> : null}
+          </div>
+          <ol aria-label="Last 7 days" className="mt-3 flex items-end gap-1.5">
+            {week.slice().reverse().map((w) => (
+              <li key={w.day} className="flex flex-1 flex-col items-center gap-1" title={`${w.day}: ${formatUSD(w.total)}`}>
+                <span aria-hidden className="w-full rounded-sm bg-primary/70" style={{ height: `${weekMax > 0 ? Math.max(2, Math.round((w.total / weekMax) * 40)) : 2}px` }} />
+                <span className="text-[10.5px] text-subtle">{new Date(`${w.day}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+                <span className="sr-only">{`${w.day}: ${formatUSD(w.total)}`}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <SettingsRow label="Daily cap (USD)" hint="Leave empty for none." align="start">
+          <Input type="number" inputMode="decimal" min={0} step={0.1} value={dailyText} onChange={(e) => handleDailyChange(e.target.value)} placeholder="No cap" aria-label="Daily cap in US dollars" className="w-32" />
+        </SettingsRow>
+        <SettingsRow label="At the cap" hint="A warning, or replies move to the background model (or the provider's cheaper one) for the rest of the day." align="start">
+          <SegmentedControl
+            value={budget.dailyMode || "warn"}
+            onChange={(v) => setBudget({ ...budget, dailyMode: v as DailyMode })}
+            options={[{ value: "warn", label: "Warn" }, { value: "cheap", label: "Use the cheaper model" }]}
           />
         </SettingsRow>
       </SettingsCard>
