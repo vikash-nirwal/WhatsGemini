@@ -185,7 +185,7 @@ test("Save to library sends a generated picture as PNG and shows the host's answ
   await page.reload();
   await expect(frame.getByRole("heading", { name: "Welcome to Kindred" })).toHaveCount(0, { timeout: 30_000 });
   await page.frame({ url: (url) => url.origin === kindredOrigin })!.evaluate(() => {
-    location.hash = "#/chat/1";
+    window.location.hash = "#/chat/1";
   });
   await frame.getByRole("img", { name: "Generated" }).click();
   await frame.getByRole("button", { name: "Save to library" }).click();

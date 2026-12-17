@@ -56,12 +56,13 @@ export const addCharacter = createAsyncThunk(
       // that came along (say, from an exported file) is dropped so the
       // database assigns a fresh one instead of overwriting another row.
       const { id: _ignoredId, ...newChar } = character as Character;
-      const id = await dbService.addCharacter(newChar);
+      const stored = await dbService.withRecordMediaMoved(newChar);
+      const id = await dbService.addCharacter(stored);
       // The world's timeline (#161): someone arrived.
       const worlds = (getState() as { world?: { worlds: World[] } }).world?.worlds || [];
       const world = worlds.find((w) => w.id === newChar.worldId);
       void logToTimeline(world ? world.id : null, { kind: "arrival", text: `${newChar.name} ${newChar.cardOf ? "came from another world" : "arrived"}`, characterIds: [id] }, world?.storyTime);
-      return { id, ...newChar } as Character;
+      return { id, ...stored } as Character;
     } catch (error) {
       return handleDbError(error, rejectWithValue);
     }
@@ -95,8 +96,10 @@ export const updateCharacter = createAsyncThunk(
     try {
       // Each world's copy of a character is its own (the user's call,
       // 2026-10-26): editing one never changes the others.
-      await dbService.updateCharacter(character);
-      return character;
+      // Held in memory as stored (#273): its pictures as references.
+      const stored = await dbService.withRecordMediaMoved(character);
+      await dbService.updateCharacter(stored);
+      return stored;
     } catch (error) {
       return rejectWithValue("Failed to update character.");
     }

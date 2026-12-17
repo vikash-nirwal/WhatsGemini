@@ -8,7 +8,7 @@ import { fetchWorlds } from "src/features/worldSlice";
 import { fetchAdventures } from "src/features/adventureSlice";
 import { loadChannels } from "src/features/channelSlice";
 import { loadMyStatuses } from "src/features/myStatusSlice";
-import { setActivePersonaId, setPersonas } from "src/features/settingsSlice";
+import { restoreSettingsFields, setActivePersonaId, setChatProvider, setImageProvider, setJobModel, setPersonas, setSelectedModel, setTemperature, SYNCED_SETTINGS } from "src/features/settingsSlice";
 import { resumeSync, startSync, syncStatus } from "src/features/sync/syncService";
 
 // Sync between computers (#274) while the app is open: starts it on
@@ -20,12 +20,28 @@ const SyncRunner = () => {
     void startSync({
       prefs: {
         read: () => {
-          const { personas, activePersonaId } = store.getState().settings;
-          return { personas, activePersonaId };
+          const settings = store.getState().settings;
+          const { personas, activePersonaId } = settings;
+          return { personas, activePersonaId, settings: Object.fromEntries(SYNCED_SETTINGS.map((f) => [f, settings[f]])) };
         },
         apply: (prefs) => {
           if (Array.isArray(prefs.personas) && prefs.personas.length) dispatch(setPersonas(prefs.personas));
           if (prefs.activePersonaId) dispatch(setActivePersonaId(prefs.activePersonaId));
+          // The model setup from the other computer (#275), when it sent one.
+          const s = prefs.settings;
+          if (s && typeof s === "object") {
+            if (typeof s.chatProvider === "string") dispatch(setChatProvider(s.chatProvider));
+            if (typeof s.selectedModel === "string" && s.selectedModel) dispatch(setSelectedModel(s.selectedModel));
+            if (typeof s.temperature === "number") dispatch(setTemperature(s.temperature));
+            if (typeof s.imageProvider === "string") dispatch(setImageProvider(s.imageProvider));
+            // Each job's choice as sent, so one put back to the background
+            // model there is put back here too.
+            if (s.jobModels && typeof s.jobModels === "object") {
+              const jobs = s.jobModels as Record<string, string>;
+              for (const job of ["memory", "summaries", "helpers"] as const) dispatch(setJobModel({ job, model: jobs[job] === "chat" ? "chat" : "background" }));
+            }
+            dispatch(restoreSettingsFields(Object.fromEntries(Object.entries(s).filter(([k]) => (SYNCED_SETTINGS as readonly string[]).includes(k) && k !== "jobModels"))));
+          }
         },
       },
       onApplied: (keys) => {

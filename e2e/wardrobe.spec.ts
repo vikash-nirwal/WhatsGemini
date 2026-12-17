@@ -1,6 +1,6 @@
 import { editorStep } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, openRoute, headerAction, sendMessage, ARIA, openDetails, openContactInfo } from "./fixtures";
+import { test, expect, openChat, openRoute, sendMessage, ARIA, openDetails, openContactInfo } from "./fixtures";
 
 // Wardrobe (#50): named outfits; the one being worn goes into pictures after
 // the locked look, and the character knows what they have on.

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
+import { isMediaRef } from "src/features/media/mediaRefs";
 import { useColorTheme } from "../hooks/useColorTheme";
 import { addCharacter, updateCharacter } from "../features/characterSlice";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -1180,6 +1181,12 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
                         if (src.startsWith("data:") || src.startsWith("blob:")) {
                           setCropImageSrc(src);
                           setCropDialogOpen(true);
+                        } else if (isMediaRef(src)) {
+                          // Stored apart from the character (#273).
+                          dbService.getMediaBlob(src).then((blob) => {
+                            setCropImageSrc(URL.createObjectURL(blob));
+                            setCropDialogOpen(true);
+                          }).catch(() => undefined);
                         } else if (src.startsWith("local:")) {
                           const filename = src.substring(6);
                           dbService.getSetting("image_save_directory").then(async (dirHandle: any) => {

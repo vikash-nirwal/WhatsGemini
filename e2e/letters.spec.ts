@@ -1,4 +1,4 @@
-import { test, expect, openChat, sendMessage, headerAction, openContactInfo } from "./fixtures";
+import { test, expect, openChat, sendMessage, openContactInfo } from "./fixtures";
 
 // Letters (#61): after a few days away, a character with letters on writes
 // one; it shows in the chat, can be answered, and the next reply knows it.

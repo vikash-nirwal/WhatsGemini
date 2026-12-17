@@ -1,4 +1,5 @@
 import { FaProjectDiagram } from "react-icons/fa";
+import { dbService } from "src/services/dbService";
 import RelationshipMap from "src/components/organisms/RelationshipMap";
 import { JoinWorldDialog } from "src/components/organisms/JoinWorldDialog";
 import { LIFE_PRESETS, lifeOf, presetOf } from "../features/character/lifePresets";
@@ -113,8 +114,10 @@ const CharacterPage = () => {
     }
   };
 
-  const handleExportCharacter = (char: Character) => {
-    const dataToExport = {
+  const handleExportCharacter = async (char: Character) => {
+    // Stored pictures go back inside the file (#273): a reference would mean
+    // nothing on another computer.
+    const dataToExport = await dbService.withRecordMediaInlined({
       name: char.name,
       description: char.description,
       prompt: char.prompt,
@@ -128,7 +131,7 @@ const CharacterPage = () => {
       accent: char.accent,
       autoSelfie: char.autoSelfie,
       pictures: char.pictures,
-    };
+    });
 
     const jsonString = JSON.stringify(dataToExport, null, 2);
     const blob = new Blob([jsonString], { type: "application/json" });

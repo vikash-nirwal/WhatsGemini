@@ -1,4 +1,6 @@
 import { fileNameFor, sealParts, unsealParts } from "./syncCrypto";
+import { mergeChats } from "./mergeChats";
+import type { Chat } from "../../types";
 import { SyncFolder } from "./syncFolder";
 
 // Two-way sync between computers through a shared folder (#274, the user's
@@ -295,13 +297,22 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
       const copy = !isCanonical(entry.name);
       const meta = metas.get(head.k);
       let next: SyncMeta | undefined;
+      let merged = false;
       if (!meta || head.at > meta.at) {
         try {
-          const value = head.del ? undefined : await restorePictures(head.v, cache);
-          // Changed here too: a chat keeps this computer's version as a copy.
+          let value = head.del ? undefined : await restorePictures(head.v, cache);
+          // Changed here too: the two chats' messages are merged by id
+          // (#275), or, for a chat with branches, this computer's version is
+          // kept as a copy.
           if (meta?.dirty && !meta.del && head.k.startsWith("chats:")) {
             const mine = await local.get(head.k);
-            if (mine !== undefined) await local.keepCopy(head.k, mine);
+            const both = mine !== undefined && value !== undefined ? mergeChats(value as Partial<Chat>, mine as Partial<Chat>) : undefined;
+            if (both) {
+              merged = both !== value;
+              value = both;
+            } else if (mine !== undefined) {
+              await local.keepCopy(head.k, mine);
+            }
           }
           if (head.del) await local.remove(head.k);
           else {
@@ -314,7 +325,8 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
         }
         const watchedJson = local.watched.includes(head.k) ? JSON.stringify((await local.get(head.k)) ?? null) : undefined;
         // A copy that won is written back as the record's own file.
-        next = { key: head.k, at: head.at, dirty: copy ? 1 : 0, ...(head.del ? { del: 1 as const } : {}), ...(watchedJson !== undefined ? { json: watchedJson } : {}) };
+        // A merged chat is new to both computers, so it's written back.
+        next = { key: head.k, at: merged ? Math.max(head.at, now()) : head.at, dirty: copy || merged ? 1 : 0, ...(head.del ? { del: 1 as const } : {}), ...(watchedJson !== undefined ? { json: watchedJson } : {}) };
         changed.add(head.k);
       } else if (head.at < meta.at && !meta.dirty) {
         // The folder has an older version than this computer: write ours.

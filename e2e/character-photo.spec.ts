@@ -24,12 +24,14 @@ test("a picture uploaded on the first step becomes theirs, with no save folder",
   await page.getByRole("button", { name: "Create Character" }).click();
   await expect(page).toHaveURL(/#\/characters$/);
 
-  const saved = await page.evaluate(async () => {
+  const readSaved = () => page.evaluate(async () => {
     const db: IDBDatabase = await new Promise((r) => { const q = indexedDB.open("ChatAppDB"); q.onsuccess = () => r(q.result); });
     const all: any[] = await new Promise((r) => { const g = db.transaction("characters").objectStore("characters").getAll(); g.onsuccess = () => r(g.result); });
     db.close();
     return all.find((c) => c.name === "Nell")?.appearanceImages;
   });
-  expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatch(/^data:image\/(png|jpeg);base64,/);
+  await expect.poll(readSaved, { timeout: 15_000 }).toHaveLength(1);
+  const saved = (await readSaved())!;
+  // Kept in the app: stored apart (#273), or inside when it's tiny.
+  expect(saved[0]).toMatch(/^(media:|data:image\/(png|jpeg);base64,)/);
 });

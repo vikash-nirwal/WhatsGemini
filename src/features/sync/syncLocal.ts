@@ -118,10 +118,13 @@ export interface Prefs {
   personas: UserProfile[];
   activePersonaId: string;
   worldPrefs: Record<string, WorldPrefs>;
+  // The model setup (#275): which providers and models do what. Never keys,
+  // and never addresses (a local server's address is this computer's own).
+  settings?: Record<string, unknown>;
 }
 
 export interface PrefsBinding {
-  read(): { personas: UserProfile[]; activePersonaId: string };
+  read(): { personas: UserProfile[]; activePersonaId: string; settings?: Record<string, unknown> };
   apply(prefs: Prefs): void;
 }
 
@@ -183,7 +186,9 @@ export const dexieLocal = (prefs: PrefsBinding): SyncLocal => ({
     if (!where || !("table" in where) || where.table !== "chats") return;
     // A new chat, so it goes to the other computer too.
     const { id: _id, ...rest } = value as { id?: number; title?: string };
-    await db.chats.add({ ...(rest as any), title: `${rest.title || "Chat"} (other version)` });
+    const copyId = (await db.chats.add({ ...(rest as any), title: `${rest.title || "Chat"} (other version)` })) as number;
+    // Listed under Sync (#292), to keep one version or the other.
+    await addSyncConflict({ copyId, originalId: where.id, title: rest.title || "Chat", at: Date.now() });
   },
   watched: [PREFS],
   mediaIds: async () => (await db.media.toCollection().primaryKeys()) as string[],
@@ -258,3 +263,39 @@ export const clearLibrary = () =>
   });
 
 export const forgetSyncState = () => db.sync.clear();
+
+// Chats sync couldn't merge (#292): the copy kept beside the chat that won.
+// Kept on this computer only; settings under this key aren't synced.
+export interface SyncConflict {
+  copyId: number;
+  originalId: number;
+  title: string;
+  at: number;
+}
+const CONFLICTS = "sync_conflicts";
+
+export const syncConflicts = async (): Promise<SyncConflict[]> => {
+  const list = ((await db.settings.get(CONFLICTS))?.value as SyncConflict[] | undefined) || [];
+  // Only those whose two chats are both still here.
+  const live: SyncConflict[] = [];
+  for (const c of list) if ((await db.chats.get(c.copyId)) && (await db.chats.get(c.originalId))) live.push(c);
+  if (live.length !== list.length) await db.settings.put({ key: CONFLICTS, value: live });
+  return live;
+};
+
+export const addSyncConflict = async (conflict: SyncConflict) => {
+  const list = ((await db.settings.get(CONFLICTS))?.value as SyncConflict[] | undefined) || [];
+  await db.settings.put({ key: CONFLICTS, value: [...list.filter((c) => c.originalId !== conflict.originalId || c.copyId !== conflict.copyId), conflict] });
+};
+
+// Settles one: "copy" puts the copy's version in place of the chat (under
+// the chat's own title) and removes the copy; "original" just removes it.
+export const settleSyncConflict = async (conflict: SyncConflict, keep: "copy" | "original") => {
+  if (keep === "copy") {
+    const copy = await db.chats.get(conflict.copyId);
+    if (copy) await dbService.updateChat({ ...copy, id: conflict.originalId, title: conflict.title });
+  }
+  await dbService.deleteChat(conflict.copyId);
+  const list = ((await db.settings.get(CONFLICTS))?.value as SyncConflict[] | undefined) || [];
+  await db.settings.put({ key: CONFLICTS, value: list.filter((c) => c.copyId !== conflict.copyId) });
+};

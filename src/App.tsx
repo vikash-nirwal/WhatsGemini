@@ -12,7 +12,7 @@ import { fetchChats, addChat } from "./features/chatSlice";
 import { fetchCharacters, addCharacter } from "./features/characterSlice";
 import { fetchWorlds } from "./features/worldSlice";
 import { fetchAdventures } from "./features/adventureSlice";
-import { LS_FONT_SIZE, LS_FIRST_USED_AT, SAMPLE_CHARACTER } from "./utils/constants";
+import { LS_FONT_SIZE, LS_FIRST_USED_AT, SAMPLE_CHARACTERS } from "./utils/constants";
 
 import PhoneTabBar from "./components/organisms/PhoneTabBar";
 import NavRail from "src/components/organisms/NavRail";
@@ -105,18 +105,18 @@ const EmptyChatState = () => {
   const navigate = useNavigate();
   const characters = useAppSelector((state) => state.character.characters);
   const charactersLoading = useAppSelector((state) => state.character.loading);
-  const [creatingSample, setCreatingSample] = useState(false);
+  const [creatingSample, setCreatingSample] = useState<string | null>(null);
   const isFirstRun = !charactersLoading && characters.length === 0;
 
-  const handleTrySample = async () => {
-    setCreatingSample(true);
+  const handleTrySample = async (sample: (typeof SAMPLE_CHARACTERS)[number]["character"]) => {
+    setCreatingSample(sample.name);
     try {
-      const character = await dispatch(addCharacter(SAMPLE_CHARACTER)).unwrap();
+      const character = await dispatch(addCharacter(sample)).unwrap();
       const chat = await dispatch(addChat({ title: character.name, characterIds: [character.id] })).unwrap();
       if (chat?.id) navigate(`/chat/${chat.id}`);
     } catch (err) {
       console.error("Failed to create sample character:", err);
-      setCreatingSample(false);
+      setCreatingSample(null);
     }
   };
 
@@ -129,19 +129,34 @@ const EmptyChatState = () => {
             <Logo size={48} className="shadow-lg shadow-primary/30 rounded-[13px] mb-1" />
             <div>
               <h2 className="text-lg font-bold text-foreground mb-1.5">Welcome to Kindred</h2>
-              <p className="text-sm max-w-[360px]">
-                Create a character - a persona for Gemini to embody - then start chatting. Not sure where to start?
+              <p className="text-sm max-w-[400px]">
+                Characters here remember you, have their own days and moods, and can send pictures and voice notes. Pick one to start, or make your own.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2.5 mt-1">
-              <Button
-                variant="default"
-                onClick={handleTrySample}
-                disabled={creatingSample}
-                className="px-4 py-2.5 h-auto"
-              >
-                {creatingSample ? "Creating..." : "Try a sample character"}
-              </Button>
+            {/* The first-run tour (#293): three kinds of character, then
+                what else there is, in three short steps. */}
+            <ul aria-label="Sample characters" className="grid w-full max-w-[640px] gap-2.5 sm:grid-cols-3 mt-1">
+              {SAMPLE_CHARACTERS.map(({ blurb, character }) => (
+                <li key={character.name}>
+                  <button
+                    type="button"
+                    onClick={() => void handleTrySample(character)}
+                    disabled={creatingSample !== null}
+                    className="flex h-full w-full flex-col items-start gap-1 rounded-2xl bg-card p-3.5 text-left ring-1 ring-inset ring-border transition hover:ring-primary disabled:opacity-60"
+                  >
+                    <span className="h-2 w-8 rounded-full" style={{ background: `linear-gradient(90deg, ${character.accent[0]}, ${character.accent[1]})` }} aria-hidden />
+                    <span className="text-[14px] font-semibold text-foreground">{creatingSample === character.name ? "Creating..." : `Chat with ${character.name}`}</span>
+                    <span className="text-[12.5px] text-muted-foreground">{blurb}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <ol aria-label="How Kindred works" className="grid w-full max-w-[640px] gap-1.5 text-left text-[12.5px] sm:grid-cols-3">
+              <li><span className="font-semibold text-foreground">1. Your AI.</span> Pick a provider and add its key in Settings › Text Generation; local models work too.</li>
+              <li><span className="font-semibold text-foreground">2. Characters.</span> Chat one-to-one or in groups. Contact info shows what they remember and what you've planned.</li>
+              <li><span className="font-semibold text-foreground">3. More to try.</span> Worlds to live in, stories and adventures to play, pictures and voices.</li>
+            </ol>
+            <div className="flex flex-col sm:flex-row gap-2.5">
               <Button
                 variant="outline"
                 onClick={() => navigate("/characters/new")}
@@ -183,6 +198,9 @@ const AppContent = () => {
       try {
         const moved = await dbService.moveInlineMedia();
         if (moved > 0) console.info(`Moved the pictures out of ${moved} chat(s).`);
+        // And out of characters and adventures (#273).
+        const records = await dbService.moveInlineRecordMedia();
+        if (records > 0) console.info(`Moved the pictures out of ${records} character(s) and adventure(s).`);
       } catch (err) {
         console.warn("Couldn't move pictures out of chats; they still work where they are.", err);
       }

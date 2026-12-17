@@ -2,7 +2,7 @@ import Dexie, { Table } from "dexie";
 import { DB_NAME } from "../utils/constants";
 import { Chat, Character, World, Adventure } from "../types";
 import { shareUnchanged } from "../utils/shareUnchanged";
-import { blobToDataUrl, chatHasInlineMedia, dataUrlToBlob, inlineChatMedia, isMediaRef, MEDIA_PREFIX, mediaIdFor, mediaIdOf, moveChatMedia, shouldMove } from "../features/media/mediaRefs";
+import { mapRecordMedia, recordHasInlineMedia, blobToDataUrl, chatHasInlineMedia, dataUrlToBlob, inlineChatMedia, isMediaRef, MEDIA_PREFIX, mediaIdFor, mediaIdOf, moveChatMedia, shouldMove } from "../features/media/mediaRefs";
 
 // A picture or video kept apart from its chat (features/media/mediaRefs.ts).
 export interface MediaRecord {
@@ -323,11 +323,30 @@ export const dbService = {
     return sharedCharacter(character);
   },
 
+  // A character's pictures (#273) are stored apart like a chat's, so the
+  // whole library isn't held in memory as text.
+  async withRecordMediaMoved<T>(record: T): Promise<T> {
+    return mapRecordMedia(record, shouldMove, (src) => dbService.storeMedia(src));
+  },
+
+  // The record with its stored pictures inside it again, for a file that
+  // leaves the app. A picture missing here is left as its reference.
+  async withRecordMediaInlined<T>(record: T): Promise<T> {
+    return mapRecordMedia(record, isMediaRef, async (ref) => {
+      try {
+        return await blobToDataUrl(await dbService.getMediaBlob(ref));
+      } catch {
+        return ref;
+      }
+    });
+  },
+
   async addCharacter(character: Omit<Character, "id">): Promise<number> {
-    return await db.characters.add(character as Character);
+    return await db.characters.add((await dbService.withRecordMediaMoved(character)) as Character);
   },
 
   async updateCharacter(character: Character): Promise<number> {
+    character = await dbService.withRecordMediaMoved(character);
     const id = await db.characters.put(character);
     sharedCharacter(character);
     return id;
@@ -384,11 +403,32 @@ export const dbService = {
   },
 
   async addAdventure(adventure: Omit<Adventure, "id">): Promise<number> {
-    return await db.adventures.add(adventure as Adventure);
+    return await db.adventures.add((await dbService.withRecordMediaMoved(adventure)) as Adventure);
   },
 
   async updateAdventure(adventure: Adventure): Promise<number> {
-    return await db.adventures.put(adventure);
+    return await db.adventures.put(await dbService.withRecordMediaMoved(adventure));
+  },
+
+  // Pictures already inside characters and adventures (#273), moved out
+  // once at start-up, a record at a time. Returns how many changed; one that
+  // fails stays as it was and is tried again next time.
+  async moveInlineRecordMedia(): Promise<number> {
+    let moved = 0;
+    for (const table of [db.characters, db.adventures] as const) {
+      const ids = (await (table as any).toCollection().primaryKeys()) as number[];
+      for (const id of ids) {
+        try {
+          const row = await (table as any).get(id);
+          if (!row || !recordHasInlineMedia(row)) continue;
+          await (table as any).put(await dbService.withRecordMediaMoved(row));
+          moved++;
+        } catch (err) {
+          console.warn(`Couldn't move the pictures out of record ${id}; it's kept as it was.`, err);
+        }
+      }
+    }
+    return moved;
   },
 
   async deleteAdventure(id: number): Promise<void> {

@@ -25,3 +25,10 @@ test("the life dial goes in the daily backup too (#215)", () => {
   restoreLifeDial("frantic");
   expect(loadLifeDial()).toBe("quiet");
 });
+
+test("weekly and off schedules (#291)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  expect(driveBackupDue(3 * DAY, 0, "weekly")).toBe(false);
+  expect(driveBackupDue(8 * DAY, 0, "weekly")).toBe(true);
+  expect(driveBackupDue(8 * DAY, 0, "off")).toBe(false);
+});

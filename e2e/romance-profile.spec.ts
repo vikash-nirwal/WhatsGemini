@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, ARIA, KAI, openContactInfo } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, ARIA, KAI, openContactInfo } from "./fixtures";
 
 // Intimacy profile (#73): only in romantic scenes. Characters know about
 // each other (#74): a character can know about your other bonds.

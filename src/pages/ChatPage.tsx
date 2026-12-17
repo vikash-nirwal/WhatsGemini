@@ -2301,6 +2301,17 @@ const ChatPage = () => {
     setSearchId(null);
     setSearchSwitchedId(null);
   }, [chatIdNum]);
+  // Opened from a search across all chats (#294): that search runs here,
+  // on the first match, once the messages are in.
+  const openedSearchRef = useRef<string | null>(null);
+  useEffect(() => {
+    const wanted = (routeLocation.state as { search?: string } | null)?.search;
+    if (!wanted || !messages.length || openedSearchRef.current === routeLocation.key) return;
+    openedSearchRef.current = routeLocation.key;
+    setSearchOpen(true);
+    changeSearchQuery(wanted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeLocation.key, messages.length > 0]);
 
   // Deletes a message node and everything generated after it. When the node
   // has sibling variants this is just "delete this variant" (the counterpart

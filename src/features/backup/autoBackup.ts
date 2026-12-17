@@ -33,10 +33,17 @@ const write = (key: string, value: string) => {
 
 export const lastBackupAt = () => Number(read(LS_LAST_BACKUP_AT)) || 0;
 export const markBackupDone = (now: number) => write(LS_LAST_BACKUP_AT, String(now));
-export const driveAutoOn = () => read(LS_DRIVE_AUTO) === "true";
-export const setDriveAuto = (on: boolean) => write(LS_DRIVE_AUTO, String(on));
+// How often (#291): off, daily or weekly. "true" is the older daily switch.
+export type DriveSchedule = "off" | "daily" | "weekly";
+export const driveSchedule = (): DriveSchedule => {
+  const v = read(LS_DRIVE_AUTO);
+  return v === "weekly" ? "weekly" : v === "daily" || v === "true" ? "daily" : "off";
+};
+export const setDriveSchedule = (schedule: DriveSchedule) => write(LS_DRIVE_AUTO, schedule);
+export const driveAutoOn = () => driveSchedule() !== "off";
+export const scheduleMs = (schedule: DriveSchedule) => (schedule === "weekly" ? 7 * DAY : DAY);
 
-export const driveBackupDue = (now: number, lastAt: number) => now - lastAt >= DAY;
+export const driveBackupDue = (now: number, lastAt: number, schedule: DriveSchedule = "daily") => schedule !== "off" && now - lastAt >= scheduleMs(schedule);
 
 // The same settings the full backup carries, read from where they're kept,
 // for a backup made outside the Settings page.

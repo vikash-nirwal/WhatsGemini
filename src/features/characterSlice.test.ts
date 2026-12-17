@@ -4,7 +4,7 @@ import { dbService } from "../services/dbService";
 import { Character } from "../types";
 
 jest.mock("../services/dbService", () => ({
-  dbService: { addCharacter: jest.fn(), getCharacterById: jest.fn(), updateCharacter: jest.fn() },
+  dbService: { addCharacter: jest.fn(), getCharacterById: jest.fn(), updateCharacter: jest.fn(), withRecordMediaMoved: async (r: unknown) => r },
 }));
 
 const makeStore = () => configureStore({ reducer: { character: characterReducer } });

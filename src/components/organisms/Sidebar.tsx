@@ -74,6 +74,15 @@ const HighlightedText = ({ text, query }: { text: string; query: string }) => {
 
 // Finds the first message whose text contains `query` (case-insensitive) and
 // returns a short window of context around the match, WhatsApp-search style.
+// How many messages in the chat contain `query` (#294), shown beside the
+// snippet so a chat with many matches stands out.
+const countMatches = (chat: Chat, query: string): number => {
+  const q = query.toLowerCase();
+  let n = 0;
+  for (const msg of chat.content || []) if ((msg.txt || "").toLowerCase().includes(q)) n++;
+  return n;
+};
+
 const findMessageSnippet = (chat: Chat, query: string): string | undefined => {
   const q = query.toLowerCase();
   for (const msg of chat.content || []) {
@@ -267,10 +276,10 @@ const Sidebar = () => {
 
   const filteredChats = useMemo(() => {
     const q = search.trim();
-    if (!q) return chats.map((chat) => ({ chat, snippet: undefined as string | undefined }));
+    if (!q) return chats.map((chat) => ({ chat, snippet: undefined as string | undefined, matches: undefined as number | undefined }));
 
     const lowerQ = q.toLowerCase();
-    const results: { chat: Chat; snippet?: string }[] = [];
+    const results: { chat: Chat; snippet: string | undefined; matches: number | undefined }[] = [];
     for (const chat of chats) {
       // Any member's name counts as a match, not just the primary one - a
       // group room should be findable by any of its participants.
@@ -278,7 +287,7 @@ const Sidebar = () => {
       const titleMatches = chat.title.toLowerCase().includes(lowerQ) || memberNames.some((name) => name.toLowerCase().includes(lowerQ));
       const snippet = titleMatches ? undefined : findMessageSnippet(chat, q);
       if (titleMatches || snippet) {
-        results.push({ chat, snippet });
+        results.push({ chat, snippet, matches: snippet ? countMatches(chat, q) : undefined });
       }
     }
     return results;
@@ -757,7 +766,7 @@ const RowMenu = ({ chat, open, onOpenChange, onTogglePin, onToggleMute, onToggle
   </DropdownMenu>
 );
 
-const ChatList = ({ items, characters, onDeleteChat, onTogglePin, onToggleMute, onToggleArchive, onNavigate, query, activeChatId, pendingFollowups, collapsed }: { items: { chat: Chat; snippet?: string }[], characters: Character[], onDeleteChat: (id: number) => void, onTogglePin: (id: number, pinned: boolean) => void, onToggleMute: (id: number, muted: boolean) => void, onToggleArchive: (id: number, archived: boolean) => void, onNavigate: () => void, query: string, activeChatId: number | null, pendingFollowups: Record<number, number>, collapsed: boolean }) => {
+const ChatList = ({ items, characters, onDeleteChat, onTogglePin, onToggleMute, onToggleArchive, onNavigate, query, activeChatId, pendingFollowups, collapsed }: { items: { chat: Chat; snippet?: string; matches?: number }[], characters: Character[], onDeleteChat: (id: number) => void, onTogglePin: (id: number, pinned: boolean) => void, onToggleMute: (id: number, muted: boolean) => void, onToggleArchive: (id: number, archived: boolean) => void, onNavigate: () => void, query: string, activeChatId: number | null, pendingFollowups: Record<number, number>, collapsed: boolean }) => {
   const { is } = useColorTheme();
   const neumorphic = is("neumorphic");
   const terminal = is("terminal");
@@ -765,7 +774,7 @@ const ChatList = ({ items, characters, onDeleteChat, onTogglePin, onToggleMute, 
   const [menuFor, setMenuFor] = useState<number | null>(null);
   return (
     <div className="flex-1 flex flex-col gap-0.5">
-      {items.map(({ chat, snippet }) => {
+      {items.map(({ chat, snippet, matches }) => {
         // The row's avatar/subtitle show the primary (first) member - a
         // group room's own participant strip (Phase 12) is where the rest
         // of the cast actually shows up.
@@ -794,6 +803,8 @@ const ChatList = ({ items, characters, onDeleteChat, onTogglePin, onToggleMute, 
         return (
           <Link
             to={`/chat/${chat.id}`}
+            // A message match opens the chat with that search running (#294).
+            state={snippet && query ? { search: query.trim() } : undefined}
             key={chat.id}
             onClick={onNavigate}
             // A long-press (the browser's context menu on touch) opens the
@@ -845,7 +856,11 @@ const ChatList = ({ items, characters, onDeleteChat, onTogglePin, onToggleMute, 
                     {terminal && "# "}
                     <HighlightedText text={snippet} query={query} />
                   </span>
-                ) : chat.blocked?.by === "you" ? (
+                ) : null}
+                {snippet && matches && matches > 1 ? (
+                  <span className="flex-shrink-0 text-[11.5px] text-subtle tabular-nums" aria-label={`${matches} matching messages`}>{matches}</span>
+                ) : null}
+                {snippet ? null : chat.blocked?.by === "you" ? (
                   // You blocked them (#133).
                   <span className="flex-1 min-w-0 truncate text-[13.5px] leading-[19px] text-subtle" data-slot="chat-preview">You blocked {chat.title} · open to unblock</span>
                 ) : preview ? (

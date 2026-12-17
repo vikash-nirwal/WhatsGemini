@@ -1,4 +1,4 @@
-import { chatHasInlineMedia, dataUrlToBlob, inlineChatMedia, isMediaRef, mediaRefsIn, moveChatMedia, shouldMove } from "./mediaRefs";
+import { mapRecordMedia, recordHasInlineMedia, chatHasInlineMedia, dataUrlToBlob, inlineChatMedia, isMediaRef, mediaRefsIn, moveChatMedia, shouldMove } from "./mediaRefs";
 import { Chat, Message } from "../../types";
 
 // A picture big enough to be moved, and a different one.
@@ -84,5 +84,25 @@ describe("dataUrlToBlob", () => {
     const blob = dataUrlToBlob("data:image/png;base64,iVBORw0K");
     expect(blob.type).toBe("image/png");
     expect(blob.size).toBe(6);
+  });
+});
+
+describe("pictures in any record (#273)", () => {
+  const big = `data:image/png;base64,${"A".repeat(5000)}`;
+  it("moves every picture once, at any depth, and leaves the rest", async () => {
+    const record = { name: "Aria", avatar: big, moodPortraits: { happy: big }, stickers: [{ id: "s", image: big }], note: "data:image/png;base64,tiny" };
+    let calls = 0;
+    const moved = await mapRecordMedia(record, shouldMove, async () => {
+      calls++;
+      return "media:abc";
+    });
+    expect(calls).toBe(1);
+    expect(moved).toEqual({ name: "Aria", avatar: "media:abc", moodPortraits: { happy: "media:abc" }, stickers: [{ id: "s", image: "media:abc" }], note: "data:image/png;base64,tiny" });
+    expect(recordHasInlineMedia(record)).toBe(true);
+    expect(recordHasInlineMedia(moved)).toBe(false);
+  });
+  it("returns a record with nothing to move as it was", async () => {
+    const record = { name: "Kai" };
+    expect(await mapRecordMedia(record, shouldMove, async (s) => s)).toBe(record);
   });
 });

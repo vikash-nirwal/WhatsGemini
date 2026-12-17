@@ -23,13 +23,10 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 **Phase 6: cost, speed and control** is built (2026-12-17; see PROGRESS.md).
 
-**Phase 7: safety and privacy**
-- **#290 Encryption at rest (M)** with the PIN.
-- **#291 Scheduled Drive backups and reminders (S).**
-- #273 below (pictures out of character records).
+**Phase 7: safety and privacy.** #291 and #273's character and adventure pictures are built (2026-12-17; see PROGRESS.md). Left:
+- **#290 Encryption at rest (M), waiting on the user.** A 4–6 digit PIN can't protect data at rest: anyone with a copy of the browser's storage tries every PIN in minutes. It needs a passphrase, a forgotten one loses everything, and every read and write of Dexie goes through it (a DBCore middleware; cursors and `table.each` too). Decide passphrase vs. not doing it before building.
 
-**Phase 8: everyday polish**
-- #275 below, **#292 a conflict view for sync (S)**, **#293 a first-run tour with sample characters (S)**, **#294 search across all chats (S)**, **#295 housekeeping (S)**: the failing statusUpdates test, the SettingsPage lint warning, the e2e lint rule.
+**Phase 8: everyday polish** is built (2026-12-17; see PROGRESS.md), but for what #275 still lists.
 
 ## Next: 18+ stories, more
 
@@ -44,11 +41,11 @@ Built on #253–#256 (18+ stories, intensity, intimate beats, limits and tone do
 
 ## Pictures kept apart, the rest
 
-- **#273 Stored pictures: what's left (M).** Chats keep pictures and videos in the `media` table since 2026-11-18 (`features/media/mediaRefs.ts`). Still inside their records: characters' pictures (avatars, appearance photos, mood portraits, albums, stickers; 105 MB in the user's library, all held in memory), adventures' scene pictures, statuses and channel posts. Nothing removes a stored picture when its message or chat is deleted (a picture may be shared by a forwarded copy, so it needs a sweep over every record, not a delete per message). A generated picture the save folder couldn't take is only logged; it could say so.
+- **#273 Stored pictures: what's left (S).** Chats, characters and adventures keep pictures in the `media` table (2026-12-17 for characters and adventures). Statuses and channel posts still keep theirs inside. Nothing removes a stored picture when its message or chat is deleted (a picture may be shared by a forwarded copy, so it needs a sweep over every record; Settings › Data's clean-up does that by hand). A generated picture the save folder couldn't take is only logged; it could say so.
 
 ## Sync between computers, the rest
 
-- **#275 Sync: what's left (M).** #274 syncs the library, personas and world prefs; each computer keeps its own API keys and the rest of Settings (model, temperature, image setup), which could sync as one more watched record (applying them needs `applyImportedSettings` out of SettingsPage). A chat changed on both computers between syncs keeps the losing version as a copy ("(other version)"); merging the two by message id would avoid the copy. Other records just keep the newer one. Nothing removes a stored picture's file from the sync folder when it's no longer used (as #273 for the database). Firefox and Safari can't open a folder from a website, so sync is Chrome and Edge only.
+- **#275 Sync: what's left (S).** Chats changed on both computers merge by message id, the model setup syncs, and chats that can't merge (with branches) are listed to settle (2026-12-17). Left: a chat with branches still keeps an "(other version)" copy; nothing removes a stored picture's file from the sync folder when it's no longer used; Firefox and Safari can't open a folder from a website, so sync is Chrome and Edge only.
 
 ## Open
 

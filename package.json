@@ -59,6 +59,27 @@
     "extends": [
       "react-app",
       "react-app/jest"
+    ],
+    "overrides": [
+      {
+        "files": [
+          "e2e/**/*.ts"
+        ],
+        "rules": {
+          "no-empty-pattern": "off",
+          "jest/valid-title": "off",
+          "jest/no-conditional-expect": "off",
+          "jest/no-standalone-expect": "off",
+          "jest/no-done-callback": "off",
+          "jest/valid-expect": "off",
+          "testing-library/prefer-screen-queries": "off",
+          "testing-library/no-node-access": "off",
+          "testing-library/no-wait-for-multiple-assertions": "off",
+          "testing-library/no-unnecessary-act": "off",
+          "testing-library/await-async-queries": "off",
+          "testing-library/await-async-utils": "off"
+        }
+      }
     ]
   },
   "browserslist": {

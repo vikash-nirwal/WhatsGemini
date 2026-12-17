@@ -113,7 +113,7 @@ import {
   WAN_REFERENCE_MODELS,
 } from "../utils/constants";
 import { FAL_IMAGE_MODEL_OPTIONS } from "../features/ai/providers/falImageAdapter";
-import { AISafetySettings, HarmCategoryKey, UserProfile } from "../types";
+import { HarmCategoryKey, UserProfile } from "../types";
 import { dbService } from "../services/dbService";
 import ChatInterfaceSettings from "src/components/organisms/ChatInterfaceSettings";
 import SafetySettings from "src/components/organisms/SafetySettings";

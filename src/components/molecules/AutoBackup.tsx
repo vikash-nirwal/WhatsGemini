@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { driveAutoOn, driveBackupDue, lastBackupAt, markBackupDone, settingsFromStorage } from "src/features/backup/autoBackup";
+import { driveBackupDue, driveSchedule, lastBackupAt, markBackupDone, settingsFromStorage } from "src/features/backup/autoBackup";
 import { cachedDriveToken, encryptBackupBlob, pruneDriveBackups, rememberedPassphrase, uploadDriveBackup } from "src/services/driveBackup";
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 const FIRST_CHECK_MS = 90 * 1000;
 
-// Automatic backups (#198): when switched on, a daily backup to Google
-// Drive while the app is open - only with this visit's sign-in and
+// Automatic backups (#198, #291): when switched on, a daily or weekly
+// backup to Google Drive while the app is open - only with this visit's sign-in and
 // passphrase, so it never asks on its own. (Reminders to back up are the
 // BackupReminderBanner's.)
 const AutoBackup = () => {
@@ -18,7 +18,7 @@ const AutoBackup = () => {
       const now = Date.now();
       const token = cachedDriveToken();
       const passphrase = rememberedPassphrase();
-      if (driveAutoOn() && token && passphrase && driveBackupDue(now, lastBackupAt())) {
+      if (token && passphrase && driveBackupDue(now, lastBackupAt(), driveSchedule())) {
         busy.current = true;
         try {
           const { getFullBackupZip } = await import("src/services/backupService");

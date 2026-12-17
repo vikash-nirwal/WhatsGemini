@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { FaSyncAlt } from "react-icons/fa";
+import SyncConflicts from "src/components/organisms/SyncConflicts";
 import { toast } from "sonner";
 import { Button } from "src/components/atoms/button";
 import { TextInput } from "src/components/molecules/form-controls";
@@ -153,6 +154,7 @@ const SyncSection: React.FC = () => {
         </>
       )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <SyncConflicts />
     </div>
   );
 };

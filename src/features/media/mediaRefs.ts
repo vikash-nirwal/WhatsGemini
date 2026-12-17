@@ -114,3 +114,45 @@ export const mediaRefsIn = (value: unknown, found: Set<string> = new Set(), dept
   }
   return found;
 };
+
+// Any record, not just a chat (#273): characters keep avatars, mood
+// portraits, albums and stickers; adventures their scene pictures. Each
+// picture `pick` chooses, at any depth, replaced by what `move` gives; the
+// same picture twice is handled once. A record with none comes back as it
+// was, the very same object.
+export const mapRecordMedia = async <T>(record: T, pick: (src: string) => boolean, move: Move): Promise<T> => {
+  const found = new Set<string>();
+  const collect = (value: unknown, depth: number) => {
+    if (depth > 12 || value == null) return;
+    if (typeof value === "string") {
+      if (pick(value)) found.add(value);
+    } else if (Array.isArray(value)) {
+      for (const v of value) collect(v, depth + 1);
+    } else if (typeof value === "object" && !(value instanceof Blob)) {
+      for (const v of Object.values(value as Record<string, unknown>)) collect(v, depth + 1);
+    }
+  };
+  collect(record, 0);
+  if (found.size === 0) return record;
+  const moved = new Map<string, string>();
+  for (const src of found) moved.set(src, await move(src));
+  const rebuild = (value: unknown, depth: number): unknown => {
+    if (depth > 12 || value == null) return value;
+    if (typeof value === "string") return moved.get(value) ?? value;
+    if (Array.isArray(value)) return value.map((v) => rebuild(v, depth + 1));
+    if (typeof value === "object" && !(value instanceof Blob)) {
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, rebuild(v, depth + 1)]));
+    }
+    return value;
+  };
+  return rebuild(record, 0) as T;
+};
+
+export const recordHasInlineMedia = (record: unknown): boolean => {
+  let has = false;
+  void mapRecordMedia(record, (src) => {
+    if (shouldMove(src)) has = true;
+    return false;
+  }, async (src) => src);
+  return has;
+};

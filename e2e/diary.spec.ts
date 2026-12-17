@@ -1,18 +1,10 @@
-import { test, expect, openChat, openRoute, sendMessage, chatMessages, openContactInfo, pickMenuItem } from "./fixtures";
-import type { Page } from "@playwright/test";
+import { test, expect, openChat, openRoute, sendMessage, chatMessages, openContactInfo } from "./fixtures";
 
 // Character diary (#5): with the diary on, crossing the 30-message mark gets
 // the character to write a private entry, readable from the Characters page
 // and carried into its next prompt.
 
 test.use({ seed: { messages: 28 } });
-
-const chatAction = async (page: Page, name: string | RegExp) => {
-  const direct = page.getByRole("button", { name });
-  if (await direct.first().isVisible()) return direct.first().click();
-  await page.getByRole("button", { name: "More options", exact: true }).last().click();
-  await pickMenuItem(page, name);
-};
 
 const ENTRY = "Arin finally laughed at one of my jokes today. I pretended not to care.";
 

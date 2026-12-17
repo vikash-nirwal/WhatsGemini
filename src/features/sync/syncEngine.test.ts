@@ -36,7 +36,10 @@ const computer = (name: string) => {
     putMedia: async (id, blob) => void media.set(id, blob),
     hasFile: async (n) => files.has(n),
     readFile: async (n) => files.get(n),
-    writeFile: async (n, b) => (files.set(n, b), true),
+    writeFile: async (n, b) => {
+      files.set(n, b);
+      return true;
+    },
   };
   const state: SyncState = {
     metas: async () => Array.from(metas.values()),
@@ -99,21 +102,43 @@ describe("two computers syncing through a folder", () => {
     expect(pc.records.has("characters:5")).toBe(false);
   });
 
-  it("keeps the newer version, and a chat changed on both keeps the other as a copy", async () => {
+  it("keeps the newer version, and merges the messages of a chat changed on both (#275)", async () => {
     const { engineFor } = await setup();
     const pc = computer("pc");
     const mac = computer("mac");
-    pc.change("chats:1", { id: 1, title: "A" });
+    const m = (id: string, timestamp: number) => ({ id, timestamp, role: "you", txt: id });
+    pc.change("chats:1", { id: 1, title: "A", content: [m("a", 1)] });
     await engineFor(pc).push();
     await engineFor(mac).pull();
     pc.tick(2000);
-    pc.change("chats:1", { id: 1, title: "from pc" });
+    pc.change("chats:1", { id: 1, title: "A", content: [m("a", 1), m("pc", 2)] });
     mac.tick(3000);
-    mac.change("chats:1", { id: 1, title: "from mac" });
+    mac.change("chats:1", { id: 1, title: "A", content: [m("a", 1), m("mac", 3)] });
     await engineFor(mac).push();
     await engineFor(pc).pull();
-    expect(pc.records.get("chats:1")).toEqual({ id: 1, title: "from mac" });
-    expect(pc.copies).toEqual([{ id: 1, title: "from pc" }]);
+    expect((pc.records.get("chats:1") as any).content.map((x: any) => x.id)).toEqual(["a", "pc", "mac"]);
+    expect(pc.copies).toEqual([]);
+    // The merge goes back to the other computer.
+    await engineFor(pc).push();
+    await engineFor(mac).pull();
+    expect((mac.records.get("chats:1") as any).content.map((x: any) => x.id)).toEqual(["a", "pc", "mac"]);
+  });
+
+  it("a chat with branches changed on both keeps the other as a copy", async () => {
+    const { engineFor } = await setup();
+    const pc = computer("pc");
+    const mac = computer("mac");
+    pc.change("chats:1", { id: 1, title: "A", tree: {} });
+    await engineFor(pc).push();
+    await engineFor(mac).pull();
+    pc.tick(2000);
+    pc.change("chats:1", { id: 1, title: "from pc", tree: {} });
+    mac.tick(3000);
+    mac.change("chats:1", { id: 1, title: "from mac", tree: {} });
+    await engineFor(mac).push();
+    await engineFor(pc).pull();
+    expect(pc.records.get("chats:1")).toEqual({ id: 1, title: "from mac", tree: {} });
+    expect(pc.copies).toEqual([{ id: 1, title: "from pc", tree: {} }]);
   });
 
   it("keeps this computer's newer change over an older one in the folder", async () => {

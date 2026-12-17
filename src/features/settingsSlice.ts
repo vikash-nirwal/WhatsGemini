@@ -232,6 +232,13 @@ export const BACKUP_FIELDS = [
 ] as const satisfies readonly (keyof SettingsState)[];
 export const BACKUP_SETTINGS_KEY = "settings_fields";
 
+// What sync carries between computers (#275): the model setup, not keys,
+// addresses, privacy or the PIN, which stay each computer's own.
+export const SYNCED_SETTINGS = [
+  "chatProvider", "selectedModel", "temperature", "imageProvider", "imageModel", "videoModel", "imageGenPrompt",
+  "helperProvider", "helperModel", "jobModels", "picturePromptProvider", "picturePromptModel", "geminiImageSize",
+] as const satisfies readonly (keyof SettingsState)[];
+
 const settingsSlice = createSlice({
   name: 'settings',
   initialState,

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { driveAutoOn, setDriveAuto } from "src/features/backup/autoBackup";
-import ToggleSwitch from "src/components/atoms/ToggleSwitch";
+import { DriveSchedule, driveSchedule, lastBackupAt, setDriveSchedule } from "src/features/backup/autoBackup";
+import { SegmentedControl } from "src/components/molecules/SegmentedControl";
 import { FaCloudDownloadAlt, FaCloudUploadAlt, FaGoogleDrive } from "react-icons/fa";
 import { toast } from "sonner";
 import { Button } from "src/components/atoms/button";
@@ -56,7 +56,8 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({ buildBackup, re
   };
 
   const ready = clientId.trim().length > 0 && passphrase.length >= MIN_PASSPHRASE;
-  const [auto, setAuto] = useState(driveAutoOn());
+  const [schedule, setSchedule] = useState<DriveSchedule>(driveSchedule());
+  const lastAt = lastBackupAt();
 
   const run = async (kind: "backup" | "list", work: (token: string) => Promise<void>) => {
     setBusy(kind);
@@ -76,8 +77,8 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({ buildBackup, re
       const sealed = await encryptBackupBlob(zip, passphrase);
       const name = `kindred_backup_${new Date().toISOString().replace(/[:.]/g, "-")}.wgbk`;
       await uploadDriveBackup(token, sealed, name);
-      // Daily backups while the app is open (#198) reuse this visit's passphrase.
-      if (auto) rememberPassphrase(passphrase);
+      // Scheduled backups while the app is open (#198, #291) reuse this visit's passphrase.
+      if (schedule !== "off") rememberPassphrase(passphrase);
       const removed = await pruneDriveBackups(token).catch(() => 0);
       onBackedUp();
       toast.success(`Backed up to Google Drive${removed > 0 ? `, keeping the newest ${KEEP_BACKUPS}` : ""}.`);
@@ -127,15 +128,23 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({ buildBackup, re
         <TextInput type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="new-password" />
       </label>
 
-      <ToggleSwitch
-        checked={auto}
-        onChange={(on) => {
-          setAuto(on);
-          setDriveAuto(on);
-          if (!on) rememberPassphrase(undefined);
-        }}
-        label={<span className="text-sm text-muted-foreground">Back up daily while the app is open: after your first backup each visit, it keeps the passphrase in memory until you close the app.</span>}
-      />
+      <div className="flex flex-col gap-1.5" role="group" aria-label="Back up automatically">
+        <span className="text-[11.5px] text-muted-foreground">Back up automatically</span>
+        <SegmentedControl
+          value={schedule}
+          onChange={(v) => {
+            const next = v as DriveSchedule;
+            setSchedule(next);
+            setDriveSchedule(next);
+            if (next === "off") rememberPassphrase(undefined);
+          }}
+          options={[{ value: "off", label: "Off" }, { value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }]}
+        />
+        <span className="text-xs text-subtle">
+          While the app is open: after your first backup each visit, it keeps the passphrase in memory until you close the app. When one is due and can't run, a reminder shows.
+          {" "}{lastAt ? `Last backup ${formatRelativeTime(lastAt)}.` : "No backup yet."}
+        </span>
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={handleBackup} disabled={!ready || busy !== null}>
           <FaCloudUploadAlt /> {busy === "backup" ? "Backing up..." : "Back up to Drive"}
