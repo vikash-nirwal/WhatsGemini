@@ -154,6 +154,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-19: Hinglish, DeepSeek V4 and #272 facts deployed (main e29d89e, gh-pages 22059a0, live main.9926eebf.js).
 - 2026-12-19: Hinglish replies (rules, detection, Devanagari retry) and DeepSeek V4 support built; #272 facts off in worlds with their own calendar. The user doesn't want web lookups or link reading, so the rest of #272 is parked. Idea not built: keep DeepSeek's prefix cache by moving the notes that change each turn after the history.
 - 2026-12-19: #272 and #273 deployed (main a6f886a, gh-pages fa56e69, live main.13b5e4d5.js).
 - 2026-12-19: #272 narrowed (per-character switch and reminders list built) and #273 finished (statuses and channel posts, message deletes, the save-folder toast). Deleting a chat, character or adventure already swept unused pictures.
