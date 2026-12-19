@@ -13,7 +13,7 @@ From a review of what to add. Phases 1 and 2 now; the rest one phase at a time a
 
 **Phase 2: characters feel more alive (now)**
 Already built, so not items: catch-up and Simulate a day for time away (#191, #193), routines on the character's home clock (#247), typing and waits, moods that carry over (#106), jealousy and gifts in 1:1 chats.
-- **#279 Group chats catch up: what's left (M).** Plans, "On this day" and gifts work in groups (2026-12-17). Left: secrets, lies and jealousy, which belong to one character, so a group needs rules for who knows what (a secret told to one member, a lie the others may catch).
+- #279 is built (2026-12-19; see PROGRESS.md): group chats have plans, "On this day", gifts, secrets, lies and jealousy.
 
 **Phase 3: memory and continuity** is built (2026-12-17; see PROGRESS.md). Left for later, if wanted: a check of new facts against old ones before they're saved, rather than after.
 
@@ -65,6 +65,6 @@ Built and unit/UI-tested with mocks, never with the real thing.
 
 Leftovers worth picking up alongside related work.
 
-- **Chat:** secrets, lies, jealousy, episodes, role reversal and compare two models in group chats (1:1 only today; gifts, plans and "On this day" work in groups since 2026-12-17, fights and inside jokes are #250); a hold-to-record animation in texting mode and the terminal theme.
+- **Chat:** episodes, role reversal and compare two models in group chats (1:1 only today; everything else works in groups since #279); a hold-to-record animation in texting mode and the terminal theme.
 - **Background life:** everything runs only while the app is open (the service worker can't call the AI).
 - **Code:** an InstantID preset for SD WebUI (paid voices are built, phase 4).

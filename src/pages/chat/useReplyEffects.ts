@@ -13,7 +13,7 @@ import { BEAT_CHECK_MESSAGES, buildBeatCheckPrompt, isFinished, moveBeat, holdSc
 import { findQuotedMessage, quoteTextOf } from "../../features/chat/replyQuotes";
 import { buildPollVotesPrompt, castYourVote, parsePollVotes } from "../../features/chat/groupLife";
 import { renameGroupChat } from "../../features/chatSlice";
-import { secretsInPlay } from "../../features/character/secrets";
+import { groupSecretsFor, secretsInPlay } from "../../features/character/secrets";
 import { StoryTags } from "../../features/chat/storyTags";
 import { fightChange, trustAfter } from "../../features/chat/conflicts";
 import { moodAfterReply } from "../../features/chat/lingeringMood";
@@ -202,10 +202,14 @@ export const useReplyEffects = ({
   // Secrets (#81): the tag's number points into the secrets the prompt
   // offered (secretsInPlay, worked out the same way); the one told is kept
   // on the chat so it isn't offered again.
-  const revealedSecretFor = (payload: { secretRevealed?: number } | undefined) =>
-    !isRoom && payload?.secretRevealed ? secretsInPlay(characterData, currentChat).revealable[payload.secretRevealed - 1] : undefined;
-  const noteSecretRevealed = (payload: { secretRevealed?: number } | undefined) => {
-    const secret = revealedSecretFor(payload);
+  // In a group (#279) the speaker's own, with those told privately counted.
+  const revealedSecretFor = (payload: { secretRevealed?: number } | undefined, speaker = characterData) => {
+    if (!payload?.secretRevealed || !speaker) return undefined;
+    const chat = isRoom && currentChat ? groupSecretsFor(speaker, currentChat, latestStore.current.chats).chat : currentChat;
+    return secretsInPlay(speaker, chat).revealable[payload.secretRevealed - 1];
+  };
+  const noteSecretRevealed = (payload: { secretRevealed?: number } | undefined, speaker = characterData) => {
+    const secret = revealedSecretFor(payload, speaker);
     if (!chatIdNum || !secret) return;
     dispatch(updateChatOptions({ chatId: chatIdNum, patch: { revealedSecrets: [...(currentChat?.revealedSecrets || []), secret.id] } }));
   };
@@ -216,8 +220,9 @@ export const useReplyEffects = ({
   // a caught lie must be a standing one, a rumor must be waiting.
   const tagEffects = (tags: StoryTags | undefined, speaker = characterData) => ({
     ...fightChange(currentChat, tags, isRoom, speaker?.id),
-    lie: !isRoom && currentChat?.lies && tags?.lie ? tags.lie : undefined,
-    lieCaught: !isRoom && tags?.lieCaught && standingLies(currentChat?.toldLies)[tags.lieCaught - 1] ? tags.lieCaught : undefined,
+    // A group's lies are each member's own (#279).
+    lie: currentChat?.lies && tags?.lie ? tags.lie : undefined,
+    lieCaught: tags?.lieCaught && standingLies(currentChat?.toldLies, isRoom ? speaker?.id : undefined)[tags.lieCaught - 1] ? tags.lieCaught : undefined,
     rumor: tags?.rumorRaised ? pendingRumors(speaker, Date.now())[0] : undefined,
   });
 
@@ -279,8 +284,9 @@ export const useReplyEffects = ({
     if (effects.upset) patch.conflict = { about: payload!.storyTags!.upset!, since: now, ...(isRoom ? { withId: speaker?.id } : {}) };
     if (effects.madeUp) patch.conflict = undefined;
     let lies = currentChat?.toldLies;
-    if (effects.lieCaught) lies = catchLie(lies, effects.lieCaught, now);
-    if (effects.lie) lies = addLie(lies, payload?.text || "", effects.lie, now);
+    const teller = isRoom ? speaker?.id : undefined;
+    if (effects.lieCaught) lies = catchLie(lies, effects.lieCaught, now, teller);
+    if (effects.lie) lies = addLie(lies, payload?.text || "", effects.lie, now, teller);
     if (lies !== currentChat?.toldLies) patch.toldLies = lies;
     if (currentChat?.pendingHook) patch.pendingHook = undefined;
     if (Object.keys(patch).length > 0) await dispatch(updateChatOptions({ chatId: chatIdNum, patch }));

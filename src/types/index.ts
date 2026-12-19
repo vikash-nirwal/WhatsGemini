@@ -442,6 +442,7 @@ export interface ToldLie {
   truth: string;
   at: number;
   caught?: number; // when it came out
+  byId?: number; // in a group (#279), the member who told it
 }
 
 // A rumor a character heard about you (#98), from another character's chat.

@@ -47,3 +47,9 @@ test("a few hours pass quietly when they don't text first", async ({ page, mockA
   expect(system).toContain("4 hours have passed");
   expect(system).toContain("pick up where you left off");
 });
+
+test("Pass time is at the top of the chat menu too", async ({ page }) => {
+  await openChat(page);
+  await headerAction(page, "Pass time");
+  await expect(page.getByRole("dialog", { name: "Pass the time" })).toBeVisible();
+});

@@ -52,3 +52,32 @@ export const jealousyNoteFor = (character: Character | undefined, chat: Chat | u
   const away = timeElsewhere(character, chat, chats, characters, now);
   return away ? buildJealousyNote(character, userName, away, now) : undefined;
 };
+
+// In a group (#279): you've been talking mostly to one member and the
+// speaker has been left out. Counted from your last messages here naming
+// someone; nothing stored. Only while the speaker hasn't been named lately,
+// so it fades once you turn to them.
+export const RECENT_YOURS = 10;
+export const FAVOURED = 4;
+
+export const groupAttention = (speaker: Character, chat: Chat, members: Character[]): { favoured: string; times: number } | undefined => {
+  const yours = (chat.content || []).filter((m) => m.role === YOU && !m.isNarration && !m.isSystem).slice(-RECENT_YOURS);
+  const named = (name: string, text: string) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text);
+  const first = (c: Character) => c.name.split(/\s+/)[0];
+  if (yours.some((m) => named(first(speaker), m.txt || ""))) return undefined;
+  let best: { favoured: string; times: number } | undefined;
+  for (const other of members) {
+    if (other.id === speaker.id) continue;
+    const times = yours.filter((m) => named(first(other), m.txt || "")).length;
+    if (times >= FAVOURED && (!best || times > best.times)) best = { favoured: other.name, times };
+  }
+  return best;
+};
+
+export const groupJealousyNoteFor = (speaker: Character, chat: Chat | undefined, members: Character[], userName: string): string | undefined => {
+  if (!chat?.jealousy || chat.stage === "strangers") return undefined;
+  const seen = groupAttention(speaker, chat, members);
+  if (!seen) return undefined;
+  const style = speaker.intimacy?.jealousy?.trim();
+  return `Lately in this group, ${userName} has been talking mostly to ${seen.favoured} and hardly to ${speaker.name}. ${speaker.name} may notice: tease, sulk a little, try to get ${userName}'s attention, play it cool or not mind at all, whatever fits ${speaker.name} and how close you are${style ? ` (${speaker.name}'s way with jealousy: ${style})` : ""}. Once is enough; don't keep bringing it up.`;
+};

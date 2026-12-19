@@ -98,7 +98,7 @@ import { buildGiftBackPrompt, buildGiftReactionDirective, buildGiftsSection, gif
 import { factsAboutUser } from "../features/character/intimacy";
 import { GiftDialog } from "../components/organisms/GiftDialog";
 import { buildPlansSection, buildPlanReminderDirective, markReminded, plansToRemind } from "../features/chat/sharedPlans";
-import { buildSecretsSection, secretsInPlay } from "../features/character/secrets";
+import { buildGroupSecretsSection, buildSecretsSection, groupSecretsFor, secretsInPlay } from "../features/character/secrets";
 import { ambientFor, ambientSceneTexts } from "../features/chat/ambientSound";
 import { useAmbientSound } from "./chat/useAmbientSound";
 import { buildDayMoodSection, dayMoodFor } from "../features/character/badDays";
@@ -112,8 +112,8 @@ import { buildPlaceSection, cachedHolidays, cachedWeather, ensureHolidays, ensur
 import { buildSlipsDirective } from "../features/ai/utils/textingSlips";
 import { buildCallbackDirective, callbackDue, pickCallback } from "../features/ai/utils/memoryTime";
 import { dayKey } from "../features/character/badDays";
-import { jealousyNoteFor } from "../features/chat/jealousy";
-import { buildLiesSection } from "../features/chat/lies";
+import { groupJealousyNoteFor, jealousyNoteFor } from "../features/chat/jealousy";
+import { buildGroupLiesSection, buildLiesSection } from "../features/chat/lies";
 import { buildRumorSection, pendingRumors } from "../features/character/rumors";
 import { buildPovPrompt, cleanPov, POV_MESSAGES, thoughtsIn } from "../features/chat/pointOfView";
 import { addPastEvent, buildPastEventPrompt, buildWhatIfChat, buildWhatIfOpening, buildWhatIfSection, cleanPastEvent } from "../features/chat/whatIf";
@@ -603,6 +603,22 @@ const ChatPage = () => {
     const source = rumor && characters.find((c) => c.id === rumor.fromId);
     return rumor && source ? buildRumorSection(speaker.name, userNameForNotes, rumor, source.name) : undefined;
   };
+  // Who knows what in a group (#279): the speaker's gifts and secrets, the
+  // lies they told and heard, and whether they've been left out.
+  // Built from the messages being answered, so your newest one counts.
+  const groupNotesFor = (speaker: Character, msgs: Message[]): Partial<SceneContext> => {
+    if (!currentChat) return {};
+    const others = roomCharacters.filter((c) => c.id !== speaker.id).map((c) => c.name);
+    const knows = new Set(speaker.knowsAbout || []);
+    return {
+      giftsNote: buildGiftsSection(speaker.gifts, speaker.name, userNameForNotes),
+      secretsNote: buildGroupSecretsSection(speaker, userNameForNotes, others, groupSecretsFor(speaker, currentChat, chats)),
+      liesNote: currentChat.lies
+        ? buildGroupLiesSection(speaker, userNameForNotes, roomCharacters.map((c) => ({ id: c.id, name: c.name, knows: knows.has(c.id) })), currentChat.toldLies)
+        : undefined,
+      jealousyNote: groupJealousyNoteFor(speaker, { ...currentChat, content: msgs }, roomCharacters, userNameForNotes),
+    };
+  };
   // Every reply's prompt is built here: the speaker's turn with the room's
   // context and this chat's scene, or the swapped one.
   const turnContextFor = (msgs: Message[], speaker: Character, extra?: string[], limit?: number) => {
@@ -617,8 +633,9 @@ const ChatPage = () => {
       return buildTurnContext(msgs, personaAsCharacter(activePersona, characterData), [buildSwapDirective(characterData.name, activePersona?.name?.trim() || "User", swap.bodySwap), ...(extra || [])], limit, characterAsPersona(characterData), undefined, swapScene);
     }
     const rumor = rumorNoteFor(speaker);
-    // In a group (#279) each member remembers their own gifts.
-    const sceneFor = isRoom && !currentChat?.whatIf ? { ...scene, giftsNote: buildGiftsSection(speaker.gifts, speaker.name, userNameForNotes) } : scene;
+    // In a group (#279) each member remembers their own gifts, keeps their
+    // own secrets and lies, and may feel left out.
+    const sceneFor = isRoom && !currentChat?.whatIf ? { ...scene, ...groupNotesFor(speaker, msgs) } : scene;
     return buildTurnContext(msgs, speaker, rumor ? [...(extra || []), rumor] : extra, limit, activePersona, buildRoomContext(speaker), sceneFor);
   };
   const globalActivePersona = useMemo(
@@ -1282,7 +1299,7 @@ const ChatPage = () => {
       speakerId: speaker.id,
       ...beatStamp(currentChat?.storyScript),
       choices: payloadObj?.choices,
-      secretRevealed: revealedSecretFor(payloadObj) ? true : undefined,
+      secretRevealed: revealedSecretFor(payloadObj, speaker) ? true : undefined,
       notes: replyNotes(payloadObj, speaker, dreamt),
       swapped: swap ? true : undefined,
       isVoiceNote: followupIsVoiceNote,
@@ -1308,7 +1325,7 @@ const ChatPage = () => {
     applyReplyQuote(payloadObj, (aiAddResult.payload as Message[]) || []);
     markViewOnce(payloadObj, (aiAddResult.payload as Message[]) || [], speaker);
     applyGroupTags(payloadObj, (aiAddResult.payload as Message[]) || [], speaker);
-    noteSecretRevealed(payloadObj);
+    noteSecretRevealed(payloadObj, speaker);
     void noteStoryTags(payloadObj, speaker, dreamt);
     saveSceneState(payloadObj);
     carryMood(payloadObj, compressedFreshMessages);
@@ -1887,7 +1904,7 @@ const ChatPage = () => {
           speakerId: speaker.id,
           ...beatStamp(currentChat?.storyScript),
           choices: payloadObj?.choices,
-          secretRevealed: revealedSecretFor(payloadObj) ? true : undefined,
+          secretRevealed: revealedSecretFor(payloadObj, speaker) ? true : undefined,
           notes: replyNotes(payloadObj, speaker, dreamt),
           swapped: swap ? true : undefined,
           isVoiceNote: replyVoiceNote,
@@ -1906,7 +1923,7 @@ const ChatPage = () => {
         applyReplyQuote(payloadObj, (aiAddResult.payload as Message[]) || []);
         markViewOnce(payloadObj, (aiAddResult.payload as Message[]) || [], speaker);
         applyGroupTags(payloadObj, (aiAddResult.payload as Message[]) || [], speaker);
-        noteSecretRevealed(payloadObj);
+        noteSecretRevealed(payloadObj, speaker);
         void noteStoryTags(payloadObj, speaker, dreamt);
         saveSceneState(payloadObj);
         carryMood(payloadObj, contextMessages);
@@ -2006,7 +2023,7 @@ const ChatPage = () => {
             speakerId: speaker.id,
             ...beatStamp(currentChat?.storyScript),
             choices: payloadObj?.choices,
-            secretRevealed: revealedSecretFor(payloadObj) ? true : undefined,
+            secretRevealed: revealedSecretFor(payloadObj, speaker) ? true : undefined,
             notes: replyNotes(payloadObj, speaker),
             swapped: swap ? true : undefined,
             timestamp: Date.now(),
@@ -2044,7 +2061,7 @@ const ChatPage = () => {
 
           applyGroupTags(payloadObj, finalContent, speaker);
 
-          noteSecretRevealed(payloadObj);
+          noteSecretRevealed(payloadObj, speaker);
           void noteStoryTags(payloadObj, speaker);
           saveSceneState(payloadObj);
           carryMood(payloadObj);
@@ -2165,7 +2182,7 @@ const ChatPage = () => {
           speakerId: speaker.id,
           ...beatStamp(currentChat?.storyScript),
           choices: payloadObj?.choices,
-          secretRevealed: revealedSecretFor(payloadObj) ? true : undefined,
+          secretRevealed: revealedSecretFor(payloadObj, speaker) ? true : undefined,
           notes: replyNotes(payloadObj, speaker),
           swapped: swap ? true : undefined,
           timestamp: Date.now(),
@@ -2200,7 +2217,7 @@ const ChatPage = () => {
 
         applyGroupTags(payloadObj, newContent, speaker);
 
-        noteSecretRevealed(payloadObj);
+        noteSecretRevealed(payloadObj, speaker);
         void noteStoryTags(payloadObj, speaker);
         saveSceneState(payloadObj);
         carryMood(payloadObj);
@@ -2586,7 +2603,7 @@ const ChatPage = () => {
 
         applyGroupTags(payloadObj, updatedContent, speaker);
 
-        noteSecretRevealed(payloadObj);
+        noteSecretRevealed(payloadObj, speaker);
         void noteStoryTags(payloadObj, speaker);
         saveSceneState(payloadObj);
         carryMood(payloadObj);
@@ -2906,6 +2923,11 @@ const ChatPage = () => {
         : []),
       ...(messages.length > 0
         ? [{ icon: FaSearch, label: "Search this chat", onClick: () => setSearchOpen(true), active: searchOpen, shortLabel: "search" }]
+        : []),
+      // Pass the time at the top of the menu too (the user's ask, 2026-12-19),
+      // not only under Story moments.
+      ...(messages.length > 0
+        ? [{ icon: FaForward, label: "Pass time", onClick: () => setTimeSkipOpen(true), disabled: aiLoading, shortLabel: "pass time" }]
         : []),
       { icon: FaClock, label: "Auto follow-up settings", onClick: () => setIsAutoReplyModalOpen(true), active: autoReplySettings.enabled },
       ...(roomCharacters.length > 0

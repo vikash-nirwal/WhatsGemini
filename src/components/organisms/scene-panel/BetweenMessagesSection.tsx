@@ -276,7 +276,8 @@ export const DramaSection: React.FC<{ chat: Chat; character: Character }> = ({ c
 };
 
 // Fights in a group (#250): the same switch, for every member. A fight is
-// with the one you hurt, until you make it up with them.
+// with the one you hurt, until you make it up with them. Jealousy and lies
+// (#279) are each member's own too.
 export const GroupFightsRow: React.FC<{ chat: Chat; members: Character[] }> = ({ chat, members }) => {
   const dispatch = useAppDispatch();
   const set = (patch: Partial<Chat>) => dispatch(updateChatOptions({ chatId: chat.id, patch }));
@@ -294,6 +295,19 @@ export const GroupFightsRow: React.FC<{ chat: Chat; members: Character[] }> = ({
           {upset ? `End the fight with ${upset.name} now` : "End the fight now"}
         </button>
       )}
+      {/* Who knows what in a group (#279). */}
+      <SwitchRow
+        title="They notice who you talk to"
+        hint="Talk mostly to one of them and the others may notice, tease or sulk, as they would."
+        checked={Boolean(chat.jealousy)}
+        onChange={(on) => set({ jealousy: on || undefined })}
+      />
+      <SwitchRow
+        title="They can lie"
+        hint="Small lies when one of them really would. The others hear it too and may catch it out; the Story tab can show the truth."
+        checked={Boolean(chat.lies)}
+        onChange={(on) => set({ lies: on || undefined })}
+      />
     </div>
   );
 };

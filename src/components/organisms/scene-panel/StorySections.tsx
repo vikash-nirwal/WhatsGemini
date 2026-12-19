@@ -66,7 +66,7 @@ export const InsideJokesSection: React.FC<{ chat: Chat; characterName: string }>
 };
 
 // Lies (#100): how many stand, and the truth behind a button.
-export const LiesSection: React.FC<{ chat: Chat; characterName: string }> = ({ chat, characterName }) => {
+export const LiesSection: React.FC<{ chat: Chat; characterName: string; tellerName?: (id?: number) => string | undefined }> = ({ chat, characterName, tellerName }) => {
   const [shown, setShown] = useState(false);
   const lies = chat.toldLies || [];
   if (!chat.lies && lies.length === 0) return null;
@@ -87,7 +87,7 @@ export const LiesSection: React.FC<{ chat: Chat; characterName: string }> = ({ c
             <ul className="mt-2 flex flex-col gap-1.5" aria-label={`${characterName}'s lies`}>
               {[...lies].reverse().map((l) => (
                 <li key={l.id} className={cn("px-3 py-2 rounded-lg bg-background border border-border/30 text-[12.5px]", l.caught && "opacity-70")}>
-                  <span className="block text-foreground">"{l.said}"</span>
+                  <span className="block text-foreground">{tellerName?.(l.byId) ? `${tellerName(l.byId)}: ` : ""}"{l.said}"</span>
                   <span className="block text-subtle">The truth: {l.truth}{l.caught ? " · caught" : ""}</span>
                 </li>
               ))}

@@ -85,3 +85,35 @@ export const extractSecretTag = (text: string): { text: string; secretRevealed?:
 // While streaming: the tag, or the start of one at the very end.
 export const stripStreamingSecretTag = (text: string): string =>
   text.replace(new RegExp(SECRET_TAG.source, "gi"), "").replace(/\[\s*se(c(r(e(t[^\]]*)?)?)?)?$/i, "").trimEnd();
+
+// In a group (#279), who knows what: a secret told here, everyone present
+// heard; one told in the speaker's one-to-one chat with you stays between
+// the two of you. So in the group those count as told (not offered again)
+// and are listed apart, to keep from the others.
+export interface GroupSecrets {
+  chat: Chat; // the group, with the privately told ones counted as told
+  toldPrivately: CharacterSecret[];
+}
+
+export const groupSecretsFor = (speaker: Character, group: Chat, chats: Chat[]): GroupSecrets => {
+  const own = chats.find((c) => c.id !== group.id && c.characterIds?.length === 1 && c.characterIds[0] === speaker.id && !c.whatIf);
+  const here = new Set(group.revealedSecrets || []);
+  const privately = (own?.revealedSecrets || []).filter((id) => !here.has(id));
+  const toldPrivately = (speaker.secrets || []).filter((s) => privately.includes(s.id) && s.text.trim());
+  return { chat: { ...group, revealedSecrets: [...here, ...privately] }, toldPrivately };
+};
+
+export const buildGroupSecretsSection = (speaker: Character, userName: string, others: string[], group: GroupSecrets): string | undefined => {
+  const inPlay = secretsInPlay(speaker, group.chat);
+  const base = buildSecretsSection(speaker.name, userName, inPlay);
+  const lines: string[] = [];
+  if (base) {
+    lines.push(base);
+    if (inPlay.revealable.length > 0) lines.push(`This is a group: anything you tell here, ${others.join(" and ")} hear too. Tell a secret here only if ${speaker.name} would want them all to know; a private one waits for a chat alone with ${userName}.`);
+  }
+  if (group.toldPrivately.length > 0) {
+    lines.push(`What you've told ${userName} in private, which the others here don't know - keep it between you two, and don't let it slip in front of them unless ${speaker.name} would:`);
+    lines.push(...group.toldPrivately.map((s) => `- ${s.text.trim()}`));
+  }
+  return lines.length > 0 ? lines.join("\n") : undefined;
+};

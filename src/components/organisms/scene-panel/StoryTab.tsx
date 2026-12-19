@@ -24,6 +24,9 @@ const StoryTab: React.FC<ScenePanelTabProps> = ({ chatId, character, isRoom, onC
   // Read straight from the store, so new chat fields don't have to be
   // threaded through ChatWindow.
   const chat = useAppSelector((state) => state.chat.chats.find((c) => c.id === chatId));
+  // A group's lies (#279) say who told them.
+  const allCharacters = useAppSelector((state) => state.character.characters);
+  const tellerName = (id?: number) => allCharacters.find((c) => c.id === id)?.name;
 
   const bookmarks = (chat?.content || []).filter((m) => m.bookmarked && m.id);
   // Below 1280px the panel covers the chat, so close it before scrolling.
@@ -56,6 +59,7 @@ const StoryTab: React.FC<ScenePanelTabProps> = ({ chatId, character, isRoom, onC
           {/* A group's own inside jokes (#250) */}
           {isRoom && chat && <InsideJokesSection chat={chat} characterName="Someone" />}
           {!isRoom && character && chat && <LiesSection chat={chat} characterName={character.name} />}
+          {isRoom && chat && <LiesSection chat={chat} characterName="The group" tellerName={tellerName} />}
           {!isRoom && character && <PastSection character={character} />}
 
           {/* Chapters - the story so far, one titled recap per "End chapter" */}
