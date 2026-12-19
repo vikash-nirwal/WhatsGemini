@@ -152,6 +152,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-19: #279 and Pass time deployed (main 97d5ef8, gh-pages a569306, live main.b07cae32.js).
 - 2026-12-19: #279 built: secrets, lies and jealousy in groups, with who-knows-what rules (private secrets stay private, lies are the teller's, others may suspect). "Pass time" added to the top of the chat menu at the user's ask.
 - 2026-12-19: ROADMAP "Ideas not built" corrected: group gifts, plans, "On this day" and paid voices were already built.
 - 2026-12-17: #290 (encryption at rest) dropped, the user's call: a PIN is too short to encrypt with, and a passphrase that loses everything when forgotten wasn't wanted. The PIN stays a screen lock only.
