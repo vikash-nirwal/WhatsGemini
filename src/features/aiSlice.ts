@@ -23,6 +23,9 @@ import { extractSendPicture, PICTURE_SEND_NOTE } from "./chat/ownPictures";
 import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateImage, rewordForTarget, IMAGE_PROMPT_REFUSED_MESSAGE, IMAGE_PROMPT_REFUSED_WARNING, ImagePromptRefusedError, RoomReferenceCharacter } from "./ai/utils/imageGeneration";
 import { ImagePromptTarget, resolveImagePromptTarget, TargetInput } from "./ai/utils/imagePromptGuide";
 import { startImageProgress } from "./ai/imageProgress";
+import { comfyuiAdapter } from "./ai/providers/comfyuiAdapter";
+import { pictureCheckFailure, pictureCheckPrompt, pictureRedrawnNote } from "./ai/comfyui/pictureCheck";
+import type { ComfyDrawRequest } from "./ai/providers/types";
 import { kindLookup, nameLabels, withoutNames } from "./ai/utils/hideNames";
 import { generateVideo } from "./ai/utils/videoGeneration";
 import { extractEmotionTag } from "./ai/utils/emotionUtils";
@@ -895,16 +898,22 @@ export const writeNarratorPicture = createAsyncThunk(
 export const drawImage = createAsyncThunk(
   "ai/drawImage",
   async (
-    { chatId, prompt, params = {}, labels, characterImages, adultImages, imagePresetId, characterName, artStyle, otherRoomCharacters, localImageSettings: ownLocal, hideNames, rating, workflow: choice, seed }: {
+    { chatId, prompt, params = {}, labels, characterImages, adultImages, imagePresetId, characterName, artStyle, otherRoomCharacters, localImageSettings: ownLocal, hideNames, rating, workflow: choice, seed, comfy, check = false }: {
       // One seed for every shot of a series, so the faces and look hold.
       seed?: number;
+      // ComfyUI only (2026-12-19): start from the shot before, draw a
+      // draft, take the face from these photos.
+      comfy?: ComfyDrawRequest;
+      // Have the picture checked and drawn once more if plainly wrong, when
+      // that's switched on in Settings › ComfyUI.
+      check?: boolean;
       chatId: number; prompt: string; params?: SDImageParams; labels?: Record<string, string>; characterImages?: string[]; adultImages?: boolean; imagePresetId?: string; characterName?: string; artStyle?: ArtStyle; otherRoomCharacters?: RoomReferenceCharacter[]; localImageSettings?: LocalImageSettings; hideNames?: string[];
       // For ComfyUI's 18+ workflow: the prompt writer's rating, and the
       // chat's or this picture's own choice.
       rating?: SceneRating; workflow?: PictureWorkflowChoice;
     },
     { getState, signal }
-  ): Promise<{ images: string[]; warning?: string; tokenCount: number; costEstimate: number; workflow?: WorkflowDecision }> => {
+  ): Promise<{ images: string[]; warning?: string; tokenCount: number; costEstimate: number; workflow?: WorkflowDecision; draft?: boolean }> => {
     const settings = (getState() as RootState).settings;
     const { settings: imageSettings, overrides: imageOverrides } = imageSetupFor(settings, imagePresetId);
     const imageProviderId = imageSettings.imageProvider;
@@ -927,27 +936,86 @@ export const drawImage = createAsyncThunk(
         falCheckpoint: imageOverrides?.falLora?.checkpoint,
         calibration: imageOverrides?.calibration,
       }, signal);
-      const result = await generateImage(
+      const comfyUi = imageProviderId === "comfyui";
+      const overrides = { ...imageOverrides, ...(workflow?.adult ? { adultWorkflow: true } : {}), ...(comfyUi && comfy ? { comfy } : {}) };
+      const draw = (local: LocalImageSettings | undefined) => generateImage(
         imageProviderId, imageConfig, useSdWebui, imageSettings.imageModel, drawn.prompt, params,
-        characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
+        characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, local,
         // Only the character replying is drawn; the others' names are hidden.
-        artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), workflow?.adult ? { ...imageOverrides, adultWorkflow: true } : imageOverrides, [...(otherRoomCharacters || []).map((c) => c.name), ...(hideNames || [])], labels
+        artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), overrides, [...(otherRoomCharacters || []).map((c) => c.name), ...(hideNames || [])], labels
       );
-      const images = [...result.images];
-      // Saved to the save folder, as a reply's pictures always were.
-      await extractAndSaveBase64ImagesLocally("", images);
+      let result = await draw(localImageSettings);
       const costOf = (usage: UsageInfo | undefined, providerId: string, model: string) => {
         return usage ? estimateUsageCost(providerId, model, usage) : 0;
       };
+      let tokens = (result.usage?.totalTokens || 0) + (drawn.usage?.totalTokens || 0);
+      let cost = costOf(result.usage, imageProviderId, imageSettings.imageModel) + (drawn.usage ? costOf(drawn.usage, drawn.providerId!, drawn.model!) : 0);
+      let note = "";
+      // The automatic check (2026-12-19): one more try, on a new seed unless
+      // the seed is yours, when the first is plainly wrong.
+      if (check && comfyUi && result.images.length && loadComfySettings().checkPictures) {
+        const verdict = await checkPicture(settings, result.images[0], drawn.prompt, signal);
+        tokens += verdict.usage?.totalTokens || 0;
+        cost += verdict.usage ? costOf(verdict.usage, verdict.providerId!, verdict.model!) : 0;
+        if (verdict.failure && !signal.aborted) {
+          const again = await draw(ownSeed ? localImageSettings : { ...localImageSettings, seed: Math.floor(Math.random() * 2 ** 31) });
+          if (again.images.length) {
+            result = again;
+            note = pictureRedrawnNote(verdict.failure);
+          }
+        }
+      }
+      const images = [...result.images];
+      // Saved to the save folder, as a reply's pictures always were.
+      await extractAndSaveBase64ImagesLocally("", images);
       return {
         images,
-        warning: result.warning,
-        tokenCount: (result.usage?.totalTokens || 0) + (drawn.usage?.totalTokens || 0),
-        costEstimate: costOf(result.usage, imageProviderId, imageSettings.imageModel) + (drawn.usage ? costOf(drawn.usage, drawn.providerId!, drawn.model!) : 0),
+        warning: `${result.warning || ""}${note}` || undefined,
+        tokenCount: tokens,
+        costEstimate: cost,
         workflow,
+        ...(result.draft ? { draft: true } : {}),
       };
     } catch (err) {
       return { images: [], warning: `\n\n[Warning: Image generation failed${err instanceof Error && err.message ? `: ${err.message.slice(0, 300)}` : ""}.]`, tokenCount: 0, costEstimate: 0, workflow };
+    } finally {
+      end();
+    }
+  }
+);
+
+// "Change it with words" (2026-12-19): ComfyUI's edit workflow redraws a
+// picture as your words say. Names in them are hidden like any prompt's.
+export const changePicture = createAsyncThunk(
+  "ai/changePicture",
+  async ({ chatId, image, words, characterName, hideNames }: { chatId: number; image: string; words: string; characterName?: string; hideNames?: string[] }, { getState, signal }) => {
+    const settings = (getState() as RootState).settings;
+    const end = startImageProgress(chatId);
+    try {
+      const result = await generateImage(
+        "comfyui", { apiKey: null }, false, "", words.trim(), {}, undefined, characterName, imageSafetyFor(settings.safetySettings), signal,
+        undefined, undefined, undefined, undefined, undefined, undefined, { comfy: { edit: { image } } }, hideNames
+      );
+      if (!result.images.length) throw new Error((result.warning || "").replace(/^\s*\[Warning: |\.?\]\s*$/g, "") || "ComfyUI returned no picture.");
+      await extractAndSaveBase64ImagesLocally("", result.images);
+      return result.images;
+    } finally {
+      end();
+    }
+  }
+);
+
+// A draft from a series, upscaled on its own (comfyui/workflowEdits.ts).
+export const upscalePicture = createAsyncThunk(
+  "ai/upscalePicture",
+  async ({ chatId, image }: { chatId: number; image: string }, { signal }) => {
+    const end = startImageProgress(chatId);
+    try {
+      const [data] = await appendCharacterImages([image]);
+      if (!data) throw new Error("Couldn't read the picture.");
+      const out = await comfyuiAdapter.upscale(data, signal);
+      await extractAndSaveBase64ImagesLocally("", [out]);
+      return out;
     } finally {
       end();
     }
@@ -1189,6 +1257,35 @@ export const writeRecap = createAsyncThunk(
 // model that can see it - the helper model when it can, else the chat model.
 // Unlike chat photos, there's no describing it in words first: the look is
 // the whole point.
+// A model that sees pictures: the helper model if it can, else the chat
+// model if it can, else none.
+const visionCall = async (settings: RootState["settings"]) => {
+  const helper = await resolveHelperCall(settings, { job: "helpers" }).catch(() => undefined);
+  if (helper && modelSeesImages(helper.providerId, helper.model)) return helper;
+  if (!modelSeesImages(settings.chatProvider, settings.selectedModel)) return undefined;
+  const adapter = CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini;
+  const config = await resolveProviderConfig(settings.chatProvider, adapter.capabilities.requiresBaseUrl);
+  if (!config.apiKey && adapter.capabilities.requiresApiKey) throw new Error("API key is missing. Please log in.");
+  return { providerId: settings.chatProvider, adapter, config, model: settings.selectedModel };
+};
+
+// The automatic check (comfyui/pictureCheck.ts): what's wrong with the
+// picture, if anything, and what asking cost. No model that sees pictures,
+// or a failed call, counts as a pass.
+const checkPicture = async (settings: RootState["settings"], image: string, prompt: string, signal?: AbortSignal): Promise<{ failure?: string; usage?: UsageInfo; providerId?: string; model?: string }> => {
+  try {
+    const call = await visionCall(settings);
+    if (!call || signal?.aborted) return {};
+    const images = await appendCharacterImages([image]);
+    if (!images.length) return {};
+    tagPurpose("picture-check");
+    const result = await call.adapter.generateChat({ model: call.model, history: [], prompt: pictureCheckPrompt(prompt), promptImages: images, signal }, call.config);
+    return { failure: pictureCheckFailure(result.text), usage: result.usage, providerId: call.providerId, model: call.model };
+  } catch {
+    return {};
+  }
+};
+
 export const generateAssistTextWithImage = createAsyncThunk(
   "ai/generateAssistTextWithImage",
   async ({ instruction, image }: { instruction: string; image: string }, { getState, rejectWithValue }) => {
@@ -1196,14 +1293,7 @@ export const generateAssistTextWithImage = createAsyncThunk(
       const settings = (getState() as RootState).settings;
       const images = await appendCharacterImages([image]);
       if (images.length === 0) throw new Error("Couldn't read that photo. Try another one.");
-      const helper = await resolveHelperCall(settings, { job: "helpers" }).catch(() => undefined);
-      let call = helper && modelSeesImages(helper.providerId, helper.model) ? helper : undefined;
-      if (!call && modelSeesImages(settings.chatProvider, settings.selectedModel)) {
-        const adapter = CHAT_PROVIDERS[settings.chatProvider] || CHAT_PROVIDERS.gemini;
-        const config = await resolveProviderConfig(settings.chatProvider, adapter.capabilities.requiresBaseUrl);
-        if (!config.apiKey && adapter.capabilities.requiresApiKey) throw new Error("API key is missing. Please log in.");
-        call = { providerId: settings.chatProvider, adapter, config, model: settings.selectedModel };
-      }
+      const call = await visionCall(settings);
       if (!call) {
         throw new Error("Your chat model can't see pictures. Pick one that can (a GPT-4o, Claude, Gemini or vision model) in Settings › Text Generation, as the chat or helper model.");
       }

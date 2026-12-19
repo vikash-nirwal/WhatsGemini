@@ -66,7 +66,36 @@ export interface ComfyUISettings {
   styleOptions: Partial<Record<ArtStyle, ArtStyleOptions>>;
   // Per model file (or modelNoteKey for a workflow without one).
   modelNotes?: Record<string, ModelNote>;
+  // 2026-12-19. Each is on unless switched off, except checkPictures.
+  // Show ComfyUI's previews of the picture as it forms, above the message box.
+  livePreview?: boolean;
+  // The workflow "Change it with words" redraws a picture with: one that
+  // takes the picture as its reference photo (FLUX.2 Klein by default).
+  editTemplateId?: string;
+  // A series shot starts from the shot before it, so the place holds.
+  seriesFromPrevious?: boolean;
+  // A series is drawn without its upscale; each shot can be upscaled later.
+  draftSeries?: boolean;
+  // A model that sees pictures checks each chat picture against its prompt
+  // and has it drawn once more when it's plainly wrong. Off by default,
+  // since every check is a paid call.
+  checkPictures?: boolean;
 }
+
+export const livePreviewOn = (s: ComfyUISettings): boolean => s.livePreview !== false;
+export const seriesFromPreviousOn = (s: ComfyUISettings): boolean => s.seriesFromPrevious !== false;
+export const draftSeriesOn = (s: ComfyUISettings): boolean => s.draftSeries !== false;
+
+// How much of a series shot is redrawn over the shot before it: enough for a
+// new pose and expression, little enough that the room and clothes hold.
+export const SERIES_DENOISE = 0.65;
+
+// The workflow pictures are changed with: the one picked, while it still
+// takes a photo, or else the bundled FLUX.2 Klein.
+export const editTemplate = (settings: ComfyUISettings, customs?: CustomWorkflow[]): WorkflowTemplate => {
+  const picked = settings.editTemplateId ? findTemplate(settings.editTemplateId, customs) : undefined;
+  return picked && usesReference(picked.mappings) ? picked : findTemplate(DEFAULT_REFERENCE_TEMPLATE_ID, [])!;
+};
 
 export interface CustomWorkflow {
   id: string; // always starts with CUSTOM_PREFIX

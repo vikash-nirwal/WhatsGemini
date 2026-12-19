@@ -57,3 +57,9 @@ describe("wardrobe (#50)", () => {
     expect(appearanceLocksFor([{ name: "Aria", visualTags: "silver hair", wardrobe, currentOutfitId: "w" }])[0].visualTags).toContain("outfit: grey blazer");
   });
 });
+
+test("an outfit's picture words follow its description in the locked look (2026-12-19)", () => {
+  const wardrobe = [{ id: "o1", name: "Gym", description: "black sports bra, grey leggings.", pictureWords: "yoga pants, " }];
+  expect(lockedLookFor({ name: "Aria", visualTags: "dark hair", wardrobe, currentOutfitId: "o1" })).toBe("dark hair; outfit: black sports bra, grey leggings, yoga pants");
+  expect(lockedLookFor({ name: "Aria", visualTags: "dark hair", wardrobe: [{ ...wardrobe[0], pictureWords: undefined }], currentOutfitId: "o1" })).toBe("dark hair; outfit: black sports bra, grey leggings");
+});

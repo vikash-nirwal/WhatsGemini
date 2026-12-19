@@ -101,6 +101,9 @@ export interface Message {
   // every shot's prompt and rating, the first being imagePrompt's. A redraw
   // draws them all again; images holds one picture per shot.
   imageShots?: ImageShot[];
+  // Which of images are ComfyUI drafts, drawn without their upscale
+  // (2026-12-19), by position; each can be upscaled from the full view.
+  draftShots?: number[];
   pictureWorkflow?: "adult" | "normal";
   pictureWorkflowWhy?: string;
   sampler_name?: string; // The specific sampler name used
@@ -300,6 +303,9 @@ export interface Outfit {
   id: string;
   name: string; // "Work clothes"
   description: string; // the visual description used in pictures
+  // Exact words for pictures only (2026-12-19), such as the keywords that
+  // load a ComfyUI auto LoRA for this outfit; the character never sees them.
+  pictureWords?: string;
 }
 
 // A date that matters to a character and the user (#47).
@@ -888,6 +894,9 @@ export interface Character {
   artStyle?: ArtStyle;
   avatar?: string;
   gallery?: string[];
+  // Pictures marked "Use as face" (2026-12-19): a ComfyUI face swap takes
+  // the face from these instead of the reference photos, averaging them.
+  faceImages?: string[];
   accent?: [string, string]; // two-color avatar gradient, e.g. ["#10B981", "#0EA5A0"]
   tags?: string[]; // discoverability tags, e.g. ["Fantasy", "Sci-Fi", "NSFW"]
   // Whether explicit content is allowed with this character. "nsfw" only takes

@@ -119,11 +119,33 @@ export interface ImageGenCallOptions {
   // fal's SDXL checkpoint and LoRAs from a character's preset, instead of
   // the ones in Settings (falLora.ts).
   falLora?: import("./falLora").FalLoraSettings;
+  // ComfyUI only (2026-12-19): how this one picture is drawn.
+  comfy?: ComfyDrawOptions;
 }
+
+// How ComfyUI draws one picture (2026-12-19). The app asks with stored
+// pictures (ComfyDrawRequest: data: URLs or the app's own picture refs);
+// generateImage reads them and the adapter gets them as image data.
+export interface ComfyDrawRequest<Img = string> {
+  // Start from this picture, redrawing only `denoise` of it: a series shot
+  // drawn from the one before it.
+  startFrom?: { image: Img; denoise: number };
+  // Change this picture as the prompt says, with the edit workflow.
+  edit?: { image: Img };
+  // Leave out the workflow's upscale; it can be upscaled later.
+  draft?: boolean;
+  // The photos a face swap takes the face from, in place of the reference
+  // photos (the character's "Use as face" pictures).
+  faces?: Img[];
+}
+
+export type ComfyDrawOptions = ComfyDrawRequest<NormalizedImage>;
 
 export interface ImageGenCallResult {
   images: string[]; // data: URLs, same shape the app already stores
   usage?: UsageInfo;
+  // ComfyUI: the pictures came out without their upscale (a draft).
+  draft?: boolean;
 }
 
 export interface ChatProviderAdapter {

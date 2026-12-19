@@ -21,9 +21,13 @@ export const currentOutfit = (c: Pick<LookSource, "wardrobe" | "currentOutfitId"
 // The locked look with today's outfit (#50) after it. The outfit comes last
 // and is labelled, so it overrides any clothing in the fixed traits while
 // the face, hair and build stay word for word the same.
+// An outfit's picture words (2026-12-19) follow its description, so the
+// prompt writer copies them word for word with the rest of the look.
 export const lockedLookFor = (c: LookSource): string => {
   const tags = (c.visualTags || "").trim();
-  const outfit = currentOutfit(c)?.description.trim();
+  const worn = currentOutfit(c);
+  const words = worn?.pictureWords?.trim().replace(/[.;,\s]+$/, "");
+  const outfit = worn ? [worn.description.trim().replace(/[.;,\s]+$/, ""), words].filter(Boolean).join(", ") : undefined;
   if (!outfit) return tags;
   return tags ? `${tags.replace(/[.;,\s]+$/, "")}; outfit: ${outfit}` : `outfit: ${outfit}`;
 };

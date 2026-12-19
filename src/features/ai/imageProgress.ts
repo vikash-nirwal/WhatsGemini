@@ -12,6 +12,8 @@ export interface ImageProgress {
   step?: number;
   steps?: number;
   stage?: number;
+  // ComfyUI's latest preview of the picture, as a blob: address.
+  preview?: string;
 }
 
 let current: ImageProgress | null = null;

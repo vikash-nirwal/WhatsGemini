@@ -55,3 +55,9 @@ describe("formatBytes", () => {
     expect(formatBytes(2_500_000_000)).toBe("2.5 GB");
   });
 });
+
+test("deleting a picture moves the drafts after it down with the pictures kept (2026-12-19)", () => {
+  const chat = { content: [{ txt: "", role: "assistant", images: ["a", "b", "c"], draftShots: [0, 2] } as unknown as Message] };
+  expect(withoutPictures(chat, new Set(["a"])).content![0]).toMatchObject({ images: ["b", "c"], draftShots: [1] });
+  expect(withoutPictures(chat, new Set(["a", "c"])).content![0].draftShots).toBeUndefined();
+});

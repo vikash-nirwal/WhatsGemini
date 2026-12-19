@@ -118,7 +118,11 @@ export const withoutPictures = <T extends ChatPart>(chat: T, gone: Set<string>):
   const mapMessage = (m: Message): Message => {
     const images = drop(m.images);
     const videos = drop(m.videos);
-    return images === m.images && videos === m.videos ? m : { ...m, images, videos };
+    if (images === m.images && videos === m.videos) return m;
+    // Drafts are known by position, so they move with the pictures kept.
+    const kept = (m.images || []).map((src, i) => (gone.has(src) ? -1 : i)).filter((i) => i >= 0);
+    const draftShots = m.draftShots?.map((d) => kept.indexOf(d)).filter((d) => d >= 0);
+    return { ...m, images, videos, draftShots: draftShots?.length ? draftShots : undefined };
   };
   let changed = false;
   const content = chat.content?.map((m) => {
@@ -154,6 +158,10 @@ export const deletePictures = async (srcs: string[]): Promise<number> => {
     });
     await db.characters.toCollection().modify((character) => {
       if (character.gallery?.some((src) => gone.has(src))) character.gallery = character.gallery.filter((src) => !gone.has(src));
+      if (character.faceImages?.some((src) => gone.has(src))) {
+        const faces = character.faceImages.filter((src) => !gone.has(src));
+        character.faceImages = faces.length ? faces : undefined;
+      }
     });
   });
   const stored = srcs.filter(isMediaRef).map(mediaIdOf);

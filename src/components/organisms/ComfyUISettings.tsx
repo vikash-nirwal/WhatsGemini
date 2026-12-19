@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { refreshAutoLoras } from "src/features/ai/comfyui/autoLoras";
 import { usesAutoLoras } from "src/features/ai/comfyui/workflowKind";
+import { clearFeedback, feedbackCounts } from "src/features/ai/comfyui/pictureFeedback";
 import { TextInput, TextArea, Select } from 'src/components/molecules/form-controls';
 import { Button } from 'src/components/atoms/button';
 import { SettingsRow } from 'src/components/molecules/settings-card';
@@ -13,6 +14,10 @@ import {
   CustomWorkflow,
   DEFAULT_COMFYUI_URL,
   DEFAULT_FACEID,
+  draftSeriesOn,
+  editTemplate,
+  livePreviewOn,
+  seriesFromPreviousOn,
   loadComfySettings,
   ModelNote,
   loadCustomWorkflows,
@@ -230,6 +235,8 @@ const ComfyUISettings: React.FC = () => {
     });
   });
 
+  // Bumped when the "Bad picture" counts are cleared, to show it.
+  const [, setFeedbackTick] = useState(0);
   const update = (patch: Partial<Settings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -454,6 +461,62 @@ const ComfyUISettings: React.FC = () => {
           {adultText && adultText.id === textTemplate.id && (
             <p className="text-xs text-warning mt-1">The 18+ workflow without a photo is the same as the normal one, so it draws the same way.</p>
           )}
+        </SettingsRow>
+      )}
+
+      {/* 2026-12-19: changing a picture with words, the live preview,
+          series drawn from the shot before as drafts, the automatic check,
+          and what "Bad picture" has taught the prompt writer. */}
+      <SettingsRow className={ROW_CLASS} label="Change pictures with" hint="The workflow behind “Change with words” in a picture's full view. It gets the picture as its reference photo and your words as the instruction." align="start">
+        <Select aria-label="Workflow for changing a picture" value={editTemplate(settings).id} onChange={(e) => update({ editTemplateId: e.target.value })}>
+          {templates.filter((t) => usesReference(t.mappings)).map(templateOption)}
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow className={ROW_CLASS} label="Show the picture as it draws" hint="ComfyUI's preview beside the bar above the message box, blurred in 18+ chats while 18+ pictures are blurred.">
+        <SegmentedControl
+          aria-label="Show the picture as it draws"
+          value={livePreviewOn(settings) ? 'on' : 'off'}
+          onChange={(v) => update({ livePreview: v === 'on' })}
+          options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]}
+        />
+      </SettingsRow>
+
+      <SettingsRow className={ROW_CLASS} label="Series of shots" hint="Several shots of one moment. Each shot can start from the one before, so the place, clothes and light hold (workflows with a KSampler). Drafts skip the upscale; upscale the ones you like from their full view." align="start">
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={seriesFromPreviousOn(settings)} onChange={(e) => update({ seriesFromPrevious: e.target.checked })} />
+            Start each shot from the one before
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={draftSeriesOn(settings)} onChange={(e) => update({ draftSeries: e.target.checked })} />
+            Draw them as drafts, without the upscale
+          </label>
+        </div>
+      </SettingsRow>
+
+      <SettingsRow className={ROW_CLASS} label="Check each picture" hint="A model that sees pictures (your helper or chat model) looks at each chat picture beside its prompt, and a plainly wrong one (extra people, a broken face or hands, the wrong clothes) is drawn once more. Each check is a paid call.">
+        <SegmentedControl
+          aria-label="Check each picture"
+          value={settings.checkPictures ? 'on' : 'off'}
+          onChange={(v) => update({ checkPictures: v === 'on' })}
+          options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]}
+        />
+      </SettingsRow>
+
+      {activeTemplates.some((t) => feedbackCounts(t.id).length > 0) && (
+        <SettingsRow className={ROW_CLASS} label="From your “Bad picture” answers" hint="The prompt writer gets advice for each of these when it writes for that workflow." align="start">
+          <div className="flex flex-col gap-2" data-testid="comfyui-feedback">
+            {activeTemplates.filter((t) => feedbackCounts(t.id).length > 0).map((t) => (
+              <div key={t.id} className="text-sm">
+                <span className="font-medium">{t.label}:</span>{' '}
+                {feedbackCounts(t.id).map((f) => `${f.label} (${f.count})`).join(', ')}{' '}
+                <button type="button" className="text-primary hover:underline" onClick={() => { clearFeedback(t.id); setFeedbackTick((n) => n + 1); }}>
+                  Clear
+                </button>
+              </div>
+            ))}
+          </div>
         </SettingsRow>
       )}
 

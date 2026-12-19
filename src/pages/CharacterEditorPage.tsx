@@ -64,7 +64,7 @@ import { editCardOf } from "../features/character/aiEdit";
 
 // Saved outfits: ones with a name or a look; the worn one must still exist.
 const cleanWardrobe = (outfits: Outfit[], currentId?: string): Pick<Character, "wardrobe" | "currentOutfitId"> => {
-  const kept = outfits.map((o) => ({ ...o, name: o.name.trim(), description: o.description.trim() })).filter((o) => o.name || o.description);
+  const kept = outfits.map((o) => ({ ...o, name: o.name.trim(), description: o.description.trim(), pictureWords: o.pictureWords?.trim() || undefined })).filter((o) => o.name || o.description);
   return { wardrobe: kept.length > 0 ? kept : undefined, currentOutfitId: kept.some((o) => o.id === currentId) ? currentId : undefined };
 };
 

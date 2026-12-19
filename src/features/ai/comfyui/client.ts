@@ -113,12 +113,15 @@ export const queuePrompt = async (
   serverUrl: string,
   workflow: ComfyWorkflow,
   clientId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  // "auto" asks ComfyUI to send previews of this job while it samples (TAESD
+  // when installed, else a rough colour preview); older servers ignore it.
+  previewMethod?: string
 ): Promise<string> => {
   const res = await comfyFetch(serverUrl, "/prompt", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: workflow, client_id: clientId }),
+    body: JSON.stringify({ prompt: workflow, client_id: clientId, ...(previewMethod ? { extra_data: { preview_method: previewMethod } } : {}) }),
     signal,
   });
   let body: any;

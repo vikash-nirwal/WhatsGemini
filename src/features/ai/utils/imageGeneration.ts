@@ -7,7 +7,7 @@ import { UsageInfo } from "../types";
 import { looksBlocked, toneLadder, ToneLevel, toneLevel, toneRetryOn } from "./imageTone";
 import { calibrationKey, loadCalibration, startLevel } from "./imageCalibration";
 import type { ImageOverrides } from "../imagePresets";
-import { ChatProviderAdapter, ContentBlockedError, ImageProviderAdapter, NamedReferenceImages, ProviderRuntimeConfig } from "../providers/types";
+import { ChatProviderAdapter, ComfyDrawOptions, ComfyDrawRequest, ContentBlockedError, ImageProviderAdapter, NamedReferenceImages, ProviderRuntimeConfig } from "../providers/types";
 import { IMAGE_PROVIDERS } from "../providers/registry";
 import { ART_STYLE_CLAUSES, DEFAULT_ART_STYLE } from "../../../utils/constants";
 import { AppearanceLock, applyAppearanceLocks, buildAppearanceLockInstruction } from "./appearanceLock";
@@ -94,7 +94,8 @@ export const withoutPictureWarnings = (text: string): string =>
   text
     .split(IMAGE_PROMPT_REFUSED_WARNING).join("")
     .replace(/\n*\[Warning: Image generation failed[^\]]*\]/g, "")
-    .replace(/\n*\[Note: the picture was toned down[^\]]*\]/g, "");
+    .replace(/\n*\[Note: the picture was toned down[^\]]*\]/g, "")
+    .replace(/\n*\[Note: the picture was drawn again[^\]]*\]/g, "");
 
 // The in-character SCENE in an 18+ chat: the chat model knows the content
 // rule from its system prompt, but still described sex scenes in soft focus,
@@ -457,10 +458,27 @@ export const rewordForTarget = async (
   }
 };
 
+// The stored pictures a ComfyUI request names, read as image data.
+const readComfyRequest = async (request: ComfyDrawRequest): Promise<ComfyDrawOptions> => {
+  const one = async (image: string) => (await appendCharacterImages([image]))[0];
+  const startFrom = request.startFrom ? await one(request.startFrom.image) : undefined;
+  const edit = request.edit ? await one(request.edit.image) : undefined;
+  if (request.edit && !edit) throw new Error("Couldn't read the picture to change.");
+  const faces = request.faces?.length ? await appendCharacterImages(request.faces) : undefined;
+  return {
+    ...(startFrom ? { startFrom: { image: startFrom, denoise: request.startFrom!.denoise } } : {}),
+    ...(edit ? { edit: { image: edit } } : {}),
+    ...(request.draft ? { draft: true } : {}),
+    ...(faces?.length ? { faces } : {}),
+  };
+};
+
 export interface ImageGenerationResult {
   images: string[];
   warning?: string;
   usage?: UsageInfo;
+  // ComfyUI drew them without the upscale, to be upscaled on request.
+  draft?: boolean;
 }
 
 // Step 2 of an image request: actually render the image, via the local SD WebUI,
@@ -570,9 +588,9 @@ export const generateImage = async (
     }
 
     const result = await adapter.generateImage(
-      { model: imageModelName, prompt: derivedImagePrompt, referenceImages, referenceCharacters, signal, safetySettings, imageSize, aspectRatio: aspectRatio ?? framingOf(derivedParams), localImageSettings, characterName, artStyle, ...(overrides?.falLora ? { falLora: overrides.falLora } : {}), ...(overrides?.adultWorkflow ? { adultWorkflow: true } : {}) },
+      { model: imageModelName, prompt: derivedImagePrompt, referenceImages, referenceCharacters, signal, safetySettings, imageSize, aspectRatio: aspectRatio ?? framingOf(derivedParams), localImageSettings, characterName, artStyle, ...(overrides?.falLora ? { falLora: overrides.falLora } : {}), ...(overrides?.adultWorkflow ? { adultWorkflow: true } : {}), ...(overrides?.comfy ? { comfy: await readComfyRequest(overrides.comfy) } : {}) },
       imageConfig
     );
-    return { images: result.images, usage: result.usage };
+    return { images: result.images, usage: result.usage, ...(result.draft ? { draft: true } : {}) };
   }
 };

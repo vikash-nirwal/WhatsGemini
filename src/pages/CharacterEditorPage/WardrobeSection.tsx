@@ -4,6 +4,7 @@ import { TextInput } from "src/components/molecules/form-controls";
 import { Button } from "src/components/atoms/button";
 import { cn } from "src/utils/cn";
 import { Outfit } from "src/types";
+import { loadAutoLoras } from "src/features/ai/comfyui/autoLoras";
 
 interface WardrobeSectionProps {
   outfits: Outfit[];
@@ -18,6 +19,9 @@ const newOutfitId = () => `outfit-${Date.now().toString(36)}-${Math.random().toS
 const WardrobeSection: React.FC<WardrobeSectionProps> = ({ outfits, currentId, onChange }) => {
   const update = (index: number, patch: Partial<Outfit>) => onChange(outfits.map((o, i) => (i === index ? { ...o, ...patch } : o)), currentId);
   const current = outfits.find((o) => o.id === currentId);
+  // The keywords that load your ComfyUI auto LoRAs (autoLoras.ts), offered
+  // as you type an outfit's picture words.
+  const keywords = React.useMemo(() => Array.from(new Set(loadAutoLoras().flatMap((l) => l.keywords))).slice(0, 300), []);
   return (
     <details className="group">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
@@ -28,7 +32,7 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ outfits, currentId, o
 
       <div className="mt-4 flex flex-col gap-3">
         <p className="text-xs text-muted-foreground">
-          Outfits to switch between. The one being worn goes into every picture after the locked look, and the character knows what they have on. Switch it any time from a chat's Scene panel.
+          Outfits to switch between. The one being worn goes into every picture after the locked look, and the character knows what they have on. Switch it any time from a chat's Scene panel. Picture words go into pictures exactly as written, never to the character: put a keyword there that loads one of your ComfyUI auto LoRAs, and that outfit brings its LoRA.
         </p>
         {outfits.map((o, i) => {
           const wearing = o.id === currentId;
@@ -57,9 +61,21 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ outfits, currentId, o
                 </Button>
               </div>
               <TextInput aria-label="What it looks like" value={o.description} onChange={(e) => update(i, { description: e.target.value })} placeholder="e.g. charcoal blazer, white shirt, silver pendant" />
+              <TextInput
+                aria-label="Picture words"
+                list={keywords.length ? "outfit-picture-words" : undefined}
+                value={o.pictureWords || ""}
+                onChange={(e) => update(i, { pictureWords: e.target.value })}
+                placeholder={keywords.length ? "Picture words, e.g. a keyword that loads one of your LoRAs" : "Picture words for the image model only (optional)"}
+              />
             </div>
           );
         })}
+        {keywords.length > 0 && (
+          <datalist id="outfit-picture-words">
+            {keywords.map((k) => <option key={k} value={k} />)}
+          </datalist>
+        )}
         <div>
           <Button type="button" variant="outline" size="sm" onClick={() => onChange([...outfits, { id: newOutfitId(), name: "", description: "" }], currentId)}>
             <FaPlus size={10} /> Add an outfit

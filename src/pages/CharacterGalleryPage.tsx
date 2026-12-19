@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { fetchCharacterById } from "../features/characterSlice";
+import { fetchCharacterById, patchCharacter } from "../features/characterSlice";
 import { fetchChats } from "../features/chatSlice";
 import { galleryNewestFirst } from "src/features/media/galleryOrder";
 import { FaTimes, FaChevronLeft, FaChevronRight, FaTrash, FaCheck } from "react-icons/fa";
@@ -184,6 +184,29 @@ const CharacterGalleryPage = () => {
           >
             <FaTrash size={18} />
           </Button>
+
+          {/* A face swap takes the face from the pictures marked here
+              (2026-12-19), averaging them; ComfyUI only. */}
+          {selectedImage && character && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={Boolean(character.faceImages?.includes(selectedImage))}
+              title="A ComfyUI face swap takes the face from the pictures marked as the face"
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 rounded-full bg-black/60 px-4 text-white hover:bg-black/80 hover:text-white"
+              onClick={(e) => {
+                e.stopPropagation();
+                const on = !character.faceImages?.includes(selectedImage);
+                void dispatch(patchCharacter(character.id, (fresh) => {
+                  const faces = (fresh.faceImages || []).filter((f) => f !== selectedImage);
+                  const next = on ? [...faces, selectedImage].slice(-6) : faces;
+                  return { faceImages: next.length ? next : undefined };
+                }));
+              }}
+            >
+              {character.faceImages?.includes(selectedImage) ? <><FaCheck className="mr-1.5" /> Used as face</> : "Use as face"}
+            </Button>
+          )}
 
           {hasPrev && (
             <Button

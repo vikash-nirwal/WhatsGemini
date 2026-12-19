@@ -51,6 +51,7 @@ import { getProviderApiKey, getWanBaseUrl } from "../../features/ai/utils/settin
 import { Dialog, DialogContent, DialogTitle, DialogClose } from "src/components/molecules/dialog";
 import { CharacterAvatar } from "src/components/molecules/CharacterAvatar";
 import { Button } from "src/components/atoms/button";
+import PictureTools, { PictureAction } from "src/components/organisms/PictureTools";
 import { Card } from "src/components/atoms/card";
 import { Badge } from "src/components/atoms/badge";
 import { useColorTheme } from "../../hooks/useColorTheme";
@@ -112,6 +113,9 @@ interface ChatWindowProps {
   onClearRefusal?: (index: number) => void;
   onEdit?: (index: number, text: string, isImageRequest?: boolean, isVideoRequest?: boolean, imagePrompt?: string, pictureWorkflow?: PictureWorkflowChoice) => void;
   onSend?: (text: string, isImageRequest?: boolean, isVideoRequest?: boolean) => void;
+  // A ComfyUI picture's tools in its full view (PictureTools.tsx), for the
+  // messages whose pictures ComfyUI drew.
+  pictureTools?: { canUse: (msg: Message) => boolean; isFace: (msg: Message, image: string) => boolean; onAction: (action: PictureAction) => void };
   aiLoading?: boolean;
   isFollowupPending?: boolean;
   characterName?: string;
@@ -238,7 +242,7 @@ const FollowupIndicator = ({ charInitials, accent, imageSrc, note, showAvatar }:
   </PendingRow>
 );
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, stageSuggestion, onAcceptStage, onDismissStage, coWriting = false, onSuggestNext, onTranslate, onReplyToLetter, arcSuggestion, onAcceptArc, onDismissArc, relationshipSuggestion, onAcceptRelationship, onDismissRelationship, game, gameScore, onEndGame, storyScript, onEditStory, onMoveBeat,
+const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, awayNote, onFork, stageSuggestion, onAcceptStage, onDismissStage, coWriting = false, onSuggestNext, onTranslate, onReplyToLetter, arcSuggestion, onAcceptArc, onDismissArc, relationshipSuggestion, onAcceptRelationship, onDismissRelationship, game, gameScore, onEndGame, storyScript, onEditStory, onMoveBeat,
   onHoldBeat, onFinishBeat, finishingBeat, onReply, onViewOnce, onVote, onOpenContact, onAnswerInvite, recap, onToggleBookmark, onUndoSummary, onReact, replySuggestions, onPickSuggestion, bottomInset = 0, messages = [], tree, onSwitchBranch, onDeleteBranch, onRegenerate, onContinue, onClearRefusal, onEdit, onSend, aiLoading, isFollowupPending, characterName, userName, character, characters, allCharacters, chatId, sceneOpen, onCloseScene, contactOpen, onCloseContact, authorNote, worldTags, isRoom, chatMemory, chatPinnedMemory, chatScenario, participantsOpen, onCloseParticipants, mutedParticipantIds, greetingIndex, onSelectGreeting, hardLimits, intensity, isNsfwChat, recordingVoiceNote, searchHitId, searchQuery }) => {
   const { is } = useColorTheme();
   const terminal = is("terminal");
@@ -299,6 +303,12 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
     [messages, fullscreenImage]
   );
   const fullscreenAt = fullscreenImage ? fullscreenSeries.indexOf(fullscreenImage) : -1;
+  // The message a full-view picture came from, when its picture tools apply.
+  const toolsMsg = useMemo(() => {
+    if (!fullscreenImage || !pictureTools) return undefined;
+    const msg = messages.find((m) => m.images?.includes(fullscreenImage));
+    return msg && msg.id && pictureTools.canUse(msg) ? msg : undefined;
+  }, [messages, fullscreenImage, pictureTools]);
   const stepFullscreen = useCallback(
     (by: number) => {
       const next = fullscreenSeries[fullscreenAt + by];
@@ -1528,8 +1538,19 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ unreadSince, awayNote, onFork, 
               )}
             </>
           )}
+          {fullscreenImage && toolsMsg && pictureTools && (
+            <PictureTools
+              key={fullscreenImage}
+              messageId={toolsMsg.id!}
+              image={fullscreenImage}
+              draft={Boolean(toolsMsg.draftShots?.includes(fullscreenAt))}
+              isFace={pictureTools.isFace(toolsMsg, fullscreenImage)}
+              onAction={pictureTools.onAction}
+              onDone={closeFullscreen}
+            />
+          )}
           {fullscreenImage && fullscreenMsg && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 rounded-full bg-black/60 px-4 py-2 [&_[data-slot=save-to-library]]:text-white">
+            <div className={`absolute ${toolsMsg && pictureTools ? "top-5 left-5" : "bottom-4 left-1/2 -translate-x-1/2"} z-10 rounded-full bg-black/60 px-4 py-2 [&_[data-slot=save-to-library]]:text-white`}>
               <SaveToLibraryButton src={fullscreenImage} prompt={fullscreenMsg.imagePrompt || ""} settings={imageSettingsOf(fullscreenMsg)} />
             </div>
           )}

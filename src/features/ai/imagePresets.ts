@@ -105,6 +105,8 @@ export interface ImageOverrides {
   calibration?: ImageCalibration;
   // Not from a preset: this one picture is drawn with ComfyUI's 18+ workflow.
   adultWorkflow?: boolean;
+  // Not from a preset either: how ComfyUI draws this one picture.
+  comfy?: import("./providers/types").ComfyDrawRequest;
 }
 
 export const presetById = (id: string | undefined): ImagePreset | undefined => (id ? loadPresets().find((p) => p.id === id) : undefined);

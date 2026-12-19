@@ -314,3 +314,48 @@ describe("comfyuiAdapter", () => {
     });
   });
 });
+
+// How one picture is drawn (2026-12-19): changed with words, started from
+// the shot before, drawn as a draft, the face from chosen photos.
+describe("comfyuiAdapter draw options", () => {
+  // A PNG header for an 832x1216 picture.
+  const PICTURE = { mimeType: "image/png", data: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 3, 64, 0, 0, 4, 192, 8, 2, 0, 0, 0)) };
+
+  it("changes a picture with the edit workflow: the picture as the photo, the words as the edit, its own shape, no LoRA", async () => {
+    saveComfySettings({ ...DEFAULT_COMFYUI_SETTINGS, textTemplateId: "sdxl-txt2img" });
+    const fake = createFakeComfy();
+    install(fake);
+
+    await adapter.generateImage({ model: "", prompt: "make her dress red", characterName: "Aria", comfy: { edit: { image: PICTURE } } }, {});
+
+    const workflow = fake.queuedWorkflow();
+    expect(workflow["1"].inputs.unet_name).toBe("flux-2-klein-4b-fp8.safetensors");
+    expect(workflow["5"].inputs.image).toBe(referenceFileName(PICTURE));
+    expect(workflow["8"].inputs.text).toMatch(/^Edit image 1: make her dress red\. Keep everything else exactly as it is/);
+    expect(workflow["12"].inputs).toMatchObject({ width: 832, height: 1216 });
+    expect(workflow["2"]).toBeUndefined();
+  });
+
+  it("starts a shot from the one before and asks for previews", async () => {
+    saveComfySettings({ ...DEFAULT_COMFYUI_SETTINGS });
+    const fake = createFakeComfy();
+    install(fake);
+
+    await adapter.generateImage({ model: "", prompt: "she turns to the window", comfy: { startFrom: { image: PICTURE, denoise: 0.65 }, draft: true } }, {});
+
+    const workflow = fake.queuedWorkflow();
+    expect(workflow["9"].inputs.latent_image).toEqual(["kindred_start_latent", 0]);
+    expect(workflow["9"].inputs.denoise).toBe(0.65);
+    const body = JSON.parse(String(fake.calls.find((c) => c.path === "/prompt")!.init?.body));
+    expect(body.extra_data).toEqual({ preview_method: "auto" });
+  });
+
+  it("asks for no previews when they're switched off", async () => {
+    saveComfySettings({ ...DEFAULT_COMFYUI_SETTINGS, livePreview: false });
+    const fake = createFakeComfy();
+    install(fake);
+    await adapter.generateImage({ model: "", prompt: "a quiet street" }, {});
+    const body = JSON.parse(String(fake.calls.find((c) => c.path === "/prompt")!.init?.body));
+    expect(body.extra_data).toBeUndefined();
+  });
+});

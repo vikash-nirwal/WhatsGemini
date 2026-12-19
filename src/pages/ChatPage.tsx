@@ -19,7 +19,12 @@ import { withoutPictureWarnings } from "../features/ai/utils/imageGeneration";
 import ImageProgressBar from "src/components/molecules/ImageProgressBar";
 import CompressionNote from "src/components/molecules/CompressionNote";
 import type { PictureWorkflowChoice } from "../features/ai/comfyui/sceneRating";
-import { generateAIResponse, drawImage, writeNarratorPicture, PendingImage, compressChatHistory, compressChatInBackground, generateAvatarImage, summarizeChapter, generateAssistText, generateBackdropImage } from "../features/aiSlice";
+import { draftSeriesOn, loadComfySettings, seriesFromPreviousOn, SERIES_DENOISE, templateForCharacter } from "../features/ai/comfyui/settings";
+import { recordBadPicture } from "../features/ai/comfyui/pictureFeedback";
+import { presetById } from "../features/ai/imagePresets";
+import type { PictureAction } from "../components/organisms/PictureTools";
+import type { ComfyDrawRequest } from "../features/ai/providers/types";
+import { generateAIResponse, drawImage, changePicture, upscalePicture, writeNarratorPicture, PendingImage, compressChatHistory, compressChatInBackground, generateAvatarImage, summarizeChapter, generateAssistText, generateBackdropImage } from "../features/aiSlice";
 import { parseSlashCommand, SLASH_COMMANDS } from "../features/chat/slashCommands";
 import { buildStoryMarkdown, storyFileName } from "../features/chat/storyExport";
 import { CharacterModelOverride, resolveTurnModel } from "../features/ai/modelResolution";
@@ -216,6 +221,7 @@ const ChatPage = () => {
   const appTextingMode = useAppSelector((state) => state.settings.textingMode);
   const chatProvider = useAppSelector((state) => state.settings.chatProvider);
   const selectedModel = useAppSelector((state) => state.settings.selectedModel);
+  const appImageProvider = useAppSelector((state) => state.settings.imageProvider);
   const maxChatLength = useAppSelector((state) => state.settings.maxChatLength);
   const roleplayStyle = useAppSelector((state) => state.settings.roleplayStyle);
   const personas = useAppSelector((state) => state.settings.personas);
@@ -1014,22 +1020,37 @@ const ChatPage = () => {
     const shots: ImageShot[] = pending.shots?.length ? pending.shots : [{ prompt: pending.prompt, rating: pending.rating }];
     const seed = shots.length > 1 ? Math.floor(Math.random() * 2 ** 31) : undefined;
     const drawn: string[] = [];
+    const drafts: number[] = [];
+    // ComfyUI only (2026-12-19): a series is drawn as drafts, each shot
+    // after the first starting from the one before, and a face swap takes
+    // the face from the character's "Use as face" pictures. The adapter
+    // ignores what its workflow can't do.
+    const comfySettings = loadComfySettings();
+    const series = shots.length > 1;
     for (let i = 0; i < shots.length; i++) {
       const shot = shots[i];
+      const previous = drawn[drawn.length - 1];
+      const comfy: ComfyDrawRequest = {
+        ...(series && draftSeriesOn(comfySettings) ? { draft: true } : {}),
+        ...(i > 0 && previous && seriesFromPreviousOn(comfySettings) ? { startFrom: { image: previous, denoise: SERIES_DENOISE } } : {}),
+        ...(speaker.faceImages?.length ? { faces: speaker.faceImages } : {}),
+      };
       const result = await dispatch(drawImage({
         chatId, prompt: shot.prompt, params: pending.params, labels: pending.labels,
         adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, localImageSettings: speaker.localImageSettings,
-        rating: shot.rating, workflow: choice ?? currentChat?.pictureWorkflow, seed,
+        rating: shot.rating, workflow: choice ?? currentChat?.pictureWorkflow, seed, comfy, check: true,
         ...context,
       })).unwrap().catch(() => undefined);
       if (!result) return;
       await trackUsage(result.tokenCount, result.costEstimate);
+      if (result.draft) result.images.forEach((_, k) => drafts.push(drawn.length + k));
       drawn.push(...result.images);
       const first = i === 0;
       // A redraw's earlier warning goes; this one's, if any, takes its place.
       // Later shots only add their picture, and a warning if one failed.
       await dispatch(updateChatMessage({ chatId, messageId, patch: (saved) => first ? {
         images: drawn.length ? [...drawn] : saved.images,
+        draftShots: drafts.length ? [...drafts] : undefined,
         imagePrompt: pending.prompt,
         imageParams: pending.params,
         imageShots: shots.length > 1 ? shots : undefined,
@@ -1040,10 +1061,83 @@ const ChatPage = () => {
         pictureWorkflowWhy: result.workflow?.why,
       } : {
         images: drawn.length ? [...drawn] : saved.images,
+        draftShots: drafts.length ? [...drafts] : undefined,
         txt: result.warning && !(saved.txt || "").includes(result.warning) ? `${saved.txt || ""}${result.warning}` : saved.txt,
       } }));
       if (result.images.length) void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...result.images] })));
     }
+  };
+
+  // A ComfyUI picture's tools in its full view (2026-12-19, PictureTools.tsx):
+  // change it with words, upscale a draft, use it as the face for face
+  // swaps, or say what went wrong (comfyui/pictureFeedback.ts).
+  const pictureSpeaker = (msg: Message) => roomCharacters.find((c) => c.id === msg.speakerId) || characterData || undefined;
+  const drawsWithComfy = (c: Character | undefined) => Boolean(c) && (presetById(c!.imagePresetId)?.provider ?? appImageProvider) === "comfyui";
+  const handlePictureAction = async (action: PictureAction) => {
+    if (!chatIdNum) return;
+    const chatId = chatIdNum;
+    const msg = messages.find((m) => m.id === action.messageId);
+    const speaker = msg ? pictureSpeaker(msg) : undefined;
+    if (!msg || !speaker) return;
+    const failed = (what: string, err: unknown) => toast.error(`Couldn't ${what}: ${err instanceof Error ? err.message : typeof err === "string" ? err : (err as any)?.message || "ComfyUI didn't answer"}`);
+    const context = () => {
+      const ctx = turnContextFor(messages.slice(0, Math.max(0, messages.indexOf(msg))), speaker);
+      return { characterImages: ctx.characterImages, characterName: ctx.characterName, otherRoomCharacters: ctx.otherParticipantImages, hideNames: ctx.hideNames };
+    };
+    if (action.kind === "face") {
+      await dispatch(patchCharacter(speaker.id, (fresh) => {
+        const faces = (fresh.faceImages || []).filter((f) => f !== action.image);
+        const next = action.on ? [...faces, action.image].slice(-6) : faces;
+        return { faceImages: next.length ? next : undefined };
+      }));
+      toast.success(action.on ? `Face swaps now take ${speaker.name}'s face from this picture` : "No longer used as the face");
+      return;
+    }
+    if (action.kind === "change") {
+      try {
+        const images = await dispatch(changePicture({ chatId, image: action.image, words: action.words, characterName: speaker.name, hideNames: context().hideNames })).unwrap();
+        // The changed picture goes after the original, which stays.
+        await dispatch(updateChatMessage({ chatId, messageId: msg.id!, patch: (saved) => ({ images: [...(saved.images || []), ...images] }) }));
+        void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...images] })));
+      } catch (err) {
+        failed("change the picture", err);
+      }
+      return;
+    }
+    if (action.kind === "upscale") {
+      const index = (msg.images || []).indexOf(action.image);
+      try {
+        const out = await dispatch(upscalePicture({ chatId, image: action.image })).unwrap();
+        await dispatch(updateChatMessage({ chatId, messageId: msg.id!, patch: (saved) => {
+          const at = (saved.images || []).indexOf(action.image);
+          const i = at >= 0 ? at : index;
+          if (i < 0 || !saved.images?.[i]) return {};
+          const images = [...saved.images];
+          images[i] = out;
+          const drafts = (saved.draftShots || []).filter((d) => d !== i);
+          return { images, draftShots: drafts.length ? drafts : undefined };
+        } }));
+        void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), out] })));
+      } catch (err) {
+        failed("upscale the picture", err);
+      }
+      return;
+    }
+    // A bad picture: counted for the workflow that drew it, then drawn again
+    // from its prompt on a new seed if you asked.
+    const ctx = context();
+    const template = templateForCharacter(loadComfySettings(), Boolean(ctx.characterImages?.length), speaker.localImageSettings?.referenceMode, undefined, msg.pictureWorkflow === "adult");
+    recordBadPicture(template.id, action.reasons, action.note);
+    if (action.redraw && msg.imagePrompt) {
+      void drawPictureFor(chatId, msg.id!, { prompt: msg.imagePrompt, params: msg.imageParams || {}, rating: msg.pictureRating, shots: msg.imageShots }, speaker, ctx, msg.pictureWorkflow);
+    } else {
+      toast.success(`Noted for "${template.label}": its next prompts get advice from it`);
+    }
+  };
+  const pictureTools = {
+    canUse: (msg: Message) => msg.role !== YOU || Boolean(msg.narratorPicture) ? drawsWithComfy(pictureSpeaker(msg)) : false,
+    isFace: (msg: Message, image: string) => Boolean(pictureSpeaker(msg)?.faceImages?.includes(image)),
+    onAction: (action: PictureAction) => void handlePictureAction(action),
   };
 
   const trackUsage = async (tokens?: number, cost?: number) => {
@@ -3170,7 +3264,7 @@ const ChatPage = () => {
             </div>
           </div>
         )}
-        <ChatWindow unreadSince={openedRead ? { since: openedRead.since, until: openedRead.at } : undefined} awayNote={awayNote} onFork={handleFork} stageSuggestion={currentChat?.stage && currentChat.stageSuggestion ? { from: currentChat.stage, to: currentChat.stageSuggestion } : undefined} onAcceptStage={acceptStage} onDismissStage={dismissStage} coWriting={!isRoom && Boolean(currentChat?.coWriting)} onSuggestNext={handleSuggestNext} onTranslate={currentChat?.language ? handleTranslate : undefined} onReplyToLetter={(letter) => setDraftInjection({ text: letterReplyDraft(letter), nonce: Date.now() })} arcSuggestion={currentChat?.arcSuggestion} onAcceptArc={acceptArc} onDismissArc={dismissArc} relationshipSuggestion={currentChat?.relationshipSuggestion} onAcceptRelationship={acceptRelationship} onDismissRelationship={dismissRelationship} game={currentChat?.game} gameScore={currentChat?.gameScore} onEndGame={() => chatIdNum && dispatch(updateChatOptions({ chatId: chatIdNum, patch: { game: undefined } }))} storyScript={currentChat?.storyScript} onEditStory={() => setStoryOpen(true)} onMoveBeat={moveStoryBeat} onHoldBeat={holdStoryBeat} onFinishBeat={() => setFinishBeatOpen(true)} onReply={(m) => setReplyingTo(m)} onViewOnce={openViewOnce} onVote={votePoll} onOpenContact={(m) => void openContact(m)} onAnswerInvite={answerInvite} recap={recap} onToggleBookmark={handleToggleBookmark} onUndoSummary={handleUndoSummary} onReact={handleReact} replySuggestions={replySuggestions} onPickSuggestion={handlePickSuggestion} bottomInset={terminal ? 0 : composerInset} characterName={character} userName={activePersona?.name} character={characterData} characters={roomCharacters} allCharacters={worldPeople} messages={messages} tree={currentChat?.tree} onSwitchBranch={handleSwitchBranch} onDeleteBranch={handleDeleteBranch} onRegenerate={handleRegenerate} onContinue={handleContinueMessage} onClearRefusal={handleClearRefusal} onEdit={handleEditMessage} aiLoading={aiLoading} isFollowupPending={Boolean(chatIdNum && pendingFollowups[chatIdNum])} onSend={handleSend} chatId={chatIdNum ?? undefined} sceneOpen={sceneOpen} onCloseScene={() => setSceneOpen(false)} contactOpen={contactOpen} onCloseContact={() => setContactOpen(false)} authorNote={currentChat?.authorNote} worldTags={currentChat?.worldTags} isRoom={isRoom} chatMemory={currentChat?.memory} chatPinnedMemory={currentChat?.pinnedMemory} greetingIndex={currentChat?.greetingIndex} hardLimits={currentChat?.hardLimits} intensity={currentChat?.intensity} isNsfwChat={roomCharacters.length > 0 && roomCharacters.every((c) => effectiveContentRating(c) === "nsfw")} onSelectGreeting={(index) => chatIdNum && dispatch(updateChatGreeting({ chatId: chatIdNum, greetingIndex: index }))} chatScenario={currentChat?.scenario} participantsOpen={participantsOpen} onCloseParticipants={() => setParticipantsOpen(false)} mutedParticipantIds={currentChat?.mutedParticipantIds} recordingVoiceNote={recordingVoiceNote} searchHitId={searchOpen && searchIndex >= 0 ? searchId ?? undefined : undefined} searchQuery={searchOpen ? searchQuery : undefined} />
+        <ChatWindow pictureTools={pictureTools} unreadSince={openedRead ? { since: openedRead.since, until: openedRead.at } : undefined} awayNote={awayNote} onFork={handleFork} stageSuggestion={currentChat?.stage && currentChat.stageSuggestion ? { from: currentChat.stage, to: currentChat.stageSuggestion } : undefined} onAcceptStage={acceptStage} onDismissStage={dismissStage} coWriting={!isRoom && Boolean(currentChat?.coWriting)} onSuggestNext={handleSuggestNext} onTranslate={currentChat?.language ? handleTranslate : undefined} onReplyToLetter={(letter) => setDraftInjection({ text: letterReplyDraft(letter), nonce: Date.now() })} arcSuggestion={currentChat?.arcSuggestion} onAcceptArc={acceptArc} onDismissArc={dismissArc} relationshipSuggestion={currentChat?.relationshipSuggestion} onAcceptRelationship={acceptRelationship} onDismissRelationship={dismissRelationship} game={currentChat?.game} gameScore={currentChat?.gameScore} onEndGame={() => chatIdNum && dispatch(updateChatOptions({ chatId: chatIdNum, patch: { game: undefined } }))} storyScript={currentChat?.storyScript} onEditStory={() => setStoryOpen(true)} onMoveBeat={moveStoryBeat} onHoldBeat={holdStoryBeat} onFinishBeat={() => setFinishBeatOpen(true)} onReply={(m) => setReplyingTo(m)} onViewOnce={openViewOnce} onVote={votePoll} onOpenContact={(m) => void openContact(m)} onAnswerInvite={answerInvite} recap={recap} onToggleBookmark={handleToggleBookmark} onUndoSummary={handleUndoSummary} onReact={handleReact} replySuggestions={replySuggestions} onPickSuggestion={handlePickSuggestion} bottomInset={terminal ? 0 : composerInset} characterName={character} userName={activePersona?.name} character={characterData} characters={roomCharacters} allCharacters={worldPeople} messages={messages} tree={currentChat?.tree} onSwitchBranch={handleSwitchBranch} onDeleteBranch={handleDeleteBranch} onRegenerate={handleRegenerate} onContinue={handleContinueMessage} onClearRefusal={handleClearRefusal} onEdit={handleEditMessage} aiLoading={aiLoading} isFollowupPending={Boolean(chatIdNum && pendingFollowups[chatIdNum])} onSend={handleSend} chatId={chatIdNum ?? undefined} sceneOpen={sceneOpen} onCloseScene={() => setSceneOpen(false)} contactOpen={contactOpen} onCloseContact={() => setContactOpen(false)} authorNote={currentChat?.authorNote} worldTags={currentChat?.worldTags} isRoom={isRoom} chatMemory={currentChat?.memory} chatPinnedMemory={currentChat?.pinnedMemory} greetingIndex={currentChat?.greetingIndex} hardLimits={currentChat?.hardLimits} intensity={currentChat?.intensity} isNsfwChat={roomCharacters.length > 0 && roomCharacters.every((c) => effectiveContentRating(c) === "nsfw")} onSelectGreeting={(index) => chatIdNum && dispatch(updateChatGreeting({ chatId: chatIdNum, greetingIndex: index }))} chatScenario={currentChat?.scenario} participantsOpen={participantsOpen} onCloseParticipants={() => setParticipantsOpen(false)} mutedParticipantIds={currentChat?.mutedParticipantIds} recordingVoiceNote={recordingVoiceNote} searchHitId={searchOpen && searchIndex >= 0 ? searchId ?? undefined : undefined} searchQuery={searchOpen ? searchQuery : undefined} />
         {inCall && characterData && (
           <CallScreen
             name={characterData.name}
@@ -3236,7 +3330,7 @@ const ChatPage = () => {
         }
       >
         <CompressionNote chatId={chatIdNum} />
-        <ImageProgressBar chatId={chatIdNum} />
+        <ImageProgressBar chatId={chatIdNum} nsfw={Boolean(adultImages)} />
 {currentChat?.theirs ? (
           // A group of theirs (#202): you read it; they talk on their own.
           <div role="status" data-slot="their-group-bar" className="flex flex-wrap items-center justify-center gap-3 rounded-card bg-surface px-4 py-3 text-center shadow-popover ring-1 ring-inset ring-border">

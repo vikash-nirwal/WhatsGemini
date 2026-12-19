@@ -5,6 +5,7 @@ import { ComfyUISettings, loadComfySettings, loadCustomWorkflows, modelNoteKey, 
 import type { WorkflowTemplate } from "../comfyui/templates";
 import { usesAutoLoras, workflowKind, workflowModel, WorkflowKind } from "../comfyui/workflowKind";
 import { autoLoraGuide, loadAutoLoras, refreshAutoLoras } from "../comfyui/autoLoras";
+import { feedbackGuide } from "../comfyui/pictureFeedback";
 import { sanitizeSdParams } from "./sdParams";
 
 // Each image model wants its prompt written its own way: Stable Diffusion 1.5
@@ -211,6 +212,7 @@ const baseTarget = ({ providerId, imageModel, sdWebuiModel, hasReference = false
           autoLoras ? autoLoraGuide(loadAutoLoras(), Boolean(adultWorkflow)) : "",
           m.notes ? `What the user says about this model: ${m.notes}` : "",
           m.loraTriggers ? `The workflow runs the LoRA "${m.lora}"; always include its trigger words: ${m.loraTriggers}.` : "",
+          feedbackGuide(template.id),
         ].filter(Boolean).join(" ");
         return told ? { ...base, guide: `${base.guide} ${told}` } : base;
       } catch {
