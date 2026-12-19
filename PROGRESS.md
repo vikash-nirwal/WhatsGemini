@@ -157,6 +157,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-19: Picture tools tried on the real ComfyUI (Face swap v5, Face swap Krea 2, Klein edit), driving the app's adapter from Node: live previews, series drafts, upscale, change with words and two face photos all worked. Fixed: extra face photos were dropped when the workflow already fills several face inputs (Kiravee v2). Not tried: the picture check (needs a paid vision model). Z-Image barely changes the pose between series shots at 0.65; Krea 2 does.
 - 2026-12-19: ComfyUI picture tools deployed (main d9f5e28, gh-pages 043e980, live main.b2bf34eb.js).
 - 2026-12-19: ComfyUI picture tools built (the user asked for all eight ideas): live preview, change with words, series from the shot before as drafts with upscale on tap, chosen face photos for face swaps, Bad picture advice per workflow, the optional automatic check, outfit picture words. Picking the face photo by angle automatically was left out (needs face detection in the app). Unit 1863 passed; UI 511 of 512, storytelling.spec flaky (a different test failed on rerun, 10 of 10 passed on repeat).
 - 2026-12-19: Prompt cache and workflow-aware picture prompts deployed (main cfdb3fc, gh-pages 2d704f6, live main.db6f04c9.js).

@@ -123,13 +123,16 @@ const MAX_FACES = 6;
 export const addFacePhotos = (workflow: ComfyWorkflow, imageNames: string[]): number => {
   const swap = Object.values(workflow).find((n) => n.class_type === FACE_SWAP_NODE);
   if (!swap || imageNames.length === 0) return 0;
+  // A workflow may already fill some of the inputs with its own photos (the
+  // user's Kiravee v2 fills four), so each photo takes the next free one.
   let added = 0;
-  for (let i = 0; i < imageNames.length && i + 1 < MAX_FACES; i++) {
-    const input = `faces.face${i + 1}`;
-    if (swap.inputs[input] !== undefined) continue;
-    const id = `${ADDED}face_${i + 1}`;
-    workflow[id] = { class_type: "LoadImage", inputs: { image: imageNames[i] }, _meta: { title: `Face photo ${i + 2}` } };
-    swap.inputs[input] = [id, 0];
+  let slot = 1;
+  for (const name of imageNames) {
+    while (slot < MAX_FACES && swap.inputs[`faces.face${slot}`] !== undefined) slot++;
+    if (slot >= MAX_FACES) break;
+    const id = `${ADDED}face_${slot}`;
+    workflow[id] = { class_type: "LoadImage", inputs: { image: name }, _meta: { title: `Face photo ${slot + 1}` } };
+    swap.inputs[`faces.face${slot}`] = [id, 0];
     added++;
   }
   return added;

@@ -69,6 +69,16 @@ describe("addFacePhotos", () => {
     expect(w.kindred_face_2.inputs.image).toBe("face3.png");
   });
 
+  it("skips the inputs the workflow already fills with its own photos", () => {
+    const w = faceSwapV5();
+    w["12"].inputs["faces.face1"] = ["11", 0];
+    w["12"].inputs["faces.face2"] = ["11", 0];
+    expect(addFacePhotos(w, ["a.png", "b.png", "c.png", "d.png"])).toBe(3);
+    expect(w["12"].inputs["faces.face3"]).toEqual(["kindred_face_3", 0]);
+    expect(w.kindred_face_5.inputs.image).toBe("c.png");
+    expect(w["12"].inputs["faces.face6"]).toBeUndefined();
+  });
+
   it("does nothing without the user's face swap node", () => {
     expect(addFacePhotos(copyOf("sdxl-reactor"), ["face2.png"])).toBe(0);
   });
