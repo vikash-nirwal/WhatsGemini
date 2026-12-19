@@ -151,6 +151,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-19: ROADMAP "Ideas not built" corrected: group gifts, plans, "On this day" and paid voices were already built.
 - 2026-12-17: #290 (encryption at rest) dropped, the user's call: a PIN is too short to encrypt with, and a passphrase that loses everything when forgotten wasn't wanted. The PIN stays a screen lock only.
 - 2026-12-17: Phases 6, 7 and 8 pushed and deployed (main a9c9d96, gh-pages 29e3f8d, live main.293bccfc.js). fix/review-plan left unmerged: its fixes were rebuilt on main.
 - 2026-12-17: Phases 7 and 8. #291 found daily Drive backups already built; added weekly and a due reminder. #294 found search across chats already built; added match counts and opening at the match. #290 not built: a PIN is too short to encrypt with, so it waits on the user's call (ROADMAP). #273 and #275 narrowed in ROADMAP to what's left.

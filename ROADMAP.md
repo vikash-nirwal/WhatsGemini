@@ -65,6 +65,6 @@ Built and unit/UI-tested with mocks, never with the real thing.
 
 Leftovers worth picking up alongside related work.
 
-- **Chat:** gifts, plans, secrets, "On this day", lies, jealousy, episodes, role reversal and compare two models in group chats (1:1 only today; fights and inside jokes are #250); a hold-to-record animation in texting mode and the terminal theme.
+- **Chat:** secrets, lies, jealousy, episodes, role reversal and compare two models in group chats (1:1 only today; gifts, plans and "On this day" work in groups since 2026-12-17, fights and inside jokes are #250); a hold-to-record animation in texting mode and the terminal theme.
 - **Background life:** everything runs only while the app is open (the service worker can't call the AI).
-- **Code:** an InstantID preset for SD WebUI; paid TTS (after voice is back on the table).
+- **Code:** an InstantID preset for SD WebUI (paid voices are built, phase 4).
