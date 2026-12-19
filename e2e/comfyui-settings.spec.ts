@@ -79,7 +79,7 @@ test.describe("ComfyUI settings", () => {
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByTestId("comfyui-connection-status")).toHaveText(/Connected to ComfyUI/);
     const style = page.getByTestId("prompt-style");
-    await expect(style).toContainText('Without a photo: FLUX prose, for ComfyUI running the "Z-Image Turbo text to image" workflow');
+    await expect(style).toContainText('Without a photo: Detailed photo prose (Z-Image, Krea 2), for ComfyUI running the "Z-Image Turbo text to image" workflow');
     await expect(style).toContainText("With a reference photo: FLUX prose");
     await page.getByRole("combobox", { name: "Workflow without a reference" }).click();
     await page.getByRole("option", { name: "SDXL text to image" }).click();

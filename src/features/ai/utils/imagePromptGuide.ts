@@ -3,6 +3,8 @@ import { FAL_LORA_ENDPOINT, loadFalLora } from "../providers/falLora";
 import { calibrationGuide, calibrationKey, ImageCalibration, loadCalibration } from "./imageCalibration";
 import { ComfyUISettings, loadComfySettings, loadCustomWorkflows, modelNoteKey, templateForCharacter, templateOptionsFor } from "../comfyui/settings";
 import type { WorkflowTemplate } from "../comfyui/templates";
+import { usesAutoLoras, workflowKind, workflowModel, WorkflowKind } from "../comfyui/workflowKind";
+import { autoLoraGuide, loadAutoLoras, refreshAutoLoras } from "../comfyui/autoLoras";
 import { sanitizeSdParams } from "./sdParams";
 
 // Each image model wants its prompt written its own way: Stable Diffusion 1.5
@@ -11,7 +13,7 @@ import { sanitizeSdParams } from "./sdParams";
 // read plain prose and do worse with tag soup. The text model writes the
 // prompt, so it's told which of these it's writing for.
 
-export type PromptDialect = "sd15" | "sdxl" | "pony" | "illustrious" | "flux" | "prose";
+export type PromptDialect = "sd15" | "sdxl" | "pony" | "illustrious" | "flux" | "photoprose" | "prose";
 
 export interface ImagePromptTarget {
   dialect: PromptDialect;
@@ -36,6 +38,7 @@ export const DIALECT_LABELS: Record<PromptDialect, string> = {
   pony: "Pony score tags",
   illustrious: "Illustrious / NoobAI tags",
   flux: "FLUX prose",
+  photoprose: "Detailed photo prose (Z-Image, Krea 2)",
   prose: "A prose paragraph",
 };
 
@@ -45,6 +48,10 @@ const GUIDES: Record<PromptDialect, string> = {
   pony: "This is a Pony Diffusion model. Start with \"score_9, score_8_up, score_7_up\", then a source tag (source_anime, source_cartoon or source_furry, matching the art style; leave it out for realistic styles), then a rating tag that matches the scene (rating_safe, rating_questionable or rating_explicit). Then booru-style tags, never sentences: 1girl or 1boy, solo, appearance, outfit, expression, pose and action, setting, lighting, framing.",
   illustrious: "This is an Illustrious or NoobAI anime model. Start with \"masterpiece, best quality, amazing quality, very aesthetic, absurdres\", then Danbooru tags, never sentences: 1girl or 1boy, solo, appearance (hair, eyes), outfit, expression, pose and action, setting, lighting, framing (upper body, cowboy shot, full body).",
   flux: "Write natural-language prose, two to four sentences, as if describing a photo to someone who can't see it: who is in it and what they're doing first, then their appearance and outfit, expression, the setting, lighting, framing and lens, and the style. No tag lists, no weights, no quality-tag strings, and no negative wording (\"no blur\"): there's no negative prompt, so only say what should be there.",
+  // Z-Image and Krea 2 read long captions through a Qwen text encoder and
+  // ignore the negative prompt at cfg 1 (2026-12-19): the more concrete
+  // detail, the better, and quality words only add noise.
+  photoprose: "Write one detailed natural-language paragraph of 70 to 150 words, like the caption of a real photo: the person first (apparent age, ethnicity, skin tone, hair colour, length and style, build), then the outfit, the pose and what they're doing, the expression, the setting and background, the lighting, then the camera and framing (phone selfie, 35mm photo, close-up, full-body shot, eye level) and the look (realistic photo, amateur snapshot, film grain). Concrete visual words only: no tag lists, no quality words like masterpiece or 8k, no negative prompt, no names.",
   prose: "Write one detailed natural-language paragraph of 60 to 120 words, like briefing an illustrator or photographer: who is in it and what they're doing, their appearance and outfit, expression, the setting, lighting, framing and the style. Concrete visual details only; no tag lists or weights. Only put text in the picture if the scene needs it, written in quotes.",
 };
 
@@ -64,6 +71,7 @@ const ADULT_GUIDES: Record<PromptDialect, string> = {
   pony: "For explicit content: use rating_explicit, then Danbooru tags for what shows (nude, completely nude, nipples, pussy, penis) and for the act and position (sex, vaginal, fellatio, missionary, cowgirl position, doggystyle, pov), with 1boy or hetero when a man is part of the act even if only partly shown.",
   illustrious: "For explicit content: add nsfw and explicit right after the quality tags, then Danbooru tags for what shows (nude, completely nude, nipples, pussy, penis) and for the act and position (sex, vaginal, fellatio, missionary, cowgirl position, doggystyle, pov), with 1boy or hetero when a man is part of the act even if only partly shown.",
   flux: "For explicit content: say it in plain, direct words in the sentences (naked, her bare breasts, his erect penis, having sex in the missionary position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
+  photoprose: "For explicit content: say it in plain, direct words in the sentences (naked, her bare breasts, his erect penis, having sex in the missionary position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
   prose: "For explicit content: say it in plain, direct words (naked, bare breasts, having sex, the position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
 };
 export const adultGuideFor = (dialect: PromptDialect): string => ADULT_GUIDES[dialect];
@@ -72,15 +80,20 @@ export const adultGuideFor = (dialect: PromptDialect): string => ADULT_GUIDES[di
 export const dialectForCheckpoint = (name: string | undefined, fallback: PromptDialect = "sd15"): PromptDialect => {
   const n = (name || "").toLowerCase();
   if (!n) return fallback;
-  // Z-Image reads sentences and, at cfg 1, ignores the negative prompt, as
-  // FLUX does, so it gets FLUX's prose.
-  if (n.includes("flux") || n.includes("kontext") || /z[_-]?image/.test(n)) return "flux";
+  // Z-Image and Krea 2 read long photo captions (2026-12-19); FLUX shorter prose.
+  if (/z[_-]?image|krea/.test(n)) return "photoprose";
+  if (n.includes("flux") || n.includes("kontext")) return "flux";
+  // Anima reads Danbooru tags, like Illustrious.
+  if (/\banima\b|anima[_-]/.test(n)) return "illustrious";
   if (n.includes("pony")) return "pony";
   if (/illustrious|noob|\bil[_-]|wai[_-]?ani/.test(n)) return "illustrious";
   if (/xl|sdxl|juggernaut|realvis|dreamshaper[_-]?xl|playground|animagine/.test(n)) return "sdxl";
   if (/1\.5|sd15|v1-5|sd_1/.test(n)) return "sd15";
   return fallback;
 };
+
+// A text encoder's type, as a CLIPLoader names it, for the model family.
+const ENCODER_DIALECTS: Record<string, PromptDialect> = { lumina2: "photoprose", krea2: "photoprose", flux2: "flux", flux: "flux", qwen_image: "prose" };
 
 const looksRealistic = (name: string) => /realvis|juggernaut|realistic|realism|photon|epicrealism|zavychroma/i.test(name);
 
@@ -91,9 +104,16 @@ const isDialect = (x: unknown): x is PromptDialect => typeof x === "string" && x
 // user's choice of style wins over the guess from the file name, which
 // can't know every model.
 export const comfyModelFor = (settings: ComfyUISettings, template: WorkflowTemplate, artStyle?: ArtStyle) => {
-  const { checkpoint, lora } = templateOptionsFor(settings, template, artStyle);
-  const byTemplate: PromptDialect = /flux|z-image/i.test(`${template.id} ${template.label}`) ? "flux" : "sdxl";
-  const detected = byTemplate === "flux" ? "flux" : dialectForCheckpoint(checkpoint, settings.baseSize <= 768 ? "sd15" : "sdxl");
+  const options = templateOptionsFor(settings, template, artStyle);
+  // An imported workflow with no model mapped still names one in its
+  // loader, and its text encoder's type names the family (2026-12-19).
+  const loaded = workflowModel(template.workflow);
+  const checkpoint = options.checkpoint || loaded.file;
+  const { lora } = options;
+  const byEncoder = ENCODER_DIALECTS[loaded.encoder.toLowerCase()];
+  const byTemplate: PromptDialect | undefined = /z-image|krea/i.test(`${template.id} ${template.label}`) ? "photoprose" : /flux/i.test(`${template.id} ${template.label}`) ? "flux" : undefined;
+  const fromFile = checkpoint ? dialectForCheckpoint(checkpoint, "sdxl") : undefined;
+  const detected: PromptDialect = byTemplate ?? (fromFile && fromFile !== "sdxl" ? fromFile : byEncoder) ?? fromFile ?? (settings.baseSize <= 768 ? "sd15" : "sdxl");
   const key = modelNoteKey(template.id, checkpoint);
   const note = settings.modelNotes?.[key] || {};
   return {
@@ -127,11 +147,22 @@ const SIZE_PARAMS = 'the "width" and "height" that frame this picture best: 1024
 const target = (dialect: PromptDialect, engine: string, params = ""): ImagePromptTarget => ({
   dialect,
   engine,
-  tags: dialect !== "flux" && dialect !== "prose",
+  tags: dialect !== "flux" && dialect !== "photoprose" && dialect !== "prose",
   guide: GUIDES[dialect],
   wantsParams: params !== "",
   paramsGuide: params,
 });
+
+// How to write for what a workflow does with the picture (2026-12-19).
+export const KIND_GUIDES: Record<WorkflowKind, string> = {
+  faceswap:
+    "After drawing, the workflow swaps the character's face in from their reference photo. Only the face is replaced: hair (colour, length, style), skin tone, apparent age, ethnicity and build all come from this prompt, so always describe them to match the character. Keep one main face clearly visible and large enough: facing the camera or turned three-quarters, not in profile, not covered by hair, hands, glasses or objects, not blurred or far away. In an explicit or close-up shot, frame it so their face is still in the picture. With others in it, make the character's face the biggest and nearest, since the swap goes to the largest face.",
+  "face-reference":
+    "The workflow takes the character's face from their reference photo (a face reference, not a swap): keep the face visible and not too small, as a close-up or medium shot does best, and still describe the hair, skin tone and build to match.",
+  edit:
+    "The workflow redraws the person from the reference photo into the new picture, so their face and identity come from the photo: describe what's new (the place, outfit, pose, action, expression, lighting and framing) and call them \"the woman\" or \"the man\" from the photo rather than describing their face again.",
+  text: "",
+};
 
 export interface TargetInput {
   providerId: string;
@@ -171,7 +202,13 @@ const baseTarget = ({ providerId, imageModel, sdWebuiModel, hasReference = false
         const template = templateForCharacter(settings, hasReference, referenceMode, customs, adultWorkflow);
         const m = comfyModelFor(settings, template, artStyle);
         const base = target(m.dialect, `ComfyUI running the "${template.label}" workflow${m.checkpoint ? ` with "${m.checkpoint}"` : ""}`, SIZE_PARAMS);
+        // What the workflow does with the picture (2026-12-19), and the words
+        // that load the user's auto LoRAs, fetched for next time if stale.
+        const autoLoras = usesAutoLoras(template.workflow);
+        if (autoLoras) void refreshAutoLoras(settings.serverUrl);
         const told = [
+          KIND_GUIDES[workflowKind(template.workflow)],
+          autoLoras ? autoLoraGuide(loadAutoLoras(), Boolean(adultWorkflow)) : "",
           m.notes ? `What the user says about this model: ${m.notes}` : "",
           m.loraTriggers ? `The workflow runs the LoRA "${m.lora}"; always include its trigger words: ${m.loraTriggers}.` : "",
         ].filter(Boolean).join(" ");

@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, chatMessages, editorStep } from "./fixtures";
+import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, chatMessages, editorStep, promptText } from "./fixtures";
 
 // Profile changes (#125): a character's About line, set in the editor, and
 // changed by them every few days, with a notice in your chat.
@@ -28,6 +28,6 @@ test("a character changes their About line, and the chat shows it", async ({ pag
 
   await sendMessage(page, "hey");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("Aria's About line on their messaging profile right now: \"Fixing things, mostly myself 🔧\".");
 });

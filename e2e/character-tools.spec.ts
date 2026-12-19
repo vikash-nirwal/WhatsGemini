@@ -1,4 +1,4 @@
-import { test, expect, openChat, openRoute, headerAction, sendMessage, waitForReplyDone, messageBubble, editorStep } from "./fixtures";
+import { test, expect, openChat, openRoute, headerAction, sendMessage, waitForReplyDone, messageBubble, editorStep, promptText } from "./fixtures";
 
 // Tools for characters (#266-#271): each kind of tool has its own switch in
 // Settings, off until it's turned on; a [Use: ...] tag in a reply is run by
@@ -6,7 +6,7 @@ import { test, expect, openChat, openRoute, headerAction, sendMessage, waitForRe
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const TOOLS_ON = JSON.stringify({ on: true, groups: { dice: true, facts: false, reminders: true, web: false, links: false }, reader: false });
 
 test("tools are off until switched on in Settings", async ({ page, mockAI }) => {

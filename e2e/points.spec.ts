@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, openContactInfo, sendMessage, waitForReplyDone, chatMessages } from "./fixtures";
+import { test, expect, openRoute, openChat, openContactInfo, sendMessage, waitForReplyDone, chatMessages, promptText } from "./fixtures";
 
 // Points (#234): with a world's switch on, characters score you and each
 // other 0-10 per trait; replies hear it and move it with a hidden tag, and
@@ -29,7 +29,7 @@ test("points are switched on per world, moved by a reply and set by hand", async
   await waitForReplyDone(page);
   await expect(chatMessages(page).getByText("Okay. I believe you.")).toBeVisible();
   await expect(chatMessages(page)).not.toContainText("[Points");
-  const system = mockAI.requests.filter((r) => r.stream).pop()?.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()?.messages ?? []);
   expect(system).toContain("How you feel, on a 0-10 scale for affection, trust, respect, attraction, rivalry, loyalty");
 
   await openContactInfo(page);

@@ -291,6 +291,10 @@ const cheaperForCap = <T extends { provider: string; model: string }>(settings: 
   return cheap ? { ...turn, model: cheap } : turn;
 };
 
+// Providers whose prompt cache matches the start of the prompt.
+const PREFIX_CACHING = new Set(["deepseek", "anthropic", "gemini", "openai"]);
+const HISTORY_CUT_STEP = 12;
+
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
   async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, toolsOff, hinglish, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], toolsOff?: Character["toolsOff"], hinglish?: boolean, appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
@@ -363,7 +367,9 @@ export const generateAIResponse = createAsyncThunk(
       // sure it ends on an assistant turn. (Auto-compression already happened, if
       // needed, before this thunk was dispatched - see autoCompressChat.)
       let validHistory = buildValidHistory(history, prompt);
-      validHistory = truncateHistory(validHistory, settings.maxChatLength, protectedCount);
+      // Providers that cache the start of the prompt get the history cut in
+      // steps, so the start holds for several turns (2026-12-19).
+      validHistory = truncateHistory(validHistory, settings.maxChatLength, protectedCount, PREFIX_CACHING.has(chatProviderId) ? HISTORY_CUT_STEP : 1);
       // Unanswered user turns at the end (a double-send, a silent send, or -
       // in a room - other characters' lines since this speaker last talked)
       // are folded into the outgoing prompt rather than dropped, so the

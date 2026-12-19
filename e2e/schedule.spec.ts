@@ -1,4 +1,4 @@
-import { editorStep } from "./fixtures";
+import { editorStep, promptText } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { test, expect, openChat, openRoute, sendMessage, messageBubble, ARIA, openDetails } from "./fixtures";
 
@@ -70,7 +70,7 @@ test("the header shows what they're doing, and the character knows it", async ({
 
   await sendMessage(page, "Hey!");
   await expect.poll(() => mockAI.requests.length).toBe(1);
-  const system = mockAI.requests[0].messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests[0].messages);
   expect(system).toContain("Right now you're at work. You're busy right now");
 });
 
@@ -111,7 +111,7 @@ test.describe("on the character's own clock", () => {
 
     await sendMessage(page, "Still up?");
     await expect.poll(() => mockAI.requests.length).toBe(1);
-    const system = mockAI.requests[0].messages.find((m) => m.role === "system")?.content || "";
+    const system = promptText(mockAI.requests[0].messages);
     expect(system).toContain("You're asleep right now");
   });
 

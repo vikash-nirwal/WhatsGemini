@@ -1,11 +1,11 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, promptText } from "./fixtures";
 
 // "On this day" (#83): a year after the first chat, the character's first
 // reply of the day is asked to remember it; later replies aren't.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 type Req = { stream?: boolean; prompt: string; messages: { role: string; content: string }[] };
 // The chat replies themselves, not background helpers.
 const replies = (requests: Req[]) => requests.filter((r) => r.stream && systemOf(r.messages).includes("Real-world time"));

@@ -159,6 +159,11 @@ export const buildChatHistory = (
 
 export interface SystemInstructionResult {
   text?: string;
+  // What changes from one turn to the next (2026-12-19): the time, what
+  // recent words call up, who spoke last. It goes after the chat, so the
+  // system prompt and history stay word for word the same between turns
+  // and a provider's prompt cache (DeepSeek's, Claude's, Gemini's) holds.
+  turnText?: string;
   images?: string[];
   characterName?: string;
 }
@@ -182,6 +187,9 @@ export const FOLLOWUP_CONTINUATION_PROMPT =
 // Optional extras for buildSystemInstruction, kept in one object instead of
 // growing its positional parameter list further.
 export interface PromptOptions {
+  // Directives for this turn only (scene notes, a one-off instruction):
+  // they go in turnText, after the chat.
+  turnDirectives?: string[];
   roomOthersAbout?: string; // room only: who every other member is
   roleplayStyle?: RoleplayStyle;
   worldTags?: string[]; // Chat.worldTags - short setting/genre tags for this chat
@@ -322,6 +330,7 @@ export const buildSystemInstruction = (
   if (character.description?.trim()) identity.push(`Character description: ${trimEnd(m(character.description))}.`);
   identity.push(`Personality & instructions: ${m(character.prompt)}`);
   const sections: string[] = [identity.join("\n")];
+  const turnSections: string[] = [];
 
   if (character.personalityTraits && character.personalityTraits.length > 0) {
     sections.push(`Key personality traits: ${character.personalityTraits.join(", ")}.`);
@@ -399,7 +408,7 @@ export const buildSystemInstruction = (
   if (loreEntries.length > 0 && recentMessages) {
     const matched = matchLoreEntries(loreEntries, recentMessages);
     if (matched.length > 0) {
-      sections.push(m(buildWorldInfoSection(matched)));
+      turnSections.push(m(buildWorldInfoSection(matched)));
     }
   }
 
@@ -449,10 +458,17 @@ export const buildSystemInstruction = (
     : [...ownMemory.pinned, ...selectRelevantFacts(ownMemory.memory, recentMessages, undefined, recalled)];
   if (standing) sections.push(`Where things stand, from everything you remember (what's true now, what already happened, what's still coming):\n${standing}`);
   if (personalFacts.length > 0) {
-    // With dates (#109) each fact says when it was learned.
+    // With dates (#109) each fact says when it was learned. Pinned facts
+    // are the same every turn; the ones recent words called up go after
+    // the chat, so the system prompt doesn't change with them.
     const listed = annotateFacts(personalFacts, options.memoryDates, options.now ?? Date.now());
     const dated = listed.some((line, i) => line !== personalFacts[i]);
-    sections.push(`Known facts about the user, your relationship and the story so far, remembered from past conversations:\n- ${listed.join("\n- ")}${dated ? `\n${MEMORY_DATES_NOTE}` : ""}`);
+    const pinnedCount = ownMemory.pinned.length;
+    const header = "Known facts about the user, your relationship and the story so far, remembered from past conversations:";
+    const tail = dated ? `\n${MEMORY_DATES_NOTE}` : "";
+    if (pinnedCount > 0) sections.push(`${header}\n- ${listed.slice(0, pinnedCount).join("\n- ")}${tail}`);
+    const matchedFacts = listed.slice(pinnedCount);
+    if (matchedFacts.length > 0) turnSections.push(`${pinnedCount > 0 ? "Also remembered, and relevant right now:" : header}\n- ${matchedFacts.join("\n- ")}${tail}`);
     if (options.misremembers) sections.push(buildMisrememberDirective(character.name));
   }
   // Group-room-only: facts learned specifically during this room's own
@@ -461,10 +477,11 @@ export const buildSystemInstruction = (
   // own memory, labelled with the group (sharedMoments.ts).
   const groupStanding = isRoomTurn ? options.groupStanding?.trim() : undefined;
   if (groupStanding) sections.push(`Where things stand in this group, from everything remembered here:\n${groupStanding}`);
-  const groupFacts = isRoomTurn ? [...(options.groupPinnedMemory || []), ...(groupStanding ? selectMentionedFacts(groupMemory || [], recentMessages) : selectRelevantFacts(groupMemory || [], recentMessages))] : [];
-  if (groupFacts.length > 0) {
-    sections.push(`Facts learned during this group conversation, shared by everyone here:\n- ${groupFacts.join("\n- ")}`);
-  }
+  const groupPinned = isRoomTurn ? options.groupPinnedMemory || [] : [];
+  const groupMatched = isRoomTurn ? (groupStanding ? selectMentionedFacts(groupMemory || [], recentMessages) : selectRelevantFacts(groupMemory || [], recentMessages)) : [];
+  const groupHeader = "Facts learned during this group conversation, shared by everyone here:";
+  if (groupPinned.length > 0) sections.push(`${groupHeader}\n- ${groupPinned.join("\n- ")}`);
+  if (groupMatched.length > 0) turnSections.push(`${groupPinned.length > 0 ? "Also from this group, relevant right now:" : groupHeader}\n- ${groupMatched.join("\n- ")}`);
   // The character's own latest diary entry (#5) - skipped in a chat that
   // keeps its own memory, which is a separate what-if.
   if (character.diaryEnabled && !options.memoryOverride) {
@@ -482,16 +499,16 @@ export const buildSystemInstruction = (
   // A world with its own calendar (#147) replaces your clock, always: the
   // date is part of the world, not a pacing aid.
   if (options.world?.storyTime) {
-    sections.push(buildStoryTimeSection(options.world.storyTime, options.world.name, options.now ?? Date.now(), recentMessages ? messageGap(recentMessages, options.now ?? Date.now()) : undefined));
+    turnSections.push(buildStoryTimeSection(options.world.storyTime, options.world.name, options.now ?? Date.now(), recentMessages ? messageGap(recentMessages, options.now ?? Date.now()) : undefined));
   } else if (options.roleplayStyle?.timeAwareness && recentMessages) {
-    sections.push(buildTimeSection(recentMessages, options.now ?? Date.now()));
+    turnSections.push(buildTimeSection(recentMessages, options.now ?? Date.now()));
   }
   // The character's routine (#7): what they're doing right now.
   const routine = buildScheduleSection(character.schedule, options.now ?? Date.now(), zoneOf(character));
-  if (routine) sections.push(m(routine));
+  if (routine) turnSections.push(m(routine));
   if (character.importantDates && character.importantDates.length > 0) {
     const dates = buildDatesSection(character.importantDates, options.now ?? Date.now());
-    if (dates) sections.push(m(dates));
+    if (dates) turnSections.push(m(dates));
   }
   if (character.emotionPortraits?.enabled || options.emotionTag) {
     sections.push(buildEmotionDirective(character.emotionPortraits?.customEmotions));
@@ -500,11 +517,14 @@ export const buildSystemInstruction = (
   // group another member's (2026-10-28: members never reacted to each other).
   const lastSpoken = (recentMessages || []).filter((m) => !m.isSystem && !m.isNarration && !m.isRoomEvent && !m.isCompressionSummary).pop();
   const othersLast = lastSpoken && lastSpoken.role !== YOU && lastSpoken.speakerId != null && lastSpoken.speakerId !== character.id;
-  if (options.roleplayStyle?.characterReactions && (!lastSpoken || lastSpoken.role === YOU)) sections.push(buildReactionDirective());
-  else if (options.roleplayStyle?.characterReactions && othersLast) sections.push(buildReactionDirective("the other member's"));
+  if (options.roleplayStyle?.characterReactions && (!lastSpoken || lastSpoken.role === YOU)) turnSections.push(buildReactionDirective());
+  else if (options.roleplayStyle?.characterReactions && othersLast) turnSections.push(buildReactionDirective("the other member's"));
   if (character.innerThoughts || options.roomThoughts) sections.push(buildThoughtsDirective());
   if (extraDirectives && extraDirectives.length > 0) {
     sections.push(...extraDirectives);
+  }
+  if (options.turnDirectives && options.turnDirectives.length > 0) {
+    turnSections.push(...options.turnDirectives);
   }
   if (replyLengthLimit && replyLengthLimit > 0) {
     sections.push(
@@ -512,13 +532,14 @@ export const buildSystemInstruction = (
     );
   }
 
-  const text = sections
-    .join("\n\n")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  const tidy = (parts: string[]) =>
+    parts
+      .join("\n\n")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
 
-  return { text, images: character.appearanceImages, characterName: character.name };
+  return { text: tidy(sections), turnText: turnSections.length > 0 ? tidy(turnSections) : undefined, images: character.appearanceImages, characterName: character.name };
 };
 
 export const INTENSITY_RULES: Record<Intensity, string> = {
@@ -711,6 +732,8 @@ const budgetedNotes = (scene: SceneContext | undefined): string[] => {
   return kept.map((n) => n.text);
 };
 
+const joinNotes = (...notes: (string | undefined)[]): string | undefined => notes.filter(Boolean).join("\n\n") || undefined;
+
 export const buildTurnContext = (
   fullMessages: Message[],
   character: Character | undefined,
@@ -734,21 +757,27 @@ export const buildTurnContext = (
     ...(scene?.storyScript
       ? [buildStoryScriptSection(scene.storyScript, { characterName: character?.name, room: !!roomContext, selfId: character?.id, members: roomContext?.speakerNames })]
       : []),
-    ...(scene?.game && character ? [buildGameSection(scene.game, character.name)] : []),
     ...(scene?.onCall && character ? [buildCallSection(character.name)] : []),
-    ...(scene?.sceneTracker && character ? [buildStateDirective(scene.sceneState, character.name, scene.roomNames, scene.meters)] : []),
     ...(scene?.boldness && character ? [buildBoldnessSection(scene.boldness, character.name)] : []),
     // The intimacy profile (#73) only once the scene turns romantic.
     ...(character && intimacyInScope(scene?.stage, fullMessages) ? [buildIntimacySection(character, activePersona)].filter((x): x is string => Boolean(x)) : []),
     ...(scene?.choiceMoments ? [CHOICE_MOMENT_DIRECTIVE] : []),
-    // The notes, within the prompt budget (#187).
-    ...budgetedNotes(scene),
     ...(scene?.language ? [buildLanguageDirective(scene.language, activePersona?.name?.trim() || "The user")] : []),
     ...(scene?.coWriting && character ? [buildCoWritingDirective(character.name, activePersona?.name?.trim() || "the user")] : []),
     ...(scene?.stage ? [buildStageSection(scene.stage, activePersona?.name?.trim() || "the user")] : []),
   ];
-  const directives = sceneDirectives.length > 0 ? [...sceneDirectives, ...(extraDirectives || [])] : extraDirectives;
-  const { text, images, characterName } = buildSystemInstruction(
+  // The notes (within the prompt budget, #187) and the caller's one-off
+  // directives change from turn to turn, so they go after the chat.
+  // A game's section counts its turns and the scene tracker's state moves
+  // every reply, so they go there too.
+  const turnDirectives = [
+    ...(scene?.game && character ? [buildGameSection(scene.game, character.name)] : []),
+    ...(scene?.sceneTracker && character ? [buildStateDirective(scene.sceneState, character.name, scene.roomNames, scene.meters)] : []),
+    ...budgetedNotes(scene),
+    ...(extraDirectives || []),
+  ];
+  const directives = sceneDirectives.length > 0 ? sceneDirectives : undefined;
+  const { text, turnText, images, characterName } = buildSystemInstruction(
     character, directives, replyLengthLimit, activePersona, messages, roomContext?.otherParticipants,
     roomContext?.groupScenario, roomContext?.groupMemory,
     {
@@ -769,6 +798,7 @@ export const buildTurnContext = (
       emotionTag: scene?.moodCarry,
       memoryDates: scene?.memoryDates,
       misremembers: scene?.misremembers,
+      turnDirectives,
     }
   );
   // The active persona's own reference photos (UserProfile.appearanceImages),
@@ -786,13 +816,16 @@ export const buildTurnContext = (
   return {
     history,
     systemInstruction: text,
-    postHistoryNote: buildPostHistoryNote(character, scene?.authorNote, activePersona, {
-      hardLimits: scene?.hardLimits,
-      intensity: scene?.intensity,
-      nsfwActive,
-      avoidNote: scene?.roleplayStyle?.antiRepetition === false ? undefined : avoidNoteFor(messages, character),
-      storyNote: buildStoryReminder(scene?.storyScript, { adult: nsfwActive }),
-    }),
+    postHistoryNote: joinNotes(
+      turnText ? `[For this reply, what's true right now:\n${turnText}]` : undefined,
+      buildPostHistoryNote(character, scene?.authorNote, activePersona, {
+        hardLimits: scene?.hardLimits,
+        intensity: scene?.intensity,
+        nsfwActive,
+        avoidNote: scene?.roleplayStyle?.antiRepetition === false ? undefined : avoidNoteFor(messages, character),
+        storyNote: buildStoryReminder(scene?.storyScript, { adult: nsfwActive }),
+      })
+    ),
     characterImages: images,
     characterName,
     otherParticipantImages,

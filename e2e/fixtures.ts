@@ -326,6 +326,16 @@ export const openRoute = async (page: Page, route: string) => {
   await page.goto(`./#${route}`);
 };
 
+// What the model was told for a reply (2026-12-19): the system prompt, then
+// the newest message with the notes that change each turn, which now come
+// after the chat so the start of the prompt can be cached.
+export const promptText = (messages: { role: string; content: unknown }[]): string => {
+  const text = (m?: { content: unknown }) => (typeof m?.content === "string" ? m.content : JSON.stringify(m?.content ?? ""));
+  const system = messages.find((m) => m.role === "system");
+  const last = [...messages].reverse().find((m) => m.role === "user");
+  return [system ? text(system) : "", last ? text(last) : ""].filter(Boolean).join("\n\n");
+};
+
 export const openChat = async (page: Page, chatId = 1) => {
   await openRoute(page, `/chat/${chatId}`);
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });

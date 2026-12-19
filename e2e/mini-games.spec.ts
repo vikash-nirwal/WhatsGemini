@@ -1,11 +1,11 @@
-import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, promptText } from "./fixtures";
 
 // Mini-games (#52): a game is started from the chat menu, its rules go to
 // the model while it's on, and a [Game over] tag ends it with a score.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("Would You Rather: started, played a round, and won", async ({ page, mockAI }) => {
   mockAI.reply("Ooh, okay. Would you rather always be cold or always be hot?");

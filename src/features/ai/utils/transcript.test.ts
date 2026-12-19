@@ -184,3 +184,18 @@ describe("parseChapterReply", () => {
     expect(ack.isSystem).toBe(true);
   });
 });
+
+describe("truncateHistory in steps (2026-12-19)", () => {
+  const msg = (i: number) => ({ role: i % 2 ? "model" : "user", text: `message number ${i} `.repeat(10) }) as ChatMessage;
+  const cutFrom = (count: number) => truncateHistory(Array.from({ length: count }, (_, i) => msg(i)), 400, 1, 12)[1].text;
+
+  it("keeps the same oldest message for several turns, so the start of the prompt holds", () => {
+    const starts = [40, 41, 42, 43, 44].map(cutFrom);
+    expect(new Set(starts).size).toBeLessThanOrEqual(2);
+  });
+
+  it("cuts one at a time without a step", () => {
+    const one = (count: number) => truncateHistory(Array.from({ length: count }, (_, i) => msg(i)), 400, 1)[1].text;
+    expect(one(40)).not.toBe(one(41));
+  });
+});

@@ -1,6 +1,6 @@
 import { takeRating } from "../comfyui/sceneRating";
 import { ADULT_PICTURE_RULE, parseShotsReply, buildImagePromptRequest, dialectForCheckpoint, guessStyleCheckpoint, parseImagePromptReply, resolveImagePromptTarget } from "./imagePromptGuide";
-import { LS_COMFYUI_SETTINGS } from "../comfyui/settings";
+import { LS_COMFYUI_SETTINGS, LS_COMFYUI_CUSTOM_WORKFLOWS } from "../comfyui/settings";
 
 afterEach(() => localStorage.clear());
 
@@ -11,9 +11,12 @@ describe("dialectForCheckpoint", () => {
     expect(dialectForCheckpoint("juggernautXL_v9.safetensors")).toBe("sdxl");
     expect(dialectForCheckpoint("flux1-dev-Q4_K_S.gguf")).toBe("flux");
     expect(dialectForCheckpoint("flux-2-klein-4b-fp8.safetensors")).toBe("flux");
-    expect(dialectForCheckpoint("z_image_turbo_bf16.safetensors")).toBe("flux");
-    expect(dialectForCheckpoint("Z-Image-Turbo.safetensors")).toBe("flux");
-    expect(dialectForCheckpoint("zimage_turbo.safetensors")).toBe("flux");
+    expect(dialectForCheckpoint("z_image_turbo_bf16.safetensors")).toBe("photoprose");
+    expect(dialectForCheckpoint("Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors")).toBe("photoprose");
+    expect(dialectForCheckpoint("anima-base-v1.0.safetensors")).toBe("illustrious");
+    expect(dialectForCheckpoint("flux-2-klein-4b-fp8.safetensors")).toBe("flux");
+    expect(dialectForCheckpoint("Z-Image-Turbo.safetensors")).toBe("photoprose");
+    expect(dialectForCheckpoint("zimage_turbo.safetensors")).toBe("photoprose");
     expect(dialectForCheckpoint("v1-5-pruned-emaonly.safetensors")).toBe("sd15");
     expect(dialectForCheckpoint("")).toBe("sd15");
     expect(dialectForCheckpoint("mystery.safetensors", "sdxl")).toBe("sdxl");
@@ -54,7 +57,7 @@ describe("resolveImagePromptTarget", () => {
     // Bundled defaults: Z-Image without a reference photo, Klein with one,
     // both written as prose.
     const zImage = resolveImagePromptTarget({ providerId: "comfyui" });
-    expect(zImage).toMatchObject({ dialect: "flux", tags: false, wantsParams: true });
+    expect(zImage).toMatchObject({ dialect: "photoprose", tags: false, wantsParams: true });
     expect(zImage.engine).toContain('"Z-Image Turbo text to image"');
     // The writer picks the framing, not the sampler: the workflow fixes that.
     expect(zImage.paramsGuide).toContain('"width" and "height"');
@@ -64,7 +67,7 @@ describe("resolveImagePromptTarget", () => {
     expect(resolveImagePromptTarget({ providerId: "comfyui", hasReference: true, referenceMode: "controlnet" }).dialect).toBe("sdxl");
     // Z-Image stays prose even with its file renamed.
     localStorage.setItem(LS_COMFYUI_SETTINGS, JSON.stringify({ templateOptions: { "z-image-turbo-txt2img": { checkpoint: "my-turbo.safetensors" } } }));
-    expect(resolveImagePromptTarget({ providerId: "comfyui" }).dialect).toBe("flux");
+    expect(resolveImagePromptTarget({ providerId: "comfyui" }).dialect).toBe("photoprose");
     localStorage.setItem(LS_COMFYUI_SETTINGS, JSON.stringify({ textTemplateId: "sdxl-txt2img", templateOptions: { "sdxl-txt2img": { checkpoint: "ponyDiffusionV6XL.safetensors" } } }));
     const pony = resolveImagePromptTarget({ providerId: "comfyui" });
     expect(pony.dialect).toBe("pony");
@@ -139,7 +142,7 @@ describe("what the user says about a ComfyUI model", () => {
 
   it("is worded for the 18+ workflow's own model when that one draws", () => {
     set({ adultTextTemplateId: "sdxl-txt2img", templateOptions: { "sdxl-txt2img": { checkpoint: "ponyDiffusionV6XL.safetensors" } } });
-    expect(resolveImagePromptTarget({ providerId: "comfyui" }).dialect).toBe("flux");
+    expect(resolveImagePromptTarget({ providerId: "comfyui" }).dialect).toBe("photoprose");
     const adult = resolveImagePromptTarget({ providerId: "comfyui", adultWorkflow: true });
     expect(adult.dialect).toBe("pony");
     expect(adult.engine).toContain("SDXL text to image");
@@ -191,5 +194,33 @@ describe("a series of shots", () => {
 
   it("takes a reply without labels as one shot", () => {
     expect(parseShotsReply("1girl, mirror", false, takeRating).shots).toEqual([{ prompt: "1girl, mirror", rating: undefined }]);
+  });
+});
+
+describe("a ComfyUI workflow's kind and auto LoRAs (2026-12-19)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("writes for a face swap, with the user's LoRA words, when the workflow has them", () => {
+    localStorage.setItem(LS_COMFYUI_CUSTOM_WORKFLOWS, JSON.stringify([{
+      id: "custom:swap", name: "Face swap v5", mappings: [{ placeholder: "prompt", nodeId: "3", input: "text" }],
+      workflow: {
+        "1": { class_type: "UNETLoader", inputs: { unet_name: "pornmaster_zimage_turbo_v35_bf16.safetensors" } },
+        "2": { class_type: "CLIPLoader", inputs: { type: "lumina2" } },
+        "3": { class_type: "CLIPTextEncodeAutoLoras", inputs: { text: "" } },
+        "4": { class_type: "WhatsGeminiFaceSwap", inputs: {} },
+      },
+    }]));
+    localStorage.setItem(LS_COMFYUI_SETTINGS, JSON.stringify({ textTemplateId: "custom:swap", referenceTemplateId: "custom:swap" }));
+    localStorage.setItem("comfyui_auto_loras", JSON.stringify({ loras: [{ file: "spread legs v1-1.safetensors", keywords: ["spread legs"], group: "pose" }] }));
+    const target = resolveImagePromptTarget({ providerId: "comfyui", hasReference: true, adultWorkflow: true });
+    expect(target.dialect).toBe("photoprose");
+    expect(target.guide).toContain("Only the face is replaced");
+    expect(target.guide).toContain('"spread legs"');
+  });
+
+  it("adds nothing for a plain picture", () => {
+    const target = resolveImagePromptTarget({ providerId: "comfyui" });
+    expect(target.guide).not.toContain("face is replaced");
+    expect(target.guide).not.toContain("LoRAs");
   });
 });

@@ -1,10 +1,10 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, headerAction } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, headerAction, promptText } from "./fixtures";
 
 // Choice moments in chats (#87): a turning point's options as tappable chips.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("a reply's options show as chips, and tapping one sends it", async ({ page, mockAI }) => {
   mockAI.replyOnce("*Thunder rolls outside.* The lights just went out.\n<<<CHOICES\n1. Light a candle\n2. Check the fuse box\nCHOICES>>>", "*You strike a match.* There, better.");

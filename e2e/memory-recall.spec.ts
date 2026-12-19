@@ -1,4 +1,4 @@
-import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, ARIA } from "./fixtures";
+import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, ARIA, promptText } from "./fixtures";
 
 // Memory recall by meaning (#200): with it on, a fact that fits what you
 // say makes it into the reply's prompt even without sharing its words.
@@ -36,6 +36,6 @@ test("a fact that fits in meaning is recalled", async ({ page, mockAI }) => {
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
   await sendMessage(page, "the thing with my family is getting worse");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("Sam's sister Nora is sick");
 });

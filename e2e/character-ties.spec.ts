@@ -1,4 +1,4 @@
-import { test, expect, openChat, openContactInfo, sendMessage, waitForReplyDone, ARIA, KAI } from "./fixtures";
+import { test, expect, openChat, openContactInfo, sendMessage, waitForReplyDone, ARIA, KAI, promptText } from "./fixtures";
 
 // Relationships between characters, from Contact info: who they are to each
 // other, both ways; replies know it.
@@ -39,7 +39,7 @@ test("a relationship is added in Contact info, reaches the reply, and can be cha
   await page.getByRole("button", { name: "Close contact info" }).click();
   await sendMessage(page, "how's your brother?");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("- Kai: your older brother");
 
   await openContactInfo(page);

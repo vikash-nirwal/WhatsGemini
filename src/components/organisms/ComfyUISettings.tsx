@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { refreshAutoLoras } from "src/features/ai/comfyui/autoLoras";
+import { usesAutoLoras } from "src/features/ai/comfyui/workflowKind";
 import { TextInput, TextArea, Select } from 'src/components/molecules/form-controls';
 import { Button } from 'src/components/atoms/button';
 import { SettingsRow } from 'src/components/molecules/settings-card';
@@ -308,12 +310,16 @@ const ComfyUISettings: React.FC = () => {
     try {
       const stats = await getSystemStats(serverUrl);
       const classTypes = Array.from(new Set(activeTemplates.flatMap((t) => t.requirements.customNodes.flatMap((p) => p.classTypes))));
-      const [missing] = await Promise.all([findMissingNodes(serverUrl, classTypes), loadModelLists()]);
+      const [missing, autoLoras] = await Promise.all([findMissingNodes(serverUrl, classTypes), refreshAutoLoras(serverUrl, { force: true }), loadModelLists()]);
       setMissingNodes(missing);
+      // The auto-LoRA words the prompt writer is told (2026-12-19), when a
+      // workflow uses the CLIPTextEncodeAutoLoras node.
+      const withWords = autoLoras.filter((l) => l.keywords.length > 0).length;
+      const autoText = customs.some((c) => usesAutoLoras(c.workflow)) ? (withWords > 0 ? ` Auto LoRAs: ${withWords} with keywords, told to the prompt writer.` : " Auto LoRAs: no keyword list found (restart ComfyUI after updating the WhatsGemini nodes).") : '';
       const device = stats.devices[0];
       const deviceText = device ? `, ${device.name}${device.vramTotal ? ` (${formatGb(device.vramTotal)})` : ''}` : '';
       const missingText = missing.length > 0 ? ` Missing nodes: ${missing.join(', ')}.` : '';
-      setConnection({ kind: missing.length > 0 ? 'error' : 'ok', text: `Connected to ComfyUI${stats.version ? ` ${stats.version}` : ''}${deviceText}.${missingText}` });
+      setConnection({ kind: missing.length > 0 ? 'error' : 'ok', text: `Connected to ComfyUI${stats.version ? ` ${stats.version}` : ''}${deviceText}.${missingText}${autoText}` });
     } catch (err) {
       setConnection({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }

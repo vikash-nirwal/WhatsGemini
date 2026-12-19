@@ -3,6 +3,17 @@ import { DEFAULT_ROLEPLAY_STYLE } from "../../../utils/constants";
 import { YOU, AI } from "../../../utils/constants";
 import { Character, Message, UserProfile, World } from "../../../types";
 
+// The whole system prompt as the model sees it: the fixed part, then what
+// changes per turn (2026-12-19), which now goes after the chat.
+const wholeTurn = (...args: Parameters<typeof buildTurnContext>) => {
+  const turn = buildTurnContext(...args);
+  return { ...turn, systemInstruction: [turn.systemInstruction, turn.postHistoryNote].filter(Boolean).join("\n\n") };
+};
+const wholeInstruction = (...args: Parameters<typeof buildSystemInstruction>) => {
+  const result = buildSystemInstruction(...args);
+  return { ...result, text: [result.text, result.turnText].filter(Boolean).join("\n\n") || undefined };
+};
+
 const msg = (role: string, txt: string, speakerId?: number): Message => ({ role, txt, speakerId });
 
 const makeCharacter = (overrides: Partial<Character> = {}): Character => ({
@@ -62,35 +73,35 @@ describe("buildChatHistory", () => {
 
 describe("buildSystemInstruction", () => {
   it("has no group-conversation section for a plain 1:1 chat", () => {
-    const { text } = buildSystemInstruction(makeCharacter());
+    const { text } = wholeInstruction(makeCharacter());
     expect(text).not.toMatch(/group conversation/i);
   });
 
   it("adds a group-conversation section naming the other participants when otherParticipants is provided", () => {
-    const { text } = buildSystemInstruction(makeCharacter(), undefined, undefined, undefined, undefined, ["Beck", "Vikash"]);
+    const { text } = wholeInstruction(makeCharacter(), undefined, undefined, undefined, undefined, ["Beck", "Vikash"]);
     expect(text).toMatch(/group conversation/i);
     expect(text).toContain("Beck, Vikash");
     expect(text).toContain("Reply only as yourself, Aria");
   });
 
   it("omits the group-conversation section when otherParticipants is an empty array", () => {
-    const { text } = buildSystemInstruction(makeCharacter(), undefined, undefined, undefined, undefined, []);
+    const { text } = wholeInstruction(makeCharacter(), undefined, undefined, undefined, undefined, []);
     expect(text).not.toMatch(/group conversation/i);
   });
 
   it("has no personality traits section when personalityTraits is unset or empty", () => {
-    expect(buildSystemInstruction(makeCharacter()).text).not.toMatch(/key personality traits/i);
-    expect(buildSystemInstruction(makeCharacter({ personalityTraits: [] })).text).not.toMatch(/key personality traits/i);
+    expect(wholeInstruction(makeCharacter()).text).not.toMatch(/key personality traits/i);
+    expect(wholeInstruction(makeCharacter({ personalityTraits: [] })).text).not.toMatch(/key personality traits/i);
   });
 
   it("adds a joined key personality traits section when personalityTraits is set", () => {
-    const { text } = buildSystemInstruction(makeCharacter({ personalityTraits: ["Kind", "Sarcastic", "Shy"] }));
+    const { text } = wholeInstruction(makeCharacter({ personalityTraits: ["Kind", "Sarcastic", "Shy"] }));
     expect(text).toContain("Key personality traits: Kind, Sarcastic, Shy.");
   });
 
   it("uses the character's own scenario/memory for a 1:1 chat, ignoring any group scenario/memory arguments", () => {
     const character = makeCharacter({ scenario: "A quiet cafe.", memory: ["Likes tea."] });
-    const { text } = buildSystemInstruction(character, undefined, undefined, undefined, undefined, undefined, "A stormy ship.", ["Group fact."]);
+    const { text } = wholeInstruction(character, undefined, undefined, undefined, undefined, undefined, "A stormy ship.", ["Group fact."]);
     expect(text).toContain("A quiet cafe.");
     expect(text).not.toContain("A stormy ship.");
     expect(text).toContain("Likes tea.");
@@ -100,7 +111,7 @@ describe("buildSystemInstruction", () => {
 
   it("in a room, uses the shared group scenario instead of the character's own, and includes both personal and group memory", () => {
     const character = makeCharacter({ scenario: "A quiet cafe.", memory: ["Likes tea."] });
-    const { text } = buildSystemInstruction(character, undefined, undefined, undefined, undefined, ["Beck"], "A stormy ship.", ["Everyone is soaked."]);
+    const { text } = wholeInstruction(character, undefined, undefined, undefined, undefined, ["Beck"], "A stormy ship.", ["Everyone is soaked."]);
     expect(text).toContain("A stormy ship.");
     expect(text).not.toContain("A quiet cafe.");
     expect(text).toContain("Likes tea.");
@@ -109,7 +120,7 @@ describe("buildSystemInstruction", () => {
 
   it("in a room, leaves out the speaker's own copies of that group's facts, which the group section already has", () => {
     const character = makeCharacter({ memory: ["Likes tea.", 'In the group "Bonfire": Sam can\'t swim.', 'In the group "Picnic": Ana brought cake.'] });
-    const room = (memory: string[]) => buildSystemInstruction(character, undefined, undefined, undefined, undefined, ["Beck"], undefined, memory, { groupTitle: "Bonfire" }).text;
+    const room = (memory: string[]) => wholeInstruction(character, undefined, undefined, undefined, undefined, ["Beck"], undefined, memory, { groupTitle: "Bonfire" }).text;
     const text = room(["Sam can't swim."]);
     expect(text).not.toContain('In the group "Bonfire"');
     expect(text).toContain('In the group "Picnic": Ana brought cake.');
@@ -120,7 +131,7 @@ describe("buildSystemInstruction", () => {
 
   it("in a room with no group scenario/memory set, omits both sections rather than falling back to the character's own scenario", () => {
     const character = makeCharacter({ scenario: "A quiet cafe.", memory: ["Likes tea."] });
-    const { text } = buildSystemInstruction(character, undefined, undefined, undefined, undefined, ["Beck"]);
+    const { text } = wholeInstruction(character, undefined, undefined, undefined, undefined, ["Beck"]);
     expect(text).not.toContain("A quiet cafe.");
     expect(text).not.toMatch(/current scenario/i);
     expect(text).toContain("Likes tea.");
@@ -143,36 +154,38 @@ describe("buildSystemInstruction additions", () => {
   const persona: UserProfile = { id: "p", name: "Arin", bio: "" };
 
   it("resolves {{char}}/{{user}} in character fields", () => {
-    const { text } = buildSystemInstruction(makeCharacter({ prompt: "{{char}} adores {{user}}." }), undefined, undefined, persona);
+    const { text } = wholeInstruction(makeCharacter({ prompt: "{{char}} adores {{user}}." }), undefined, undefined, persona);
     expect(text).toContain("Aria adores Arin.");
   });
 
   it("does not double the period after a description that already ends with one", () => {
-    const { text } = buildSystemInstruction(makeCharacter({ description: "A bard." }));
+    const { text } = wholeInstruction(makeCharacter({ description: "A bard." }));
     expect(text).toContain("Character description: A bard.\n");
   });
 
   it("includes world tags and pinned memory", () => {
-    const { text } = buildSystemInstruction(
+    const { text } = wholeInstruction(
       makeCharacter({ pinnedMemory: ["Arin's name is Arin."], memory: ["Likes tea."] }),
       undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       { worldTags: ["Noir", "1920s"] }
     );
     expect(text).toContain("Noir, 1920s");
-    expect(text).toContain("- Arin's name is Arin.\n- Likes tea.");
+    // The pinned fact stays in the fixed part; the matched one is per turn.
+    expect(text).toContain("remembered from past conversations:\n- Arin's name is Arin.");
+    expect(text).toContain("relevant right now:\n- Likes tea.");
   });
 
   it("adds roleplay style rules only when set", () => {
     const style = { ...DEFAULT_ROLEPLAY_STYLE, pov: "third" as const, actionsInAsterisks: true, timeAwareness: false };
-    const { text } = buildSystemInstruction(makeCharacter(), undefined, undefined, persona, [], undefined, undefined, undefined, { roleplayStyle: style });
+    const { text } = wholeInstruction(makeCharacter(), undefined, undefined, persona, [], undefined, undefined, undefined, { roleplayStyle: style });
     expect(text).toMatch(/third person/);
     expect(text).toMatch(/\*asterisks\*/);
     expect(text).toContain("Never write dialogue, actions, thoughts or decisions for Arin");
-    expect(buildSystemInstruction(makeCharacter()).text).not.toMatch(/Roleplay rules/);
+    expect(wholeInstruction(makeCharacter()).text).not.toMatch(/Roleplay rules/);
   });
 
   it("matches other room members' lore in a room turn", () => {
-    const { text } = buildSystemInstruction(
+    const { text } = wholeInstruction(
       makeCharacter(), undefined, undefined, undefined, [msg(YOU, "tell me about the Vault")], ["Beck"], undefined, undefined,
       { roomLoreEntries: [{ id: "l", keywords: ["Vault"], content: "Beck's vault is empty." }] }
     );
@@ -233,21 +246,21 @@ describe("refusals", () => {
 
 describe("content rating rule", () => {
   it("sends no content rule for an unrated character", () => {
-    const { text } = buildSystemInstruction(makeCharacter());
+    const { text } = wholeInstruction(makeCharacter());
     expect(text).not.toContain(NSFW_CONTENT_RULE);
     expect(text).not.toContain(SFW_CONTENT_RULE);
   });
 
   it("allows explicit content only for a confirmed-adult NSFW character", () => {
-    expect(buildSystemInstruction(makeCharacter({ contentRating: "nsfw", adultsConfirmed: true })).text).toContain(NSFW_CONTENT_RULE);
-    expect(buildSystemInstruction(makeCharacter({ contentRating: "nsfw" })).text).toContain(SFW_CONTENT_RULE);
-    expect(buildSystemInstruction(makeCharacter({ tags: ["NSFW"] })).text).toContain(SFW_CONTENT_RULE);
+    expect(wholeInstruction(makeCharacter({ contentRating: "nsfw", adultsConfirmed: true })).text).toContain(NSFW_CONTENT_RULE);
+    expect(wholeInstruction(makeCharacter({ contentRating: "nsfw" })).text).toContain(SFW_CONTENT_RULE);
+    expect(wholeInstruction(makeCharacter({ tags: ["NSFW"] })).text).toContain(SFW_CONTENT_RULE);
   });
 
   it("holds a room to SFW unless every member is NSFW", () => {
     const nsfw = makeCharacter({ contentRating: "nsfw", adultsConfirmed: true });
-    const inMixedRoom = buildSystemInstruction(nsfw, undefined, undefined, undefined, [], ["Beck"], undefined, undefined, { roomAllowsNsfw: false }).text;
-    const inNsfwRoom = buildSystemInstruction(nsfw, undefined, undefined, undefined, [], ["Beck"], undefined, undefined, { roomAllowsNsfw: true }).text;
+    const inMixedRoom = wholeInstruction(nsfw, undefined, undefined, undefined, [], ["Beck"], undefined, undefined, { roomAllowsNsfw: false }).text;
+    const inNsfwRoom = wholeInstruction(nsfw, undefined, undefined, undefined, [], ["Beck"], undefined, undefined, { roomAllowsNsfw: true }).text;
     expect(inMixedRoom).toContain(SFW_CONTENT_RULE);
     expect(inNsfwRoom).toContain(NSFW_CONTENT_RULE);
   });
@@ -270,7 +283,7 @@ describe("boundaries and OOC", () => {
   });
 
   it("tells the model how to treat OOC directions when a roleplay style is set", () => {
-    const { text } = buildSystemInstruction(makeCharacter(), undefined, undefined, undefined, [], undefined, undefined, undefined, { roleplayStyle: { ...DEFAULT_ROLEPLAY_STYLE, timeAwareness: false } });
+    const { text } = wholeInstruction(makeCharacter(), undefined, undefined, undefined, [], undefined, undefined, undefined, { roleplayStyle: { ...DEFAULT_ROLEPLAY_STYLE, timeAwareness: false } });
     expect(text).toContain("(OOC: ...)");
   });
 });
@@ -279,7 +292,7 @@ describe("memory in the prompt", () => {
   const withMemory: Character = { id: 9, name: "Mira", description: "", prompt: "", memory: ["Mira's own fact."], pinnedMemory: ["Mira's pinned fact."] };
 
   it("uses the chat's own memory instead of the character's when the chat keeps its own", () => {
-    const { systemInstruction } = buildTurnContext([], withMemory, undefined, undefined, undefined, undefined, {
+    const { systemInstruction } = wholeTurn([], withMemory, undefined, undefined, undefined, undefined, {
       memoryOverride: { memory: ["A what-if fact."], pinned: [] },
     });
     expect(systemInstruction).toContain("A what-if fact.");
@@ -288,7 +301,7 @@ describe("memory in the prompt", () => {
   });
 
   it("uses the character's memory by default", () => {
-    const { systemInstruction } = buildTurnContext([], withMemory);
+    const { systemInstruction } = wholeTurn([], withMemory);
     expect(systemInstruction).toContain("Mira's own fact.");
     expect(systemInstruction).toContain("Mira's pinned fact.");
   });
@@ -296,7 +309,7 @@ describe("memory in the prompt", () => {
   it("always sends pinned facts, and only the relevant rest of a long list", () => {
     const memory = Array.from({ length: 60 }, (_, i) => `Filler fact number ${i}.`).concat("Mira hides a silver key.");
     const character: Character = { ...withMemory, memory: ["Mira likes boats.", ...memory] };
-    const { systemInstruction } = buildTurnContext([{ role: YOU, txt: "Where is the silver key?" }], character);
+    const { systemInstruction } = wholeTurn([{ role: YOU, txt: "Where is the silver key?" }], character);
     expect(systemInstruction).toContain("Mira's pinned fact.");
     expect(systemInstruction).toContain("Mira hides a silver key.");
     expect(systemInstruction).not.toContain("Mira likes boats.");
@@ -325,10 +338,10 @@ describe("reactions and inner thoughts (#10, #11)", () => {
   });
 
   it("asks for thoughts and reactions only when switched on", () => {
-    const plain = buildSystemInstruction(makeCharacter()).text || "";
+    const plain = wholeInstruction(makeCharacter()).text || "";
     expect(plain).not.toContain("<thoughts>");
     expect(plain).not.toContain("[React:");
-    const both = buildSystemInstruction(makeCharacter({ innerThoughts: true }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+    const both = wholeInstruction(makeCharacter({ innerThoughts: true }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
       roleplayStyle: { ...DEFAULT_ROLEPLAY_STYLE, characterReactions: true },
     }).text || "";
     expect(both).toContain("<thoughts>...</thoughts>");
@@ -336,14 +349,14 @@ describe("reactions and inner thoughts (#10, #11)", () => {
     // In a group, a member answering another member may react to theirs
     // (2026-10-28); never to their own message.
     const style = { roleplayStyle: { ...DEFAULT_ROLEPLAY_STYLE, characterReactions: true } };
-    const afterMember = buildSystemInstruction(makeCharacter({ id: 2 }), undefined, undefined, undefined, [msg(YOU, "hi"), msg(AI, "Hey", 1)], ["Kai"], undefined, undefined, style).text || "";
+    const afterMember = wholeInstruction(makeCharacter({ id: 2 }), undefined, undefined, undefined, [msg(YOU, "hi"), msg(AI, "Hey", 1)], ["Kai"], undefined, undefined, style).text || "";
     expect(afterMember).toContain("react to the other member's last message");
-    const afterSelf = buildSystemInstruction(makeCharacter({ id: 1 }), undefined, undefined, undefined, [msg(YOU, "hi"), msg(AI, "Hey", 1)], ["Kai"], undefined, undefined, style).text || "";
+    const afterSelf = wholeInstruction(makeCharacter({ id: 1 }), undefined, undefined, undefined, [msg(YOU, "hi"), msg(AI, "Hey", 1)], ["Kai"], undefined, undefined, style).text || "";
     expect(afterSelf).not.toContain("[React:");
   });
 
   it("tells a group member who the others are", () => {
-    const text = buildSystemInstruction(makeCharacter(), undefined, undefined, undefined, undefined, ["Kai"], undefined, undefined, { roomOthersAbout: "Who else is in this group:\n- Kai: A mechanic." }).text || "";
+    const text = wholeInstruction(makeCharacter(), undefined, undefined, undefined, undefined, ["Kai"], undefined, undefined, { roomOthersAbout: "Who else is in this group:\n- Kai: A mechanic." }).text || "";
     expect(text).toContain("Also present: Kai.");
     expect(text).toContain("- Kai: A mechanic.");
   });
@@ -405,14 +418,14 @@ describe("an attached World (#28)", () => {
   };
 
   it("adds the world's setting to the prompt", () => {
-    const { text } = buildSystemInstruction(makeCharacter(), undefined, undefined, undefined, [msg(YOU, "hi")], undefined, undefined, undefined, { world });
+    const { text } = wholeInstruction(makeCharacter(), undefined, undefined, undefined, [msg(YOU, "hi")], undefined, undefined, undefined, { world });
     expect(text).toContain("This story takes place in the world of Eldoria. A floating archipelago where storms carry magic.");
     expect(text).toContain("The Sky Council rules from the capital, Vey.");
     expect(text).toContain("Tone: Hopeful high fantasy.");
   });
 
   it("matches the world's lorebook alongside the character's", () => {
-    const { text } = buildSystemInstruction(makeCharacter(), undefined, undefined, undefined, [msg(YOU, "Who sits on the Sky Council?")], undefined, undefined, undefined, { world });
+    const { text } = wholeInstruction(makeCharacter(), undefined, undefined, undefined, [msg(YOU, "Who sits on the Sky Council?")], undefined, undefined, undefined, { world });
     expect(text).toContain("The Sky Council has nine seats, one per island.");
   });
 });
@@ -420,19 +433,19 @@ describe("an attached World (#28)", () => {
 describe("where things stand in the prompt (#142)", () => {
   it("replaces the matched facts, keeps pinned ones, and falls back without it", () => {
     const facts = { memory: ["Sam likes jazz.", "Sam has a sister."], pinnedMemory: ["Sam is allergic to cats."] };
-    const withStanding = buildSystemInstruction(makeCharacter({ ...facts, memoryStanding: { text: "Sam and Aria are close; the jazz night already happened.", at: 1 } })).text;
+    const withStanding = wholeInstruction(makeCharacter({ ...facts, memoryStanding: { text: "Sam and Aria are close; the jazz night already happened.", at: 1 } })).text;
     expect(withStanding).toContain("Where things stand, from everything you remember");
     expect(withStanding).toContain("the jazz night already happened");
     expect(withStanding).toContain("Sam is allergic to cats.");
     expect(withStanding).not.toContain("Sam has a sister.");
-    const without = buildSystemInstruction(makeCharacter(facts)).text;
+    const without = wholeInstruction(makeCharacter(facts)).text;
     expect(without).not.toContain("Where things stand");
     expect(without).toContain("Sam has a sister.");
   });
 
   it("still brings in a fact the conversation just touched, which the paragraph left out", () => {
     const aria = makeCharacter({ memory: ["Sam's sister Nora is sick in hospital.", "Sam likes jazz."], memoryStanding: { text: "Sam and Aria are close.", at: 1 } });
-    const { text } = buildSystemInstruction(aria, undefined, undefined, undefined, [msg(YOU, "I visited Nora at the hospital today")]);
+    const { text } = wholeInstruction(aria, undefined, undefined, undefined, [msg(YOU, "I visited Nora at the hospital today")]);
     expect(text).toContain("Where things stand");
     expect(text).toContain("Sam's sister Nora is sick in hospital.");
     expect(text).not.toContain("Sam likes jazz.");
@@ -474,5 +487,22 @@ describe("buildBackgroundInstruction", () => {
     const unrated = buildBackgroundInstruction(undefined);
     expect(unrated).not.toContain(NSFW_CONTENT_RULE);
     expect(unrated).not.toContain(SFW_CONTENT_RULE);
+  });
+});
+
+describe("a prompt that stays the same between turns (2026-12-19)", () => {
+  const character = { id: 1, name: "Mira", prompt: "Be warm.", memory: ["Pinned: the user is Sam.", "The user loves tea."], pinnedMemory: ["Pinned: the user is Sam."] } as unknown as Character;
+  const scene = { roleplayStyle: { timeAwareness: true, characterReactions: true, customInstructions: "" }, moodNote: "Mira is a little tired today." } as unknown as Parameters<typeof buildTurnContext>[6];
+
+  it("keeps the system prompt word for word as the chat goes on, with what changes after the chat", () => {
+    const early = buildTurnContext([{ role: YOU, txt: "hi", timestamp: Date.now() - 60_000 }], character, undefined, undefined, undefined, undefined, scene);
+    const later = buildTurnContext(
+      [{ role: YOU, txt: "hi", timestamp: Date.now() - 60_000 }, { role: "ai", txt: "Hey!", timestamp: Date.now() - 50_000 }, { role: YOU, txt: "want some tea?", timestamp: Date.now() }],
+      character, ["Answer briefly this time."], undefined, undefined, undefined, scene
+    );
+    expect(later.systemInstruction).toBe(early.systemInstruction);
+    expect(later.systemInstruction).not.toContain("tired today");
+    expect(later.postHistoryNote).toContain("tired today");
+    expect(later.postHistoryNote).toContain("Answer briefly this time.");
   });
 });

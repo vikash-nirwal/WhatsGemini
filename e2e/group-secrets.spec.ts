@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, MockAI, MockAIRequest } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, MockAI, MockAIRequest, promptText } from "./fixtures";
 
 // Who knows what in a group (#279): each member's lies are their own, the
 // others hear them without the truth, and a member left out may notice.
 
 test.use({ seed: { room: true } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const speakerOf = (messages: { role: string; content: string }[]) => systemOf(messages).match(/You are roleplaying as (\w+)\./)?.[1];
 const lastPromptOf = (requests: MockAIRequest[], name: string) => systemOf([...requests].reverse().find((r) => speakerOf(r.messages) === name)?.messages || []);
 const repliesFrom = (requests: MockAIRequest[], name: string) => requests.filter((r) => speakerOf(r.messages) === name).length;

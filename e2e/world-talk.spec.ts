@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI } from "./fixtures";
+import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI, promptText } from "./fixtures";
 
 // Life inside a world (#145): two characters who know each other text on
 // their own; Peek (off by default) shows the thread read-only, and the next
@@ -71,7 +71,7 @@ test("characters who know each other text on their own, and Peek shows it", asyn
   await openChat(page);
   await sendMessage(page, "morning!");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("Recently you texted Kai:\nAria: you up?");
 });
 

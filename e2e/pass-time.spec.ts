@@ -1,4 +1,4 @@
-import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, chatMessages } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, chatMessages, promptText } from "./fixtures";
 
 // Pass the time: hours to years go by since you last talked, and the
 // characters act like it - texting first if you like, and their replies
@@ -25,7 +25,7 @@ test("three years pass: a marker, they reach out first, and replies know how lon
 
   await sendMessage(page, "I missed you");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("3 years have passed in the story since you and");
   expect(system).toContain("Meanwhile: she moved to Porto and you never wrote.");
 });
@@ -43,7 +43,7 @@ test("a few hours pass quietly when they don't text first", async ({ page, mockA
   expect(mockAI.requests.filter((r) => r.stream)).toHaveLength(0);
   await sendMessage(page, "hey");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("4 hours have passed");
   expect(system).toContain("pick up where you left off");
 });

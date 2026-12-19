@@ -1,4 +1,4 @@
-import { test, expect, openRoute, sendMessage, waitForReplyDone } from "./fixtures";
+import { test, expect, openRoute, sendMessage, waitForReplyDone, promptText } from "./fixtures";
 
 // Story time (#147): a world's own calendar, set in the world editor and
 // moved by time skips, replaces your clock in replies set there.
@@ -36,7 +36,7 @@ test("a world's calendar is set, skipped ahead, and used in replies", async ({ p
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
   await sendMessage(page, "what day is it?");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("In-world date in Harbour Town: Year 312, Frost, day 1.");
   expect(system).not.toContain("Real-world time for the user");
 });

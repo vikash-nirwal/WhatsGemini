@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, MockAI, MockAIRequest } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, MockAI, MockAIRequest, promptText } from "./fixtures";
 
 // Fights and inside jokes in a group (#250): a fight is between you and the
 // member you hurt, only their prompt carries it and only they can make up;
@@ -7,7 +7,7 @@ import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, me
 
 test.use({ seed: { room: true } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const speakerOf = (messages: { role: string; content: string }[]) => systemOf(messages).match(/You are roleplaying as (\w+)\./)?.[1];
 const lastPromptOf = (requests: MockAIRequest[], name: string) => systemOf([...requests].reverse().find((r) => speakerOf(r.messages) === name)?.messages || []);
 const repliesFrom = (requests: MockAIRequest[], name: string) => requests.filter((r) => speakerOf(r.messages) === name).length;

@@ -1,11 +1,11 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, openContactInfo } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, openContactInfo, promptText } from "./fixtures";
 
 // Character arc suggestions (#60): every 40 messages a cheap check may
 // suggest how the character has grown; a kept note joins every prompt.
 
 test.use({ seed: { messages: 40 }, localStorageOverrides: { roleplay_style: JSON.stringify({ relationshipSuggestions: false, arcSuggestions: true }) } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("a growth note is suggested, kept, and shapes the next replies", async ({ page, mockAI }) => {
   mockAI.reply((req) => (req.prompt.includes("has clearly grown or changed as a person") ? "More open about her past since the night at the lake." : "Mm, tell me more."));

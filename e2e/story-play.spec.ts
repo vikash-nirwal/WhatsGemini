@@ -1,5 +1,5 @@
 import fs from "fs";
-import { test, expect, openChat, openRoute, sendMessage, adventureReply, headerAction } from "./fixtures";
+import { test, expect, openChat, openRoute, sendMessage, adventureReply, headerAction, promptText } from "./fixtures";
 
 // Story play: paste a story, take a part in it and the AI narrates and
 // voices everyone else, with no Character made. And in a chat's story
@@ -7,7 +7,7 @@ import { test, expect, openChat, openRoute, sendMessage, adventureReply, headerA
 
 test.use({ seed: { messages: 0 } });
 
-const systemPrompt = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemPrompt = (messages: { role: string; content: string }[]) => promptText(messages);
 
 const DRAFT = {
   premise: "Lizzy Bennet meets proud Mr Darcy at a ball in Meryton.",

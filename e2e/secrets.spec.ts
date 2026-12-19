@@ -1,4 +1,4 @@
-import { editorStep } from "./fixtures";
+import { editorStep, promptText } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messageBubble, ARIA, openDetails } from "./fixtures";
 
@@ -7,7 +7,7 @@ import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, messa
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 const withDb = <T,>(page: Page, store: string, id: number, fields?: Record<string, unknown>) =>
   page.evaluate(

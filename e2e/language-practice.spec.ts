@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, headerAction, messageAction } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, headerAction, messageAction, promptText } from "./fixtures";
 
 // Language practice (#67): replies in the language you're learning, a
 // correction under your message, and a translation on request.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const isTouch = (page: Page) => page.evaluate(() => window.matchMedia("(hover: none)").matches);
 
 test("replies come in Spanish, your mistakes get corrected, and a reply can be translated", async ({ page, mockAI }) => {

@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, messageBubble, headerAction, sendMessage, waitForReplyDone, ARIA, openRoute } from "./fixtures";
+import { test, expect, openChat, messageBubble, headerAction, sendMessage, waitForReplyDone, ARIA, openRoute, promptText } from "./fixtures";
 
 // Gifts (#82): give the character something; they react and remember it,
 // and on a special date they may give you something back.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 const db = <T,>(page: Page, fn: string, arg: unknown) =>
   page.evaluate(

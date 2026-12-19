@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, chatMessages } from "./fixtures";
+import { test, expect, openRoute, openChat, chatMessages, promptText } from "./fixtures";
 
 // Your profile and your own statuses (#116, #117): an About line the
 // characters know, and statuses they see, like, comment on and reply to.
@@ -48,7 +48,7 @@ test("a status you post is seen, liked and replied to in private", async ({ page
   await page.getByLabel("Message input").fill("the old pier!");
   await page.getByLabel("Message input").press("Enter");
   await expect.poll(() => mockAI.requests.filter((r) => r.stream).length).toBe(1);
-  const system = mockAI.requests.filter((r) => r.stream)[0].messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream)[0].messages);
   expect(system).toContain("and you've seen it: \"Sunset at the pier\"");
 });
 
@@ -61,7 +61,7 @@ test("your About line is on your profile and in the prompt", async ({ page, mock
   await page.getByLabel("Message input").fill("hey");
   await page.getByLabel("Message input").press("Enter");
   await expect.poll(() => mockAI.requests.filter((r) => r.stream).length).toBe(1);
-  const system = mockAI.requests.filter((r) => r.stream)[0].messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream)[0].messages);
   expect(system).toContain('User\'s About line on their profile: "Busy, coffee first".');
 });
 

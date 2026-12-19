@@ -1,4 +1,4 @@
-import { editorStep } from "./fixtures";
+import { editorStep, promptText } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, headerAction, messageBubble, MockAIRequest, chatMessages, openContactInfo } from "./fixtures";
 
@@ -7,7 +7,7 @@ import { test, expect, openChat, openRoute, sendMessage, waitForReplyDone, heade
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const replies = (requests: MockAIRequest[]) => requests.filter((r) => r.stream);
 const lastSystem = (requests: MockAIRequest[]) => systemOf(replies(requests).pop()?.messages || []);
 // Sends, then waits until that message's reply was asked for and has finished.

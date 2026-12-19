@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, KAI, MockAI } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, KAI, MockAI, promptText } from "./fixtures";
 
 // Group chats (#22-#24): who answers a message (taking turns, naturally or
 // everyone), a narrator after each round, and what each member privately
@@ -7,7 +7,7 @@ import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, me
 
 test.use({ seed: { room: true } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const speakerOf = (messages: { role: string; content: string }[]) => systemOf(messages).match(/You are roleplaying as (\w+)\./)?.[1];
 
 // Replies by who's asked: the helper calls get a name list or narration,

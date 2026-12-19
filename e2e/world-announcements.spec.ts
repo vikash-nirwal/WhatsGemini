@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI } from "./fixtures";
+import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI, promptText } from "./fixtures";
 
 // God mode for a whole world (2026-10-28): an announcement on the Worlds
 // page becomes true there, everyone hears it, each takes it their own way,
@@ -75,7 +75,7 @@ test("an announcement reaches everyone, each in their own way", async ({ page, m
   await openChat(page);
   await sendMessage(page, "heard the news?");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("Announced to everyone in Harbour Town by the author");
   expect(system).toContain("The harbour will host the royal regatta.");
   expect(system).toContain("How you took it: You're thrilled and plan a harbour party.");

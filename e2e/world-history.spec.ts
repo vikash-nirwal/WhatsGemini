@@ -1,4 +1,4 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, promptText } from "./fixtures";
 
 // World history remembered (#179): what happened in the world before goes
 // into the prompt as history, not as what's happening now.
@@ -25,7 +25,7 @@ test("a chat's prompt recalls the world's past", async ({ page, mockAI }) => {
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
   await sendMessage(page, "remember last week?");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("What's happened in this world before");
   expect(system).toContain("- 5 days ago: The Great Flood: the river burst its banks");
 });
@@ -53,6 +53,6 @@ test("a chat's prompt remembers what happened a year ago today", async ({ page, 
   await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
   await sendMessage(page, "hey");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("A year ago today, You and Aria danced at the harvest fair");
 });

@@ -1,11 +1,11 @@
-import { test, expect, openChat, sendMessage, openContactInfo } from "./fixtures";
+import { test, expect, openChat, sendMessage, openContactInfo, promptText } from "./fixtures";
 
 // Letters (#61): after a few days away, a character with letters on writes
 // one; it shows in the chat, can be answered, and the next reply knows it.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const LETTER = "Dear friend,\nThe cafe has been quiet without you. I kept your window seat free all week.\n\nAria";
 
 test("a letter arrives after an absence, and can be replied to", async ({ page, mockAI }) => {

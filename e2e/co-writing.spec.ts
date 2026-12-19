@@ -1,11 +1,11 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, chatMessages } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, chatMessages, promptText } from "./fixtures";
 
 // Co-writing mode (#68): one shared story, shown as a document, with ideas
 // for what happens next.
 
 test.use({ seed: { messages: 2 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("the chat becomes one shared story, and ideas for what happens next fill the box", async ({ page, mockAI }) => {
   mockAI.reply((req) =>

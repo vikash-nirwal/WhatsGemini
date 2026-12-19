@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI } from "./fixtures";
+import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI, promptText } from "./fixtures";
 
 // A world's language and reply length (the user's ask, 2026-10-30), set when
 // it's made and changed in its editor, where its cast card also edits how
@@ -73,7 +73,7 @@ test("a world's language, reply length and connections are set in the editor and
   await openChat(page);
   await sendMessage(page, "hello");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("Everyone in Harbour Town speaks Hindi");
   expect(system).toContain("roughly 300 characters");
 });
@@ -108,6 +108,6 @@ test("a world's seasons follow the hemisphere picked in its editor", async ({ pa
   await openChat(page);
   await sendMessage(page, "hello");
   await waitForReplyDone(page);
-  const system = mockAI.requests.filter((r) => r.stream).pop()!.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests.filter((r) => r.stream).pop()!.messages);
   expect(system).toContain("In Harbour Town it's summer");
 });

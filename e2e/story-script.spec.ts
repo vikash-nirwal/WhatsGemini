@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, messageBubble, promptText } from "./fixtures";
 
 // Story script (#57): written before the roleplay, every reply gets the
 // premise, the directions and only the current beat, and a reply that
@@ -28,7 +28,7 @@ const writeScript = async (page: Page) => {
 // The folded bar, named after where the story is.
 const progressBar = (page: Page, state: string) => page.getByRole("button", { name: `Story progress: ${state}. Show the story` });
 
-const systemPrompt = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemPrompt = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("replies follow the current beat and move on when it's done", async ({ page, mockAI }) => {
   await openChat(page);

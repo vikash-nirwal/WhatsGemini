@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, MockAIRequest } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, MockAIRequest, promptText } from "./fixtures";
 
 // Shared plans (#84): plans you make with the character, in the Story tab;
 // added by hand or noticed in the chat, remembered, brought up on the day
@@ -7,7 +7,7 @@ import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, Mo
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const isPlanCheck = (req: MockAIRequest) => req.prompt.includes("Did they just agree on something new");
 const replies = (requests: MockAIRequest[]) => requests.filter((r) => r.stream);
 

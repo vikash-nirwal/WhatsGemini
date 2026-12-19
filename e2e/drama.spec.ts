@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, messageBubble, MockAIRequest, ARIA, KAI, openContactInfo } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, messageBubble, MockAIRequest, ARIA, KAI, openContactInfo, promptText } from "./fixtures";
 
 // Drama and conflict (#97-#100): fights that need making up, rumors that get
 // around, jealousy over other chats, and lies.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const replies = (requests: MockAIRequest[]) => requests.filter((r) => r.stream);
 const lastSystem = (requests: MockAIRequest[]) => systemOf(replies(requests).pop()?.messages || []);
 // Sends, then waits until that message's reply was asked for and has finished.

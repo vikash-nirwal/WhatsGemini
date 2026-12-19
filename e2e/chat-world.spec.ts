@@ -1,4 +1,4 @@
-import { test, expect, openChat, headerAction, sendMessage } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, promptText } from "./fixtures";
 
 // A World attached to a normal chat (#28): its setting and lore reach the
 // character's prompt, as in an adventure.
@@ -36,7 +36,7 @@ test("a chat can use a World's setting and lore", async ({ page, mockAI }) => {
   mockAI.reply("Nine seats, one for each island.");
   await sendMessage(page, "Tell me about the Sky Council.");
   await expect.poll(() => mockAI.requests.length).toBe(1);
-  const system = mockAI.requests[0].messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(mockAI.requests[0].messages);
   expect(system).toContain("This story takes place in the world of Eldoria.");
   expect(system).toContain("The Sky Council has nine seats, one per island.");
 });

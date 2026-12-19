@@ -1,11 +1,11 @@
-import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, openContactInfo } from "./fixtures";
+import { test, expect, openChat, headerAction, sendMessage, waitForReplyDone, messageBubble, openContactInfo, promptText } from "./fixtures";
 
 // Scene state HUD (#9): with the tracker on, a reply's hidden <state> block
 // updates a strip under the header and is fed back on the next turn.
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("the tracker shows the scene's state and keeps the model consistent", async ({ page, mockAI }) => {
   await openChat(page);

@@ -1,4 +1,4 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, chatMessages, headerAction } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, chatMessages, headerAction, promptText } from "./fixtures";
 
 // God mode (#160): what you write becomes true. It changes facts only
 // (2026-10-28): nobody answers it, the conversation doesn't carry it as a
@@ -25,7 +25,7 @@ test("a change made in god mode is accepted, kept and removable", async ({ page,
   await sendMessage(page, "how's the garage?");
   await waitForReplyDone(page);
   const reply = mockAI.requests.filter((r) => r.stream).pop()!;
-  const system = reply.messages.find((m) => m.role === "system")?.content || "";
+  const system = promptText(reply.messages);
   expect(system).toContain("Truths of this story, set by the author");
   expect(system).toContain("A truth changes only what it says");
   expect(system).toContain("- Aria now owns a garage by the sea");

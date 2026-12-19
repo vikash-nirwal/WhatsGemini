@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, ARIA, KAI, openContactInfo } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, ARIA, KAI, openContactInfo, promptText } from "./fixtures";
 
 // Intimacy profile (#73): only in romantic scenes. Characters know about
 // each other (#74): a character can know about your other bonds.
 
 test.use({ seed: { messages: 4, room: true } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 const patchDb = (page: Page, fn: string) =>
   page.evaluate(async (body) => {

@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, messageBubble, MockAIRequest, chatMessages } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, messageBubble, MockAIRequest, chatMessages, promptText } from "./fixtures";
 
 // Ways of telling the story (#101-#105): their side of the story,
 // flashbacks, episodes with cliffhangers, what-if worlds and role reversal.
 
 test.use({ seed: { messages: 6 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 const replies = (requests: MockAIRequest[]) => requests.filter((r) => r.stream);
 const lastSystem = (requests: MockAIRequest[]) => systemOf(replies(requests).pop()?.messages || []);
 

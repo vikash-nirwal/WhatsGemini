@@ -116,7 +116,13 @@ export const splitTrailingUserMessages = (validHistory: ChatMessage[]): { histor
 // `protectedCount` is how many leading messages always survive - the caller
 // works it out from the chat's own messages (countProtectedPrefix). With none
 // to protect, the first message (usually the greeting) is kept, as before.
-export const truncateHistory = (validHistory: ChatMessage[], maxHistoryTokens: number, protectedCount = 0): ChatMessage[] => {
+//
+// `step` (2026-12-19): with a provider that caches the start of the prompt,
+// cutting one more message every turn would shift the whole history and
+// miss the cache every time. So the cut is rounded up to a multiple of
+// `step` messages: it stays put for that many turns, at the price of up to
+// step - 1 fewer old messages.
+export const truncateHistory = (validHistory: ChatMessage[], maxHistoryTokens: number, protectedCount = 0, step = 1): ChatMessage[] => {
   if (maxHistoryTokens <= 0) return validHistory;
 
   const startIndex = Math.max(protectedCount, 1);
@@ -135,6 +141,10 @@ export const truncateHistory = (validHistory: ChatMessage[], maxHistoryTokens: n
     cutoff = i;
   }
 
+  if (cutoff > startIndex && step > 1) {
+    const rounded = startIndex + Math.ceil((cutoff - startIndex) / step) * step;
+    cutoff = Math.min(rounded, validHistory.length - 1);
+  }
   if (cutoff > startIndex) {
     validHistory.splice(startIndex, cutoff - startIndex);
   }

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openRoute, headerAction, adventureReply, ADVENTURE_CHOICES, ADVENTURE_OPENING } from "./fixtures";
+import { test, expect, openRoute, headerAction, adventureReply, ADVENTURE_CHOICES, ADVENTURE_OPENING, promptText } from "./fixtures";
 
 // Adventures as games (#25-#27): the app keeps stats, inventory and quests
 // from the narrator's reported changes; risky choices carry a skill check the
@@ -7,7 +7,7 @@ import { test, expect, openRoute, headerAction, adventureReply, ADVENTURE_CHOICE
 
 test.use({ seed: { adventure: true } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 const openAdventure = async (page: Page) => {
   await openRoute(page, "/adventures/1");

@@ -1,10 +1,10 @@
-import { test, expect, openChat, headerAction, waitForReplyDone, messageBubble } from "./fixtures";
+import { test, expect, openChat, headerAction, waitForReplyDone, messageBubble, promptText } from "./fixtures";
 
 // Scenario cards (#79) and time skips (#80).
 
 test.use({ seed: { messages: 4 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("a scenario card sets the scene and the character opens it", async ({ page, mockAI }) => {
   mockAI.reply("*She spots you and waves.* You made it!");

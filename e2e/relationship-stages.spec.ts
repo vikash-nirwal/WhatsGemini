@@ -1,11 +1,11 @@
-import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction } from "./fixtures";
+import { test, expect, openChat, sendMessage, waitForReplyDone, headerAction, promptText } from "./fixtures";
 
 // Relationship stages (#70): an opt-in ladder; the stage goes in the
 // prompt, and a check every 20 messages may suggest the next step.
 
 test.use({ seed: { messages: 20 } });
 
-const systemOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.role === "system")?.content || "";
+const systemOf = (messages: { role: string; content: string }[]) => promptText(messages);
 
 test("the stage shapes replies, and moving on is suggested and accepted", async ({ page, mockAI }) => {
   mockAI.reply((req) => (req.prompt.includes("Their relationship is at the stage") ? "NEXT" : "*She smiles.* You again."));
