@@ -952,6 +952,9 @@ export interface Character {
   youPoints?: import("../features/world/points").Points; // their traits toward you, 0-10, with the world's Points on (#234)
   talks?: WorldTalk[]; // their own conversations with others in their world (#145), kept on the lower id of the two
   imagePresetId?: string; // an image preset (imagePresets.ts) for this character's pictures, in place of Settings' (2026-10-30)
+  // Tools this character can't use (#272), on top of Settings › Tools: a
+  // switch per character in "What they can do". Unset = all that are on.
+  toolsOff?: import("../features/tools/toolSettings").ToolGroup[];
   modelOverride?: {
     provider?: string; // chat provider id (a CHAT_PROVIDERS key)
     model?: string;

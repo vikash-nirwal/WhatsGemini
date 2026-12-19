@@ -1,4 +1,4 @@
-import { test, expect, openChat, openRoute, headerAction, sendMessage, waitForReplyDone, messageBubble } from "./fixtures";
+import { test, expect, openChat, openRoute, headerAction, sendMessage, waitForReplyDone, messageBubble, editorStep } from "./fixtures";
 
 // Tools for characters (#266-#271): each kind of tool has its own switch in
 // Settings, off until it's turned on; a [Use: ...] tag in a reply is run by
@@ -53,6 +53,30 @@ test.describe("with dice and reminders on", () => {
     await expect(messageBubble(page, "I'll text you in 20")).toBeVisible();
     await waitForReplyDone(page);
     await expect(page.locator('[data-slot="tools-used"]')).toContainText("Reminder in 20 minutes: take the pasta off");
+
+    // Listed in the chat menu, and cancelled from there (#272).
+    await headerAction(page, "Reminders (1)");
+    const dialog = page.getByRole("dialog", { name: "Reminders" });
+    await expect(dialog.getByRole("list", { name: "Reminders" })).toContainText("take the pasta off");
+    await dialog.getByRole("button", { name: "Cancel reminder: take the pasta off" }).click();
+    await expect(dialog).toContainText("No reminders set.");
+  });
+
+  test("a character with dice switched off isn't offered them (#272)", async ({ page, mockAI }) => {
+    await openRoute(page, "/characters/1/edit");
+    await expect(page.getByRole("textbox", { name: "Character Name" })).toHaveValue("Aria", { timeout: 30_000 });
+    await editorStep(page, "Advanced");
+    const section = page.getByRole("region", { name: "What they can do" });
+    await section.getByRole("switch", { name: /Dice and chance/ }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Character saved")).toBeVisible();
+
+    await openChat(page);
+    await sendMessage(page, "Roll a d20 for me");
+    await waitForReplyDone(page);
+    const system = systemOf(mockAI.requests[0].messages);
+    expect(system).not.toContain("[Use: roll |");
+    expect(system).toContain("[Use: remind |");
   });
 });
 

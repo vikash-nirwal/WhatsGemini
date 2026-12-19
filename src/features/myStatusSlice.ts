@@ -19,7 +19,8 @@ export const loadMyStatuses = createAsyncThunk("myStatus/load", async () => ((aw
 // reply sent and a post landing at once can't overwrite each other.
 export const changeMyStatuses = (change: (statuses: MyStatus[]) => MyStatus[]) => async (dispatch: Dispatch) => {
   const current = ((await dbService.getSetting(KEY)) as MyStatus[] | undefined) || [];
-  const next = change(current);
+  // Pictures in statuses are stored apart (#273), as in chats.
+  const next = await dbService.withRecordMediaMoved(change(current));
   await dbService.setSetting(KEY, next);
   dispatch(setMyStatuses(next));
   return next;

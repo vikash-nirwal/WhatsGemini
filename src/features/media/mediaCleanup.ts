@@ -96,6 +96,19 @@ export const sweepUnusedMedia = () => {
   void clearUnusedMedia().catch((err) => console.warn("Clearing unused pictures failed (non-fatal):", err));
 };
 
+// After a message is deleted (#273): the same sweep, half a minute after
+// the last delete, so clearing a run of messages reads the library once.
+// A picture may still be in a forwarded copy, so nothing goes per message.
+export const SWEEP_DELAY_MS = 30_000;
+let sweepTimer: ReturnType<typeof setTimeout> | undefined;
+export const sweepUnusedMediaSoon = () => {
+  if (sweepTimer) clearTimeout(sweepTimer);
+  sweepTimer = setTimeout(() => {
+    sweepTimer = undefined;
+    sweepUnusedMedia();
+  }, SWEEP_DELAY_MS);
+};
+
 type ChatPart = { content?: Message[]; tree?: ConversationTree };
 
 // The chat without the pictures in `gone`, in its messages and its branches;

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { dbService } from "../../../services/dbService";
 
 // Strips base64 image data that leaked into message text instead of being
@@ -82,6 +83,13 @@ export const extractAndSaveBase64ImagesLocally = async (
         }
       } catch (err) {
         console.warn("Failed to write fully extracted image to FileSystem API directory", err);
+        // Said, not only logged (#273): the picture is kept in the app
+        // instead, and the folder may need its permission again. One toast
+        // for a burst of pictures.
+        toast.warning("Couldn't save a picture to your folder", {
+          id: "save-folder-failed",
+          description: "It's kept in the app instead. The folder may need permission again: Settings › Images and voice.",
+        });
       }
     }
   }

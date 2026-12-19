@@ -36,11 +36,11 @@ Built on #253–#256 (18+ stories, intensity, intimate beats, limits and tone do
 
 #266–#271 are built (2026-11-10, see PROGRESS.md). What they left out:
 
-- **#272 Tools: what's left (M).** A switch per character ("What they can do" in the editor) on top of the ones in Settings › Tools; reminders listed and cancellable from the chat menu (`Chat.reminders` is only visible as the chip on the message that set one); a preview card for a link you send; `search` for providers without their own lookup (needs a search service that allows calls from a browser: which one is the user's call); reading a link through the host's bridge when embedded (#264, a new message type); tool calls in the prompt inspector (`requestLog.ts`); facts switched off in worlds with their own story time; a check that no names go into search queries.
+- **#272 Tools: what's left (S).** A switch per character and the reminders list are built (2026-12-19). Left: a preview card for a link you send; `search` for providers without their own lookup (needs a search service that allows calls from a browser: which one is the user's call); reading a link through the host's bridge when embedded (#264, a new message type); tool calls in the prompt inspector (`requestLog.ts`); facts switched off in worlds with their own story time; a check that no names go into search queries.
 
 ## Pictures kept apart, the rest
 
-- **#273 Stored pictures: what's left (S).** Chats, characters and adventures keep pictures in the `media` table (2026-12-17 for characters and adventures). Statuses and channel posts still keep theirs inside. Nothing removes a stored picture when its message or chat is deleted (a picture may be shared by a forwarded copy, so it needs a sweep over every record; Settings › Data's clean-up does that by hand). A generated picture the save folder couldn't take is only logged; it could say so.
+- #273 is built (2026-12-19): chats, characters, adventures, your statuses and channel posts keep pictures in the `media` table; deleting a chat, character, adventure or message clears pictures nothing else uses; a failed save to the folder says so.
 
 ## Sync between computers, the rest
 

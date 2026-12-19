@@ -17,7 +17,8 @@ export const loadChannels = createAsyncThunk("channels/load", async () => ((awai
 // and you reacting at once can't overwrite each other.
 export const changeChannels = (change: (channels: Channel[]) => Channel[]) => async (dispatch: Dispatch) => {
   const current = ((await dbService.getSetting(KEY)) as Channel[] | undefined) || [];
-  const next = change(current);
+  // Pictures in channels are stored apart (#273), as in chats.
+  const next = await dbService.withRecordMediaMoved(change(current));
   await dbService.setSetting(KEY, next);
   dispatch(setChannels(next));
   return next;

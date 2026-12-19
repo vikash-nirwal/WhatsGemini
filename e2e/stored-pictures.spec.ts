@@ -48,3 +48,25 @@ test("pictures inside a character move out at start-up and still show", async ({
   await openRoute(page, "/characters");
   await expect.poll(() => page.locator("img[src^='blob:']").count(), { timeout: 30_000 }).toBeGreaterThan(0);
 });
+
+test("pictures in your statuses move out at start-up too", async ({ page }) => {
+  await openRoute(page, "/characters");
+  const picture = await bigPicture(page);
+  const readStatuses = () =>
+    page.evaluate(async () => {
+      const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
+      const row: any = await new Promise((resolve) => { const r = db.transaction("settings").objectStore("settings").get("my_statuses"); r.onsuccess = () => resolve(r.result); });
+      db.close();
+      return row?.value;
+    });
+  await page.evaluate(async (picture) => {
+    const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
+    const tx = db.transaction("settings", "readwrite");
+    tx.objectStore("settings").put({ key: "my_statuses", value: [{ id: "st1", text: "At the beach", image: picture, at: Date.now() }] });
+    await new Promise<void>((resolve) => { tx.oncomplete = () => resolve(); });
+    db.close();
+  }, picture);
+  await page.reload();
+  await expect.poll(async () => (await readStatuses())?.[0]?.image, { timeout: 30_000 }).toMatch(/^media:/);
+  expect((await readStatuses())[0].text).toBe("At the beach");
+});

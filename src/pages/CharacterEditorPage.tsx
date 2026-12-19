@@ -38,6 +38,8 @@ import { useModal } from "../contexts/ModalContext";
 import { CharacterModelOverride, cleanModelOverride } from "../features/ai/modelResolution";
 import { nextMemoryCategory } from "../features/ai/utils/memoryExtraction";
 import ModelOverrideSection from "./CharacterEditorPage/ModelOverrideSection";
+import ToolsSection from "./CharacterEditorPage/ToolsSection";
+import type { ToolGroup } from "src/features/tools/toolSettings";
 import ImagePresetSection from "./CharacterEditorPage/ImagePresetSection";
 import LocalImageSettingsSection from "./CharacterEditorPage/LocalImageSettingsSection";
 import ImportantDatesSection from "./CharacterEditorPage/ImportantDatesSection";
@@ -191,6 +193,7 @@ const CharacterEditorPage = () => {
   const [loreEntries, setLoreEntries] = useState<LoreEntry[]>([]);
   const [personalityTraits, setPersonalityTraits] = useState<string[]>([]);
   const [modelOverride, setModelOverride] = useState<CharacterModelOverride | undefined>(undefined);
+  const [toolsOff, setToolsOff] = useState<ToolGroup[] | undefined>(undefined);
   const [imagePresetId, setImagePresetId] = useState("");
   const [localImageSettings, setLocalImageSettings] = useState<LocalImageSettings | undefined>(undefined);
   const [importantDates, setImportantDates] = useState<ImportantDate[]>([]);
@@ -253,6 +256,7 @@ const CharacterEditorPage = () => {
       setLoreEntries(source.loreEntries || []);
       setPersonalityTraits(source.personalityTraits || []);
       setModelOverride(source.modelOverride);
+      setToolsOff(source.toolsOff);
       setImagePresetId(source.imagePresetId || "");
       setLocalImageSettings(source.localImageSettings);
       setImportantDates(source.importantDates || []);
@@ -292,6 +296,7 @@ const CharacterEditorPage = () => {
       setLoreEntries([]);
       setPersonalityTraits([]);
       setModelOverride(undefined);
+      setToolsOff(undefined);
       setImagePresetId("");
       setLocalImageSettings(undefined);
       setImportantDates([]);
@@ -505,7 +510,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
       return;
     }
     if (!checkContentRating()) return;
-    dispatch(addCharacter({ name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    dispatch(addCharacter({ name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), toolsOff, imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
     navigate("/characters");
   };
 
@@ -523,7 +528,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
     // Spread the stored record first: db.put replaces the whole row, so any
     // field this form doesn't own (memory, pinnedMemory, avatar, creatorNotes)
     // was being wiped on every save.
-    dispatch(updateCharacter({ ...editCharacter, id: editCharacter.id, name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], gallery: editCharacter.gallery, pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    dispatch(updateCharacter({ ...editCharacter, id: editCharacter.id, name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], gallery: editCharacter.gallery, pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), toolsOff, imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
     if (options?.stay) {
       toast.success("Character saved");
     } else {
@@ -1497,6 +1502,9 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
                 <>
                   <Card className="p-6">
                     <ModelOverrideSection value={modelOverride} onChange={setModelOverride} />
+                    <div className="mt-4 border-t border-border pt-4">
+                      <ToolsSection name={name} value={toolsOff} onChange={setToolsOff} />
+                    </div>
                     <div className="mt-4 border-t border-border pt-4">
                       <ImagePresetSection value={imagePresetId} onChange={setImagePresetId} />
                     </div>

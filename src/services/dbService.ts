@@ -428,6 +428,17 @@ export const dbService = {
         }
       }
     }
+    // Your statuses and channel posts (#273), kept as settings.
+    for (const key of ["my_statuses", "channels"]) {
+      try {
+        const row = await db.settings.get(key);
+        if (!row || !recordHasInlineMedia(row.value)) continue;
+        await db.settings.put({ key, value: await dbService.withRecordMediaMoved(row.value) });
+        moved++;
+      } catch (err) {
+        console.warn(`Couldn't move the pictures out of ${key}; it's kept as it was.`, err);
+      }
+    }
     return moved;
   },
 
