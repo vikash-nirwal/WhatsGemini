@@ -157,7 +157,8 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
-- 2026-12-19: ComfyUI picture tools built (the user asked for all eight ideas): live preview, change with words, series from the shot before as drafts with upscale on tap, chosen face photos for face swaps, Bad picture advice per workflow, the optional automatic check, outfit picture words. Picking the face photo by angle automatically was left out (needs face detection in the app). Unit 1863 passed; UI 511 of 512, storytelling.spec flaky (a different test failed on rerun, 10 of 10 passed on repeat). Not committed.
+- 2026-12-19: ComfyUI picture tools deployed (main d9f5e28, gh-pages 043e980, live main.b2bf34eb.js).
+- 2026-12-19: ComfyUI picture tools built (the user asked for all eight ideas): live preview, change with words, series from the shot before as drafts with upscale on tap, chosen face photos for face swaps, Bad picture advice per workflow, the optional automatic check, outfit picture words. Picking the face photo by angle automatically was left out (needs face detection in the app). Unit 1863 passed; UI 511 of 512, storytelling.spec flaky (a different test failed on rerun, 10 of 10 passed on repeat).
 - 2026-12-19: Prompt cache and workflow-aware picture prompts deployed (main cfdb3fc, gh-pages 2d704f6, live main.db6f04c9.js).
 - 2026-12-19: Picture prompts now follow the ComfyUI workflow: face-swap rules, detailed photo prose for Z-Image and Krea 2, and the user's auto-LoRA keywords. The user's ComfyUI node got a route serving them (needs a restart).
 - 2026-12-19: The prompt's changing parts now go after the chat, and long chats trim history in steps of 12, so DeepSeek's (and Claude's, Gemini's, OpenAI's) prompt cache can match the start of each request.
