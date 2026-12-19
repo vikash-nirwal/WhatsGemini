@@ -156,6 +156,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-19: Prompt cache and workflow-aware picture prompts deployed (main cfdb3fc, gh-pages 2d704f6, live main.db6f04c9.js).
 - 2026-12-19: Picture prompts now follow the ComfyUI workflow: face-swap rules, detailed photo prose for Z-Image and Krea 2, and the user's auto-LoRA keywords. The user's ComfyUI node got a route serving them (needs a restart).
 - 2026-12-19: The prompt's changing parts now go after the chat, and long chats trim history in steps of 12, so DeepSeek's (and Claude's, Gemini's, OpenAI's) prompt cache can match the start of each request.
 - 2026-12-19: Hinglish, DeepSeek V4 and #272 facts deployed (main e29d89e, gh-pages 22059a0, live main.9926eebf.js).
