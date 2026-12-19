@@ -36,7 +36,7 @@ Built on #253–#256 (18+ stories, intensity, intimate beats, limits and tone do
 
 #266–#271 are built (2026-11-10, see PROGRESS.md). What they left out:
 
-- **#272 Tools: what's left (S).** A switch per character and the reminders list are built (2026-12-19). Left: a preview card for a link you send; `search` for providers without their own lookup (needs a search service that allows calls from a browser: which one is the user's call); reading a link through the host's bridge when embedded (#264, a new message type); tool calls in the prompt inspector (`requestLog.ts`); facts switched off in worlds with their own story time; a check that no names go into search queries.
+- **#272 Tools: what's left (S), parked.** Built: a switch per character, the reminders list, facts off in worlds with their own calendar (2026-12-19). The user doesn't want web lookups or link reading (2026-12-19), so the rest waits on them: a preview card for a link you send; `search` for providers without their own lookup; reading a link through the host's bridge when embedded (#264); tool calls in the prompt inspector; a check that no names go into search queries.
 
 ## Pictures kept apart, the rest
 

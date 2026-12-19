@@ -1,4 +1,4 @@
-import { cleanToolSettings, DEFAULT_TOOL_SETTINGS, enabledGroups, loadToolSettings, saveToolSettings, toolSummary } from "./toolSettings";
+import { cleanToolSettings, DEFAULT_TOOL_SETTINGS, enabledGroups, loadToolSettings, saveToolSettings, toolSummary, toolsOffIn } from "./toolSettings";
 
 beforeEach(() => localStorage.clear());
 
@@ -26,5 +26,14 @@ describe("tool settings", () => {
     expect(cleanToolSettings("nonsense")).toEqual(DEFAULT_TOOL_SETTINGS);
     localStorage.setItem("character_tools", "{not json");
     expect(loadToolSettings()).toEqual(DEFAULT_TOOL_SETTINGS);
+  });
+});
+
+describe("toolsOffIn", () => {
+  it("adds the real-world facts in a world with its own calendar", () => {
+    expect(toolsOffIn(undefined, true)).toEqual(["facts"]);
+    expect(toolsOffIn(["dice", "facts"], true)).toEqual(["dice", "facts"]);
+    expect(toolsOffIn(["dice"], false)).toEqual(["dice"]);
+    expect(toolsOffIn(undefined, false)).toBeUndefined();
   });
 });

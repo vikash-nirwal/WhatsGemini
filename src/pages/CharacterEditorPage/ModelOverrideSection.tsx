@@ -141,7 +141,7 @@ const ModelOverrideSection: React.FC<ModelOverrideSectionProps> = ({ value, onCh
           </div>
           <div className="flex items-center gap-3">
             <div className="flex-1">
-              <Slider value={resolved.temperature} min={0} max={1} step={0.1} onChange={(t) => update({ temperature: t })} />
+              <Slider value={resolved.temperature} min={0} max={effectiveProvider === "deepseek" ? 2 : 1} step={0.1} onChange={(t) => update({ temperature: t })} />
             </div>
             <span className="w-8 text-right text-xs font-semibold tabular-nums text-foreground">{resolved.temperature.toFixed(1)}</span>
           </div>

@@ -1,4 +1,6 @@
 import { FaBan, FaBell } from "react-icons/fa";
+import { toolsOffIn, type ToolGroup } from "../features/tools/toolSettings";
+import { isHinglish, looksHinglish } from "../features/chat/hinglish";
 import { sweepUnusedMediaSoon } from "../features/media/mediaCleanup";
 import RemindersDialog from "../components/organisms/RemindersDialog";
 import { blockedByThem, blockedByYou, blockNotesFor, buildBlockDirective } from "../features/chat/blocking";
@@ -303,6 +305,17 @@ const ChatPage = () => {
   // takes you to that world (#146), so the list beside it matches.
   const currentWorldId = useAppSelector((state) => state.world.currentWorldId);
   const chatWorldId = currentChat ? worldOf(currentChat, worlds) : undefined;
+  // Hinglish (2026-12-19): the world's language says so, or your last few
+  // messages are in it. `extra` is a message just sent, not yet in the chat.
+  // A world with its own calendar (#147) has no use for the real time,
+  // weather or holidays, so the facts tools are off there (#272).
+  const toolsOffFor = (speaker: Character): ToolGroup[] | undefined =>
+    toolsOffIn(speaker.toolsOff, Boolean(worlds.find((w) => w.id === chatWorldId)?.storyTime));
+  const hinglishNow = (extra?: string): boolean => {
+    if (isHinglish(worlds.find((w) => w.id === chatWorldId)?.language)) return true;
+    const yours = (currentChat?.content || []).filter((m) => m.role === YOU && !m.isSystem).slice(-4).map((m) => m.txt || "");
+    return looksHinglish(extra ? [...yours.slice(-3), extra] : yours);
+  };
   const worldTimeline = useWorldTimeline(chatWorldId);
   useEffect(() => {
     if (chatWorldId !== undefined && chatWorldId !== (worlds.some((w) => w.id === currentWorldId) ? currentWorldId : null)) dispatch(switchWorld(chatWorldId));
@@ -1269,7 +1282,7 @@ const ChatPage = () => {
       prompt: followupPrompt,
       history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle,
       isImageRequest: includeImage, isVideoRequest: includeVideo, isCharacterInitiated: true, sendPicture, pictureShots: picturesFor(speaker).shots,
-      customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: speaker.toolsOff, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings,
+      customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(), appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings,
       deferImage: true, sceneStateNow: currentChat?.sceneState,
     }));
     setRecordingVoiceNote(false);
@@ -1875,7 +1888,7 @@ const ChatPage = () => {
       const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
       // Matches the "(voice note)" mark buildChatHistory puts on the same
       // message, so it's recognized as the prompt and not sent twice.
-      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: speaker.toolsOff, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(text), appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -1997,7 +2010,7 @@ const ChatPage = () => {
         await recallFor(speaker, contextUpToEdit);
         const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(contextUpToEdit, speaker, undefined, replyLengthLimit);
         const editVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
-        aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: newText, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: speaker.toolsOff, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+        aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: newText, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(), appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
         const aiResponse = await aiPromiseRef.current;
         setRecordingVoiceNote(false);
         aiPromiseRef.current = null;
@@ -2156,7 +2169,7 @@ const ChatPage = () => {
       await recallFor(speaker, historyUpToTarget);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, otherParticipantImages, protectedCount, appearanceLocks, hideNames } = turnContextFor(historyUpToTarget, speaker, extraDirectives, replyLengthLimit);
       const regenVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
-      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, existingImageShots: targetMessage?.imageShots, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, toolsOff: speaker.toolsOff, appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt, history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, isCharacterInitiated: isFollowup, isAutoSelfie, existingImagePrompt, existingImageParams, existingImageRating: targetMessage?.pictureRating, existingImageShots: targetMessage?.imageShots, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: override || speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(), appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: sentPhotos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -2568,7 +2581,7 @@ const ChatPage = () => {
       await recallFor(speaker, historyUpToTarget);
       const { history, systemInstruction, postHistoryNote, characterImages, characterName, protectedCount, appearanceLocks } = turnContextFor([...historyUpToTarget, targetMessage], speaker, [continueDirective], replyLengthLimit);
 
-      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: "Continue.", history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker.artStyle, customEmotions: speaker.emotionPortraits?.customEmotions, protectedCount, modelOverride: speaker.modelOverride, toolsOff: speaker.toolsOff, appearanceLocks, localImageSettings: speaker.localImageSettings }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: "Continue.", history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker.artStyle, customEmotions: speaker.emotionPortraits?.customEmotions, protectedCount, modelOverride: speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(), appearanceLocks, localImageSettings: speaker.localImageSettings }));
       const aiResponse = await aiPromiseRef.current;
       aiPromiseRef.current = null;
       reportGenerationFailure(aiResponse);

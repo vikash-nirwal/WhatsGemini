@@ -104,12 +104,30 @@ describe("OpenAI and compatible", () => {
   });
 
   it("sends other models the classic params, with at most four stops", async () => {
-    await deepseek.generateChat({ model: "deepseek-chat", temperature: 0.8, maxOutputTokens: 400, history: [], prompt: "Hi", thinking: "low", stopSequences: ["\na:", "\nb:", "\nc:", "\nd:", "\ne:"] }, { apiKey: "k" });
+    await openai.generateChat({ model: "gpt-4.1", temperature: 0.8, maxOutputTokens: 400, history: [], prompt: "Hi", thinking: "low", stopSequences: ["\na:", "\nb:", "\nc:", "\nd:", "\ne:"] }, { apiKey: "k" });
     const body = sent[0];
     expect(body.max_tokens).toBe(400);
     expect(body.temperature).toBe(0.8);
     expect(body.reasoning_effort).toBeUndefined();
     expect(body.stop).toHaveLength(4);
+  });
+
+  it("switches DeepSeek's thinking off at low, so temperature counts, and sends up to 16 stops", async () => {
+    const stops = Array.from({ length: 20 }, (_, i) => `\n${i}:`);
+    await deepseek.generateChat({ model: "deepseek-flash", temperature: 1.3, maxOutputTokens: 400, history: [], prompt: "Hi", thinking: "low", stopSequences: stops, samplers: { frequencyPenalty: 0.5 } }, { apiKey: "k" });
+    const body = sent[0];
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(body.max_tokens).toBe(400);
+    expect(body.temperature).toBe(1.3);
+    expect(body.frequency_penalty).toBeUndefined();
+    expect(body.stop).toHaveLength(16);
+  });
+
+  it("lets DeepSeek think at medium, with room for it in max_tokens", async () => {
+    await deepseek.generateChat({ model: "deepseek-flash", temperature: 1, maxOutputTokens: 400, history: [], prompt: "Hi", thinking: "medium" }, { apiKey: "k" });
+    expect(sent[0].thinking).toEqual({ type: "enabled" });
+    expect(sent[0].reasoning_effort).toBe("low");
+    expect(sent[0].max_tokens).toBe(400 + 4096);
   });
 });
 

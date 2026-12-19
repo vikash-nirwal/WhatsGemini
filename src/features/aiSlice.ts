@@ -1,4 +1,5 @@
 import { tagPurpose } from "./spending/tokenUsage";
+import { hinglishNote, needsRomanRetry, romanRetryNote } from "./chat/hinglish";
 import { repliesGoCheap } from "./spending/spending";
 import type { HelperJob } from "./settingsSlice";
 import { extractInvite } from "./chat/invites";
@@ -292,7 +293,7 @@ const cheaperForCap = <T extends { provider: string; model: string }>(settings: 
 
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
-  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, toolsOff, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], toolsOff?: Character["toolsOff"], appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
+  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, toolsOff, hinglish, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], toolsOff?: Character["toolsOff"], hinglish?: boolean, appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
     // Stop (2026-12-17): the caller's own signal, apart from the thunk's.
     // Aborting the thunk rejects it at once and loses what had streamed;
     // a Stop after text has arrived keeps that text as the reply instead.
@@ -535,7 +536,9 @@ export const generateAIResponse = createAsyncThunk(
         // Pictures on their own (2026-12-16): a picture goes with this reply,
         // and the character says what kind and what it shows ([Send picture:]).
         const offerNote = sendPicture && !isImageRequest && !isVideoRequest ? `\n\n${PICTURE_SEND_NOTE}` : "";
-        const basePrompt = pictureWriter ? `${withNote}\n\n${pictureReplyNote(Boolean(isCharacterInitiated || isAutoSelfie), selfiePicture, Boolean(isVideoRequest))}` : `${withNote}${offerNote}`;
+        const notedPrompt = pictureWriter ? `${withNote}\n\n${pictureReplyNote(Boolean(isCharacterInitiated || isAutoSelfie), selfiePicture, Boolean(isVideoRequest))}` : `${withNote}${offerNote}`;
+        // Hinglish (2026-12-19): the rules go last, nearest the reply.
+        const basePrompt = hinglish ? `${notedPrompt}\n\n${hinglishNote(characterName)}` : notedPrompt;
         const callChat = (promptText: string) => {
           tagPurpose("reply");
           return chatAdapter.generateChat(
@@ -611,6 +614,21 @@ export const generateAIResponse = createAsyncThunk(
         try {
           try {
             streamed = await callWithRetry(basePrompt);
+            // A Hinglish reply written in Devanagari is asked for once more
+            // in Roman letters; if that fails, the first one stands.
+            if (hinglish && !stop?.aborted && needsRomanRetry(streamed.text)) {
+              trackUsage(streamed.usage, chatProviderId, selectedModel);
+              if (streamKey) dispatch(setStreamingReply({ key: streamKey, text: "" }));
+              lastEmit = 0;
+              const first = streamed;
+              try {
+                const again = await callChat(`${basePrompt}\n\n${romanRetryNote}`);
+                streamed = again.text.trim() ? again : { ...first, usage: undefined };
+              } catch (e) {
+                if (signal.aborted) throw e;
+                streamed = { ...first, usage: undefined };
+              }
+            }
           } catch (e) {
             // A Stop once text has arrived: what came is the reply.
             if (!stop?.aborted || !latestText.trim()) throw e;

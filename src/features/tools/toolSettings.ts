@@ -18,7 +18,7 @@ export const LS_TOOLS = "character_tools";
 
 export const TOOL_GROUPS: { id: ToolGroup; title: string; hint: string }[] = [
   { id: "dice", title: "Dice and chance", hint: "Real dice rolls, coin flips and picks from a list, instead of made-up results." },
-  { id: "facts", title: "Time, weather and holidays", hint: "The real time, weather or public holidays for any city. Uses Open-Meteo and Nager.Date, no key." },
+  { id: "facts", title: "Time, weather and holidays", hint: "The real time, weather or public holidays for any city. Uses Open-Meteo and Nager.Date, no key. Off in worlds with their own calendar." },
   { id: "reminders", title: "Reminders and timers", hint: "\"Remind me in 20 minutes\": they text you when it's time, while the app is open." },
   { id: "web", title: "Web lookup", hint: "Looks something up on the web. Needs Gemini or Claude as the chat or helper model, and costs extra." },
   { id: "links", title: "Reading a link", hint: "Opens a link you send and reads the page. Needs Gemini or Claude, or the reader service below." },
@@ -68,6 +68,11 @@ export const saveToolSettings = (settings: ToolSettings): void => {
 // The groups a reply may use right now: none with the master switch off.
 export const enabledGroups = (settings: ToolSettings = loadToolSettings()): ToolGroup[] =>
   settings.on ? TOOL_GROUPS.map((g) => g.id).filter((id) => settings.groups[id]) : [];
+
+// The tools a character can't use in this chat (#272): their own switches,
+// plus the real time, weather and holidays in a world with its own calendar.
+export const toolsOffIn = (toolsOff: ToolGroup[] | undefined, worldHasOwnTime: boolean): ToolGroup[] | undefined =>
+  worldHasOwnTime ? Array.from(new Set<ToolGroup>([...(toolsOff || []), "facts"])) : toolsOff;
 
 // How many are on, for the Settings row.
 export const toolSummary = (settings: ToolSettings): string => {

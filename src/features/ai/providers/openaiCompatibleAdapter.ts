@@ -19,6 +19,30 @@ const ACCEPTS_STREAM_USAGE = new Set(["openai", "deepseek", "qwen"]);
 export const isOpenAiReasoningModel = (providerId: string, model: string): boolean =>
   providerId === "openai" && /^(?:o\d|gpt-5)/i.test(model);
 
+// DeepSeek (V4, 2026-12): every model thinks unless told not to, and while
+// it thinks, temperature is ignored and the reply waits behind the
+// reasoning. Roleplay rarely needs it and loses the character's voice
+// without temperature, so the app's two lowest levels (low is the default)
+// switch it off; medium and high think at DeepSeek's low and high effort;
+// auto leaves DeepSeek's default. deepseek-reasoner is named for thinking,
+// so it's left alone.
+export const deepseekThinking = (model: string, level: ThinkingLevel | undefined): Record<string, unknown> => {
+  if (/reasoner/i.test(model) || !level || level === "auto") return {};
+  if (level === "minimal" || level === "low") return { thinking: { type: "disabled" } };
+  return { thinking: { type: "enabled" }, reasoning_effort: level === "medium" ? "low" : "high" };
+};
+const deepseekThinks = (model: string, level: ThinkingLevel | undefined): boolean =>
+  /reasoner/i.test(model) || !level || level === "auto" || level === "medium" || level === "high";
+
+// How many stop sequences each takes: DeepSeek 16, OpenAI's format 4. A group
+// chat stops on each other member's name, so more of them hold.
+const maxStops = (providerId: string): number => (providerId === "deepseek" ? 16 : 4);
+
+// Kimi and GLM take 0 to 1; a value set for DeepSeek (up to 2) is capped.
+const TEMPERATURE_MAX: Record<string, number> = { kimi: 1, glm: 1 };
+const capTemperature = (providerId: string, temperature: number | undefined): number | undefined =>
+  temperature != null && TEMPERATURE_MAX[providerId] != null ? Math.min(TEMPERATURE_MAX[providerId], temperature) : temperature;
+
 const samplerParams = (def: OpenAiCompatibleProviderDef, samplers?: SamplerSettings): Record<string, number> => {
   const params: Record<string, number> = {};
   if (!samplers) return params;
@@ -129,9 +153,16 @@ const chatCompletions = async (
           max_completion_tokens: extra.maxOutputTokens && extra.thinking ? extra.maxOutputTokens + THINKING_HEADROOM[extra.thinking] : extra.maxOutputTokens,
           ...(effort ? { reasoning_effort: effort } : {}),
         }
-        : { temperature: extra.temperature, max_tokens: extra.maxOutputTokens, ...samplerParams(def, extra.samplers) }),
-      // OpenAI takes at most 4 stop sequences.
-      ...(extra.stopSequences?.length && !reasoning ? { stop: extra.stopSequences.slice(0, 4) } : {}),
+        : def.id === "deepseek"
+          ? {
+            temperature: extra.temperature,
+            // Its reasoning shares max_tokens with the reply, like OpenAI's.
+            max_tokens: extra.maxOutputTokens && deepseekThinks(model, extra.thinking) ? extra.maxOutputTokens + THINKING_HEADROOM[extra.thinking || "auto"] : extra.maxOutputTokens,
+            ...(extra.samplers?.topP != null ? { top_p: extra.samplers.topP } : {}),
+            ...deepseekThinking(model, extra.thinking),
+          }
+          : { temperature: capTemperature(def.id, extra.temperature), max_tokens: extra.maxOutputTokens, ...samplerParams(def, extra.samplers) }),
+      ...(extra.stopSequences?.length && !reasoning ? { stop: extra.stopSequences.slice(0, maxStops(def.id)) } : {}),
       stream,
       ...(stream && ACCEPTS_STREAM_USAGE.has(def.id) ? { stream_options: { include_usage: true } } : {}),
     }),

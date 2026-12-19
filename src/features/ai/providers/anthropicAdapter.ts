@@ -134,7 +134,8 @@ const messagesCall = async (
       // top_k only: Anthropic has no frequency/presence penalties, and the
       // models that still take sampling reject temperature and top_p together.
       ...(acceptsSamplingParams(model)
-        ? { temperature: extra.temperature, ...(extra.topK != null ? { top_k: extra.topK } : {}) }
+        // Claude takes 0 to 1; a value set for DeepSeek (up to 2) is capped.
+        ? { temperature: extra.temperature != null ? Math.min(1, extra.temperature) : undefined, ...(extra.topK != null ? { top_k: extra.topK } : {}) }
         : {}),
       ...(extra.stopSequences?.length ? { stop_sequences: extra.stopSequences } : {}),
       ...(stream ? { stream: true } : {}),

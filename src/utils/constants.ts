@@ -131,6 +131,9 @@ export const PROVIDER_MODEL_PRICING: Record<string, { input: number; output: num
   "anthropic:claude-opus-4-1": { input: 15.00, output: 75.00 },
   "anthropic:claude-sonnet-4-5": { input: 3.00, output: 15.00 },
   "anthropic:claude-haiku-4-5": { input: 1.00, output: 5.00 },
+  // DeepSeek V4 (2026-12) at its peak rates; off-peak hours are half.
+  "deepseek:deepseek-flash": { input: 0.3, output: 1.2 },
+  "deepseek:deepseek-v4-pro": { input: 1.32, output: 3.96 },
   "deepseek:deepseek-chat": { input: 0.28, output: 0.42 },
   "deepseek:deepseek-reasoner": { input: 0.56, output: 1.68 },
   "qwen:qwen-plus": { input: 0.40, output: 1.20 },
@@ -158,7 +161,8 @@ export const getModelPricing = (providerId: string, model: string): { input: num
 // Anthropic bills cache reads at 0.1x and cache writes at 1.25x; Gemini's
 // implicit cache and DeepSeek's prefix cache discount reads too. Other
 // providers get a cautious 0.5x (OpenAI's discount differs by model).
-const CACHE_READ_MULTIPLIER: Record<string, number> = { anthropic: 0.1, gemini: 0.25, deepseek: 0.1 };
+// DeepSeek V4's cache reads are about 2-3% of input (2026-12).
+const CACHE_READ_MULTIPLIER: Record<string, number> = { anthropic: 0.1, gemini: 0.25, deepseek: 0.03 };
 const DEFAULT_CACHE_READ_MULTIPLIER = 0.5;
 const CACHE_WRITE_MULTIPLIER: Record<string, number> = { anthropic: 1.25 };
 
@@ -185,7 +189,7 @@ export const CHEAP_BACKGROUND_MODELS: Record<string, string> = {
   gemini: "gemini-2.5-flash-lite",
   openai: "gpt-4.1-mini",
   anthropic: "claude-haiku-5-5",
-  deepseek: "deepseek-chat",
+  deepseek: "deepseek-flash",
   qwen: "qwen-turbo",
   glm: "glm-4.5-flash",
 };
@@ -238,6 +242,8 @@ export const PROVIDER_MODEL_CONTEXT_WINDOW: Record<string, number> = {
   "anthropic:claude-opus-4-1": 200_000,
   "anthropic:claude-sonnet-4-5": 200_000,
   "anthropic:claude-haiku-4-5": 200_000,
+  "deepseek:deepseek-flash": 1_000_000,
+  "deepseek:deepseek-v4-pro": 1_000_000,
   "deepseek:deepseek-chat": 64_000,
   "deepseek:deepseek-reasoner": 64_000,
   "qwen:qwen-plus": 131_072,
@@ -589,7 +595,8 @@ export const PROVIDER_CHAT_MODELS: Record<string, string[]> = {
   gemini: models,
   openai: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini", "o4-mini"],
   anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5", "claude-opus-4-1", "claude-sonnet-4-5", "claude-haiku-4-5"],
-  deepseek: ["deepseek-chat", "deepseek-reasoner"],
+  // The older two names are kept for chats that still use them.
+  deepseek: ["deepseek-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"],
   qwen: ["qwen-plus", "qwen-turbo", "qwen-max"],
   kimi: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
   glm: ["glm-4.6", "glm-4.5", "glm-4.5-air", "glm-4.5-flash"],

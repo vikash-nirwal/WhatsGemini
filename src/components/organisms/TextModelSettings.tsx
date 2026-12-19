@@ -271,7 +271,14 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
             <span className="text-foreground font-semibold tabular-nums">{temperature.toFixed(1)}</span>
             <span>Creative</span>
           </div>
-          <Slider value={temperature} min={0} max={1} step={0.1} onChange={setTemperature} />
+          {/* DeepSeek takes 0 to 2 and suggests going above 1 (2026-12). */}
+          <Slider value={temperature} min={0} max={chatProvider === "deepseek" ? 2 : 1} step={0.1} onChange={setTemperature} />
+          {chatProvider === "deepseek" && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              DeepSeek suggests 1.3 for conversation and 1.5 for creative writing; below 1 its replies get repetitive. It's ignored while the model thinks
+              (Thinking set to medium or above).
+            </p>
+          )}
         </SettingsRow>
 
         <SettingsRow

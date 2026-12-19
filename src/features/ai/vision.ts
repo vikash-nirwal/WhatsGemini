@@ -13,6 +13,7 @@ const VISION_NAMES =
 
 export const modelSeesImages = (provider: string, model: string): boolean => {
   if (ALWAYS[provider]) return !/gemma-?[12]\b|text-|embedding/i.test(model);
-  if (provider === "deepseek") return false;
+  // Of DeepSeek's models only Flash (V4.1) reads pictures.
+  if (provider === "deepseek") return /flash/i.test(model);
   return VISION_NAMES.test(model);
 };
