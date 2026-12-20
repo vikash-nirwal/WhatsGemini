@@ -494,15 +494,21 @@ describe("a prompt that stays the same between turns (2026-12-19)", () => {
   const character = { id: 1, name: "Mira", prompt: "Be warm.", memory: ["Pinned: the user is Sam.", "The user loves tea."], pinnedMemory: ["Pinned: the user is Sam."] } as unknown as Character;
   const scene = { roleplayStyle: { timeAwareness: true, characterReactions: true, customInstructions: "" }, moodNote: "Mira is a little tired today." } as unknown as Parameters<typeof buildTurnContext>[6];
 
-  it("keeps the system prompt word for word as the chat goes on, with what changes after the chat", () => {
+  it("keeps the system prompt word for word as the chat goes on, with what changes each turn after the chat", () => {
     const early = buildTurnContext([{ role: YOU, txt: "hi", timestamp: Date.now() - 60_000 }], character, undefined, undefined, undefined, undefined, scene);
     const later = buildTurnContext(
       [{ role: YOU, txt: "hi", timestamp: Date.now() - 60_000 }, { role: "ai", txt: "Hey!", timestamp: Date.now() - 50_000 }, { role: YOU, txt: "want some tea?", timestamp: Date.now() }],
       character, ["Answer briefly this time."], undefined, undefined, undefined, scene
     );
     expect(later.systemInstruction).toBe(early.systemInstruction);
-    expect(later.systemInstruction).not.toContain("tired today");
-    expect(later.postHistoryNote).toContain("tired today");
     expect(later.postHistoryNote).toContain("Answer briefly this time.");
+  });
+
+  // The user's report (2026-12-20): with a living world's notes glued after
+  // their message, replies made no sense. The notes go before the chat.
+  it("keeps the scene notes in the system prompt, not after the user's message", () => {
+    const turn = buildTurnContext([{ role: YOU, txt: "want some tea?", timestamp: Date.now() }], character, undefined, undefined, undefined, undefined, scene);
+    expect(turn.systemInstruction).toContain("tired today");
+    expect(turn.postHistoryNote || "").not.toContain("tired today");
   });
 });

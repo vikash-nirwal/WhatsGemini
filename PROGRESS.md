@@ -157,6 +157,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-20: Fixed (user's report): in a living world, replies made no sense or turned to gibberish. Since the prompt-cache change (cfdb3fc) every scene note (world events, history, canon, mood, points, places, the rules) went after the chat, glued to the user's message, so the model answered the notes. They're back in the system prompt; only the time, recalled facts and lore, game and scene state and one-off directives follow the chat. Garbled replies already in a chat keep misleading the model until removed.
 - 2026-12-20: Fixed: a reply's streamed text vanished and the typing dots came back before the message landed (worst with a picture, whose prompt is written after the reply). The thunk now keeps the finished text in `streamingReply` until ChatWindow (or the adventure page) shows the saved message; a failed reply clears it. Test: e2e/streamed-reply.spec.ts.
 - 2026-12-20: Streamed reply fix deployed (main aa3db4f, gh-pages 706e0fd, live main.47ec0a76.js).
 - 2026-12-19: Picture tools tried on the real ComfyUI (Face swap v5, Face swap Krea 2, Klein edit), driving the app's adapter from Node: live previews, series drafts, upscale, change with words and two face photos all worked. Fixed: extra face photos were dropped when the workflow already fills several face inputs (Kiravee v2). Not tried: the picture check (needs a paid vision model). Z-Image barely changes the pose between series shots at 0.65; Krea 2 does.

@@ -765,15 +765,20 @@ export const buildTurnContext = (
     ...(scene?.language ? [buildLanguageDirective(scene.language, activePersona?.name?.trim() || "The user")] : []),
     ...(scene?.coWriting && character ? [buildCoWritingDirective(character.name, activePersona?.name?.trim() || "the user")] : []),
     ...(scene?.stage ? [buildStageSection(scene.stage, activePersona?.name?.trim() || "the user")] : []),
+    // The notes (within the prompt budget, #187) stay in the system prompt.
+    // After the chat (2026-12-19) they made a long block glued to the user's
+    // message, and in a living world, with all its notes, the model answered
+    // the notes instead of the message, or wrote gibberish (the user's
+    // report, 2026-12-20). They change every few hours at most, so a
+    // provider's prompt cache still holds between most turns.
+    ...budgetedNotes(scene),
   ];
-  // The notes (within the prompt budget, #187) and the caller's one-off
-  // directives change from turn to turn, so they go after the chat.
   // A game's section counts its turns and the scene tracker's state moves
-  // every reply, so they go there too.
+  // every reply, and the caller's one-off directives are for this turn, so
+  // they go after the chat, where they're short.
   const turnDirectives = [
     ...(scene?.game && character ? [buildGameSection(scene.game, character.name)] : []),
     ...(scene?.sceneTracker && character ? [buildStateDirective(scene.sceneState, character.name, scene.roomNames, scene.meters)] : []),
-    ...budgetedNotes(scene),
     ...(extraDirectives || []),
   ];
   const directives = sceneDirectives.length > 0 ? sceneDirectives : undefined;
