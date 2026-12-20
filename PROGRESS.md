@@ -157,6 +157,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-20: Fixed (user's report): DeepSeek replies in mixed scripts and broken words. The user had the creativity slider at 1.8 (the 0-2 range from e29d89e); with thinking off, deepseek-flash fixes top_p at 1, so nothing trims the tail. DeepSeek's temperature is now capped at 1 (a saved higher value too) and the sliders are 0-1 again; DeepSeek's 1.3/1.5 advice is from an older table. Flaky: e2e/points.spec.ts (8.5 vs 8 on the trust slider, fails without this change too).
 - 2026-12-20: Fixed (user's report): in a living world, replies made no sense or turned to gibberish. Since the prompt-cache change (cfdb3fc) every scene note (world events, history, canon, mood, points, places, the rules) went after the chat, glued to the user's message, so the model answered the notes. They're back in the system prompt; only the time, recalled facts and lore, game and scene state and one-off directives follow the chat. Garbled replies already in a chat keep misleading the model until removed.
 - 2026-12-20: Scene notes fix deployed (main 8b1ca43, gh-pages ba87a88, live main.c5a8afb3.js).
 - 2026-12-20: Fixed: a reply's streamed text vanished and the typing dots came back before the message landed (worst with a picture, whose prompt is written after the reply). The thunk now keeps the finished text in `streamingReply` until ChatWindow (or the adventure page) shows the saved message; a failed reply clears it. Test: e2e/streamed-reply.spec.ts.

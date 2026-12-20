@@ -38,8 +38,11 @@ const deepseekThinks = (model: string, level: ThinkingLevel | undefined): boolea
 // chat stops on each other member's name, so more of them hold.
 const maxStops = (providerId: string): number => (providerId === "deepseek" ? 16 : 4);
 
-// Kimi and GLM take 0 to 1; a value set for DeepSeek (up to 2) is capped.
-const TEMPERATURE_MAX: Record<string, number> = { kimi: 1, glm: 1 };
+// Kimi and GLM take 0 to 1. DeepSeek takes up to 2, but with thinking off
+// deepseek-flash fixes top_p at 1, so nothing trims the unlikely words, and
+// above 1 its replies came apart into words from any script (the user's
+// report, 2026-12-20). A value saved from the old 0-2 slider is capped too.
+const TEMPERATURE_MAX: Record<string, number> = { kimi: 1, glm: 1, deepseek: 1 };
 const capTemperature = (providerId: string, temperature: number | undefined): number | undefined =>
   temperature != null && TEMPERATURE_MAX[providerId] != null ? Math.min(TEMPERATURE_MAX[providerId], temperature) : temperature;
 
@@ -155,7 +158,7 @@ const chatCompletions = async (
         }
         : def.id === "deepseek"
           ? {
-            temperature: extra.temperature,
+            temperature: capTemperature(def.id, extra.temperature),
             // Its reasoning shares max_tokens with the reply, like OpenAI's.
             max_tokens: extra.maxOutputTokens && deepseekThinks(model, extra.thinking) ? extra.maxOutputTokens + THINKING_HEADROOM[extra.thinking || "auto"] : extra.maxOutputTokens,
             ...(extra.samplers?.topP != null ? { top_p: extra.samplers.topP } : {}),

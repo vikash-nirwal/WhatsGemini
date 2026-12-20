@@ -118,7 +118,8 @@ describe("OpenAI and compatible", () => {
     const body = sent[0];
     expect(body.thinking).toEqual({ type: "disabled" });
     expect(body.max_tokens).toBe(400);
-    expect(body.temperature).toBe(1.3);
+    // Capped at 1: above it, without thinking, replies came apart (2026-12-20).
+    expect(body.temperature).toBe(1);
     expect(body.frequency_penalty).toBeUndefined();
     expect(body.stop).toHaveLength(16);
   });

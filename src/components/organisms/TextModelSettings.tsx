@@ -268,15 +268,15 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
         <SettingsRow label="Creativity" hint="Temperature" align="start">
           <div className="flex justify-between text-xs text-subtle mb-2">
             <span>Precise</span>
-            <span className="text-foreground font-semibold tabular-nums">{temperature.toFixed(1)}</span>
+            <span className="text-foreground font-semibold tabular-nums">{Math.min(1, temperature).toFixed(1)}</span>
             <span>Creative</span>
           </div>
-          {/* DeepSeek takes 0 to 2 and suggests going above 1 (2026-12). */}
-          <Slider value={temperature} min={0} max={chatProvider === "deepseek" ? 2 : 1} step={0.1} onChange={setTemperature} />
+          {/* 0 to 1 for every provider: above 1, DeepSeek without thinking
+              wrote gibberish (2026-12-20), and an older value is capped. */}
+          <Slider value={Math.min(1, temperature)} min={0} max={1} step={0.1} onChange={setTemperature} />
           {chatProvider === "deepseek" && (
             <p className="mt-2 text-xs text-muted-foreground">
-              DeepSeek suggests 1.3 for conversation and 1.5 for creative writing; below 1 its replies get repetitive. It's ignored while the model thinks
-              (Thinking set to medium or above).
+              For DeepSeek, 0.8 to 1 keeps replies lively without them falling apart. It's ignored while the model thinks (Thinking set to medium or above).
             </p>
           )}
         </SettingsRow>
