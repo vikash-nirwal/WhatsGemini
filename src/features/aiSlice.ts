@@ -664,12 +664,18 @@ export const generateAIResponse = createAsyncThunk(
             streamed = await callChat([basePrompt, ...notes].join("\n\n"));
             trackUsage(streamed.usage, chatProviderId, selectedModel);
           }
-        } finally {
+        } catch (e) {
           if (streamKey) dispatch(clearStreamingReply(streamKey));
+          throw e;
         }
         // A tag that wasn't run (a third one, or tools switched off since the
         // chat last used one) never shows.
         response = stripToolTags(streamed.text);
+        // The streamed text stays on screen, whole, until the page shows the
+        // saved message and clears it. Cleared here, the bubble vanished and
+        // the typing dots came back while the reply was still being finished
+        // (its tags, its picture prompt), and only then did the message land.
+        if (streamKey) dispatch(setStreamingReply({ key: streamKey, text: response }));
       }
 
       // Parsed and stripped unconditionally (cheap no-op when the tag isn't
@@ -1777,6 +1783,8 @@ const aiSlice = createSlice({
       })
       .addCase(generateAIResponse.rejected, (state, action) => {
         dropLoadingKey(state, action.meta.arg.streamKey);
+        // A reply that failed after its text streamed never becomes a message.
+        if (action.meta.arg.streamKey && state.streamingReply?.key === action.meta.arg.streamKey) state.streamingReply = null;
         state.error = action.payload as string;
       })
       .addCase(compressChatHistory.pending, (state) => {

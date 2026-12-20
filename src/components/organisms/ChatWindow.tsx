@@ -42,6 +42,7 @@ import { SegmentedControl } from "../molecules/SegmentedControl";
 import { hasAdultWorkflow, loadComfySettings } from "../../features/ai/comfyui/settings";
 import type { PictureWorkflowChoice } from "../../features/ai/comfyui/sceneRating";
 import { updateChatOptions } from "../../features/chatSlice";
+import { clearStreamingReply } from "../../features/aiSlice";
 import { OffscreenTalkCard } from "src/components/molecules/OffscreenTalkCard";
 import { LetterCard } from "src/components/molecules/LetterCard";
 import { updateCharacter } from "../../features/characterSlice";
@@ -203,6 +204,10 @@ const StreamingBubble = ({ text, charInitials, accent, imageSrc, showAvatar }: {
     </div>
   </PendingRow>
 );
+
+// How long a finished reply's streamed text may wait for its message before
+// it's dropped: the page saves the message well inside this.
+const STALE_STREAM_MS = 1500;
 
 // The streamed text for one chat, without the tags a reply opens with.
 const streamTextFor = (reply: { key: string; text: string } | null, chatId: number | null | undefined) =>
@@ -913,6 +918,24 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
   }, [characters, character, filteredMessages, resolveSpeaker]);
 
   const dispatch = useAppDispatch();
+  // The finished reply's streamed text is held on screen until its message
+  // lands (see generateAIResponse), so it never gives way to the typing dots
+  // in between. Cleared before paint by the first change to the chat's
+  // messages once the reply is done (a new message, or a Continue or
+  // regenerate written into one already there), and soon after if nothing
+  // changes (a reply the page chose not to keep, like a Continue that still
+  // refused).
+  const seenMessagesRef = useRef(messages);
+  useLayoutEffect(() => {
+    if (seenMessagesRef.current === messages) return;
+    seenMessagesRef.current = messages;
+    if (!aiLoading && chatId != null) dispatch(clearStreamingReply(String(chatId)));
+  }, [messages, aiLoading, chatId, dispatch]);
+  useEffect(() => {
+    if (aiLoading || !streaming || chatId == null) return;
+    const timer = window.setTimeout(() => dispatch(clearStreamingReply(String(chatId))), STALE_STREAM_MS);
+    return () => window.clearTimeout(timer);
+  }, [aiLoading, streaming, chatId, dispatch]);
   const emotionPanelEnabled = useAppSelector((state) => state.settings.emotionPanelEnabled);
   const emotionPopupEnabled = useAppSelector((state) => state.settings.emotionPopupEnabled);
   const emotionPopupDuration = useAppSelector((state) => state.settings.emotionPopupDuration);
@@ -1261,7 +1284,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
               ) : seenNoReply ? (
                 <TerminalCursorLine name={characterName} note={LEFT_ON_READ_NOTE} />
               ) : null
-            ) : aiLoading && streaming && !textingMode && !recordingVoiceNote ? (
+            ) : streaming && !textingMode && !recordingVoiceNote ? (
               <PendingReply chatId={chatId} follow={!isScrolledUp} scrollToEnd={scrollToEnd} charInitials={charInitials} accent={character?.accent} imageSrc={currentEmotionImageSrc} showAvatar={isRoom} />
             ) : aiLoading || (reveal && reveal.phase !== "paused") ? (
               <TypingIndicator charInitials={charInitials} accent={character?.accent} imageSrc={currentEmotionImageSrc} recording={aiLoading && recordingVoiceNote} showAvatar={isRoom} />

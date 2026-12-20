@@ -9,7 +9,7 @@ import StoryScriptDialog from "src/components/organisms/StoryScriptDialog";
 import { bookFileName, buildBookHtml, buildBookMarkdown } from "../features/chat/storyExport";
 import { WorldMapView } from "src/components/molecules/WorldMapView";
 import { latestPinIn } from "../features/world/worldMap";
-import { generateAIResponse, generateAdventureSceneImage, autoCompressAdventure, extractCharacterMemory, summarizeChapter, generateAssistText } from "../features/aiSlice";
+import { clearStreamingReply, generateAIResponse, generateAdventureSceneImage, autoCompressAdventure, extractCharacterMemory, summarizeChapter, generateAssistText } from "../features/aiSlice";
 import { applyMemoryChanges } from "../features/ai/utils/memoryExtraction";
 import { adventureFactsFor, rememberFacts } from "../features/memory/sharedMoments";
 import { patchCharacter } from "../features/characterSlice";
@@ -331,6 +331,8 @@ const AdventurePage = () => {
       const { text, beatDone } = extractBeatTag(withBeatTag);
       const choices = rawChoices.map(parseChoiceCheck);
       const content = await dispatch(addAdventureMessage({ adventureId: adventure.id, message: { role: AI, txt: text, choices, castEmotions, gameState: changed?.state, gameChanges: changed?.changes, ...beatStamp(adventure.storyScript) } })).unwrap();
+      // The streamed narration was held on screen until now (see generateAIResponse).
+      if (streamKey) dispatch(clearStreamingReply(streamKey));
       if (beatDone && adventure.storyScript && !adventure.storyScript.holding) dispatch(updateAdventureStoryScript({ adventureId: adventure.id, storyScript: moveBeat(adventure.storyScript, 1) }));
       else if (adventure.storyScript) void checkBeatReached(content, adventure.storyScript);
       maybeExtractMemory(content);

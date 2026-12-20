@@ -157,6 +157,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-20: Fixed: a reply's streamed text vanished and the typing dots came back before the message landed (worst with a picture, whose prompt is written after the reply). The thunk now keeps the finished text in `streamingReply` until ChatWindow (or the adventure page) shows the saved message; a failed reply clears it. Test: e2e/streamed-reply.spec.ts.
 - 2026-12-19: Picture tools tried on the real ComfyUI (Face swap v5, Face swap Krea 2, Klein edit), driving the app's adapter from Node: live previews, series drafts, upscale, change with words and two face photos all worked. Fixed: extra face photos were dropped when the workflow already fills several face inputs (Kiravee v2). Not tried: the picture check (needs a paid vision model). Z-Image barely changes the pose between series shots at 0.65; Krea 2 does.
 - 2026-12-19: Face photo fix deployed (main 752d077, gh-pages 496b95f, live main.65ab2a5e.js).
 - 2026-12-19: ComfyUI picture tools deployed (main d9f5e28, gh-pages 043e980, live main.b2bf34eb.js).
