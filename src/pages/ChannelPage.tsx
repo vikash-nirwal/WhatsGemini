@@ -65,7 +65,7 @@ const ChannelPage = () => {
   const owner = channel.kind === "character" ? (subject as Character) : undefined;
   const messageOwner = async () => {
     if (!owner) return;
-    const existing = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === owner.id && !c.whatIf);
+    const existing = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === owner.id && !c.whatIf && !c.archived);
     const chat = existing || (await dispatch(addChat({ title: owner.name, characterIds: [owner.id] })).unwrap());
     if (chat?.id) navigate(`/chat/${chat.id}`);
   };

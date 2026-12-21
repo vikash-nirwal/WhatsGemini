@@ -43,7 +43,7 @@ export const statusCheck = (ui: JobUi, at?: number) => async (dispatch: Personal
     // The timeline: the time now, their latest messages with you, and
     // memories with the dates they were learned, so nothing that already
     // happened gets posted as still ahead.
-    const mainChat = start.chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === due.id && !c.whatIf);
+    const mainChat = start.chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === due.id && !c.whatIf && !c.archived);
     const recent = trimToLatestSummary(mainChat?.content || []).filter((m) => !m.isSystem && !m.isRoomEvent).slice(-12);
     const recentChat = recent.length > 0 ? formatTranscript(recent, { userName: userName || "User", charName: due.name }) : undefined;
     // What happened in their life this past week (#164) comes first.

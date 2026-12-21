@@ -58,7 +58,7 @@ const MyStatusWatcher = () => {
           // Marked first, so a failure never sends it twice.
           await dispatch(changeMyStatuses((list) => list.map((s) => (s.id === status.id ? { ...s, replies: (s.replies || []).map((r, i) => (i === index ? { ...r, sent: true } : r)) } : s))));
           if (!character) continue;
-          let chat: Chat | undefined = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === character.id && !c.whatIf && c.memoryScope !== "chat");
+          let chat: Chat | undefined = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === character.id && !c.whatIf && !c.archived && c.memoryScope !== "chat");
           if (!chat) chat = await dispatch(addChat({ title: character.name, characterIds: [character.id] })).unwrap();
           if (!chat?.id) continue;
           await dispatch(addMessage({ chatId: chat.id, role: AI, text: reply.text, speakerId: character.id, noGreeting: true, quotedStatus: { owner: "you", text: status.text, photo: Boolean(status.image) } }));

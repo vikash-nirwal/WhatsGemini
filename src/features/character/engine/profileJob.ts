@@ -9,7 +9,7 @@ import { concernsLine } from "../preoccupations";
 import { buildAboutPrompt, cleanAbout, photoChangeDue, photoHint, profileChangeDue } from "../profileChanges";
 import { GetState, PersonalDispatch, personalState } from "./state";
 
-const mainChatOf = (chats: Chat[], id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && !c.whatIf);
+const mainChatOf = (chats: Chat[], id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && !c.whatIf && !c.archived);
 
 // The character who changes their profile this check: due, awake, and with
 // a 1:1 chat with you to put the notice in.

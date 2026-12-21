@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openChat } from "./fixtures";
+import { test, expect, openChat, chatMessages as chatMessagesRegion } from "./fixtures";
 
 // A WhatsApp chat list (#115): the last message's preview with ticks,
 // unread counts, and mute and archive from each row's menu.
@@ -112,5 +112,26 @@ test("an unarchived chat whose name is taken comes back under a free one", async
   // Kept after a reload: the new name is saved with the chat.
   await page.reload();
   await showList(page);
+  await expect(row(page, "Aria (2)")).toHaveCount(1);
+});
+
+test("a new chat with someone whose chat is archived starts a new one", async ({ page }) => {
+  await openChat(page, 2);
+  await showList(page);
+  await pick(page, ariaRow(page), "Aria", "Archive chat");
+  await expect(sidebar(page).getByRole("button", { name: "Archived, 1 chat" })).toBeVisible();
+
+  await sidebar(page).getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /\bAria New Friend\b/ }).click();
+  await expect(page).toHaveURL(/#\/chat\/(?!1$)\d+$/);
+  await expect(page.getByLabel("Message input")).toBeVisible();
+  await expect(chatMessagesRegion(page).getByText("User message 2: it was fine, thanks.")).toHaveCount(0);
+
+  // The old chat stays archived, and comes back beside the new one under a free name.
+  await page.locator("header").first().getByRole("button", { name: "Back to chats" }).or(sidebar(page).getByRole("button", { name: "New chat" })).first().waitFor();
+  await showList(page);
+  await expect(ariaRow(page)).toHaveCount(1);
+  await sidebar(page).getByRole("button", { name: "Archived, 1 chat" }).click();
+  await pick(page, ariaRow(page), "Aria", "Unarchive chat");
   await expect(row(page, "Aria (2)")).toHaveCount(1);
 });

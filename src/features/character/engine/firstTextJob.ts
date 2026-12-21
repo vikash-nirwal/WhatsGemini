@@ -23,7 +23,7 @@ import { GetState, JobUi, PersonalDispatch, personalState } from "./state";
 const HOUR_MS = 60 * 60 * 1000;
 
 // The character's main 1:1 chat: not a what-if or a chat with its own memory.
-const mainChatOf = (chats: Chat[], id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && c.memoryScope !== "chat" && !c.whatIf);
+const mainChatOf = (chats: Chat[], id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && c.memoryScope !== "chat" && !c.whatIf && !c.archived);
 
 // Who texts first this check. Only a character with no 1:1 chat at all may
 // open one; one whose only chats are what-ifs or keep their own memory is

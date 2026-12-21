@@ -912,7 +912,7 @@ const ChatPage = () => {
       }
       if (!contact) return;
       const found: Character = contact;
-      const chat = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === found.id) || (await dispatch(addChat({ title: found.name, characterIds: [found.id] })).unwrap());
+      const chat = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === found.id && !c.archived) || (await dispatch(addChat({ title: found.name, characterIds: [found.id] })).unwrap());
       toast.dismiss(toastId);
       if (chat?.id) routeNavigate(`/chat/${chat.id}`);
     } catch (err) {

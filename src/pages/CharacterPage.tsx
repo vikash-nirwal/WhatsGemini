@@ -10,6 +10,7 @@ import { avatarOf } from "../features/character/profileChanges";
 import { useColorTheme } from "../hooks/useColorTheme";
 import { addCharacter, deleteCharacter } from "../features/characterSlice";
 import { addChat, fetchChats } from "../features/chatSlice";
+import { liveFirst } from "../features/chat/chatList";
 import { useNavigate } from "react-router-dom";
 import { FaTrash, FaEdit, FaDownload, FaImages, FaPlus, FaEllipsisV, FaSearch, FaCopy, FaFileImage, FaUpload, FaBook, FaUndo, FaMagic } from "react-icons/fa";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "src/components/molecules/dropdown-menu";
@@ -103,7 +104,7 @@ const CharacterPage = () => {
   const handleChatWithCharacter = async (char: Character) => {
     // The character's own 1:1 chat specifically - not just any room they
     // happen to be a member of.
-    const existingChat = chats.find((chat: Chat) => chat.characterIds?.length === 1 && chat.characterIds[0] === char.id);
+    const existingChat = chats.find((chat: Chat) => chat.characterIds?.length === 1 && chat.characterIds[0] === char.id && !chat.archived);
     if (existingChat) {
       navigate(`/chat/${existingChat.id}`);
       return;
@@ -503,7 +504,8 @@ const CharacterPage = () => {
               }
               // #155: the canvas's card - a colour (or their portrait) up top
               // with a status badge, then who they are, their life, and Message.
-              const main = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === char.id && !c.whatIf);
+              // The chat in use, else an archived one ("Archived").
+              const main = liveFirst(chats.filter((c) => c.characterIds?.length === 1 && c.characterIds[0] === char.id && !c.whatIf));
               const badge = !main ? "Not met" : main.archived ? "Archived" : main.muted ? "Muted" : undefined;
               const life = LIFE_PRESETS.find((p) => p.id === presetOf(lifeOf(char)))?.name || "Custom life";
               return (

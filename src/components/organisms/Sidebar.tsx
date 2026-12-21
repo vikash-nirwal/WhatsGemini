@@ -212,7 +212,8 @@ const Sidebar = () => {
     // The character's own 1:1 chat specifically - not just any room they
     // happen to be a member of - so this always resumes/creates the same
     // one-on-one conversation a tap on their card has always opened.
-    const existingChat = chats.find((chat: Chat) => chat.characterIds?.length === 1 && chat.characterIds[0] === characterId);
+    // An archived chat is put away: starting a chat with them begins a new one.
+    const existingChat = chats.find((chat: Chat) => chat.characterIds?.length === 1 && chat.characterIds[0] === characterId && !chat.archived);
     if (existingChat) {
       navigate(`/chat/${existingChat.id}`);
     } else {

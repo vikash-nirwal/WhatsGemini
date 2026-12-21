@@ -12,7 +12,7 @@ export const useStatusReply = (after?: () => void) => {
   const navigate = useNavigate();
   const chats = useAppSelector((state) => state.chat.chats);
   return useCallback(async (character: Character, status: Pick<CharacterStatus, "text">) => {
-    const existing = chats.find((chat: Chat) => chat.characterIds?.length === 1 && chat.characterIds[0] === character.id);
+    const existing = chats.find((chat: Chat) => chat.characterIds?.length === 1 && chat.characterIds[0] === character.id && !chat.archived);
     const id = existing?.id ?? ((await dispatch(addChat({ title: character.name, characterIds: [character.id] }))).payload as Chat | undefined)?.id;
     if (id != null) {
       navigate(`/chat/${id}`, { state: { replyToStatus: { owner: character.id, text: status.text, photo: Boolean((status as CharacterStatus).image) } } });

@@ -28,7 +28,7 @@ export const SecretsYouKnow = ({ character }: { character: Character }) => {
     await dispatch(updateCharacter({ ...keeper, memory: [...(keeper.memory || []), toldOnFact(userName, character.name)], keptSecrets: (keeper.keptSecrets || []).map((s) => (s.id === id ? { ...s, toldAt: now } : s)) }));
     const fresh = characters.find((c) => c.id === character.id) || character;
     await dispatch(updateCharacter({ ...fresh, memory: [...(fresh.memory || []), toldFact(userName, keeper.name, text)] }));
-    const chat = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === character.id && !c.whatIf);
+    const chat = chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === character.id && !c.whatIf && !c.archived);
     if (chat?.id) await dispatch(addChatNotice({ chatId: chat.id, text: `You told ${character.name} what ${keeper.name} was hiding` }));
     const world = worlds.find((w) => w.id === character.worldId);
     void logToTimeline(world ? world.id : null, { kind: "you", text: `You told ${character.name} what ${keeper.name} was hiding`, characterIds: [character.id, keeper.id], at: now }, world?.storyTime);

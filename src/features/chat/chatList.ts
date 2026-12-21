@@ -57,6 +57,12 @@ export const lastPreview = (chat: Pick<Chat, "content">): ChatPreview | undefine
 export const splitArchived = <T extends { chat: Pick<Chat, "archived"> }>(items: T[], searching: boolean): { shown: T[]; archived: T[] } =>
   searching ? { shown: items, archived: [] } : { shown: items.filter((i) => !i.chat.archived), archived: items.filter((i) => i.chat.archived) };
 
+// Of someone's chats, the one in use before an archived one. Archiving puts
+// a chat away, so starting a chat with them begins a new one; where an
+// archived chat still says something (a block, the "Archived" badge), it's
+// the fallback.
+export const liveFirst = <T extends Pick<Chat, "archived">>(chats: T[]): T | undefined => chats.find((c) => !c.archived) ?? chats[0];
+
 // The name an unarchived chat comes back under. While it was away a new chat
 // with the same people may have taken its name (a new chat is named after
 // them), and two "Aria" rows can't be told apart, so it takes the next free

@@ -183,7 +183,7 @@ export const introduce: Job = (now) => async (dispatch, getState) => {
   await dispatch(patchCharacter(to.id, (latest) => ({ memory: [...(latest.memory || []), introducedFact(by.name, userName)], knowsAbout: latest.knowsAbout?.includes(by.id) ? latest.knowsAbout : [...(latest.knowsAbout || []), by.id] })));
   const chat = await dispatch(addChat({ title: to.name, characterIds: [to.id] })).unwrap();
   await dispatch(addMessage({ chatId: chat.id, role: AI, text, speakerId: to.id, notes: ["texted-first"], noGreeting: true, at: now }));
-  const byChat = engineState(getState).chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === by.id && !c.whatIf);
+  const byChat = engineState(getState).chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === by.id && !c.whatIf && !c.archived);
   if (byChat?.id) await dispatch(addChatNotice({ chatId: byChat.id, text: `${by.name} gave ${to.name} your number` }));
   await dispatch(fetchChats());
   void logToTimeline(world.id, { kind: "you", text: `${by.name} introduced you to ${to.name}`, characterIds: [by.id, to.id], at: now }, world.storyTime);
@@ -206,7 +206,7 @@ export const keepSecret: Job = (now) => async (dispatch, getState) => {
   // Hiding something puts a strain on it, from the keeper's side (#211).
   await dispatch(patchCharacter(keeper.id, (latest) => ({ ...addSecret(latest, { id: `sec-${now.toString(36)}`, fromId: from.id, text: parsed.secret, at: now, ...(told ? { heardFrom: told.id } : {}) }), ...nudgeBond(latest, from.id, { tension: 10 }, now, `${keeper.name} is keeping something from ${from.name}`) })));
   if (!told) return;
-  const chat = engineState(getState).chats.find((ch) => ch.characterIds?.length === 1 && ch.characterIds[0] === told.id && !ch.whatIf);
+  const chat = engineState(getState).chats.find((ch) => ch.characterIds?.length === 1 && ch.characterIds[0] === told.id && !ch.whatIf && !ch.archived);
   if (!chat?.id) return;
   await dispatch(addMessage({ chatId: chat.id, role: AI, text: parsed.gossip!, speakerId: told.id, notes: ["texted-first"], at: now }));
   await dispatch(fetchChats());

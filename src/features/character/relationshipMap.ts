@@ -1,6 +1,7 @@
 import { Character, Chat } from "../../types";
 import { STAGE_LABELS } from "./relationshipStages";
 import { bondWords, reasonOf } from "../world/bonds";
+import { liveFirst } from "../chat/chatList";
 
 // The relationship map (#138): who knows whom (#74, shared groups), how they
 // feel about each other (#24, a group's room feelings), and each bond with
@@ -22,7 +23,7 @@ export interface MapLink {
   feelings: string[]; // "Kai about Aria: still jealous"
 }
 
-const mainChat = (chats: Chat[], id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && !c.whatIf && c.memoryScope !== "chat");
+const mainChat = (chats: Chat[], id: number) => liveFirst(chats.filter((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && !c.whatIf && c.memoryScope !== "chat"));
 
 export const buildRelationshipMap = (characters: Character[], chats: Chat[], now = Date.now()): { nodes: MapNode[]; links: MapLink[] } => {
   // Everyone you talk to: a 1:1 chat or a group.

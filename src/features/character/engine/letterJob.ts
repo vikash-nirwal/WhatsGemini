@@ -15,7 +15,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The character who writes this check, with their main 1:1 chat: the first
 // one with letters on whose chat has been quiet long enough.
 export const pickLetterWriter = (characters: Character[], chats: Chat[], now: number): { writer: Character; chat: Chat } | undefined => {
-  const chatFor = (id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && c.memoryScope !== "chat");
+  const chatFor = (id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && c.memoryScope !== "chat" && !c.archived);
   const writer = characters.find((c) => letterDue(c, chatFor(c.id), now));
   const chat = writer && chatFor(writer.id);
   return writer && chat?.id ? { writer, chat } : undefined;

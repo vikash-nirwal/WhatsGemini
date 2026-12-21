@@ -1,4 +1,4 @@
-import { lastPreview, restoredChatTitle, splitArchived, unreadCount, unreadStart } from "./chatList";
+import { lastPreview, liveFirst, restoredChatTitle, splitArchived, unreadCount, unreadStart } from "./chatList";
 import { Message } from "../../types";
 
 const msg = (role: "you" | "ai", timestamp: number, extra: Partial<Message> = {}): Message => ({ role, txt: `${role} at ${timestamp}`, timestamp, ...extra } as Message);
@@ -69,5 +69,13 @@ describe("restoredChatTitle", () => {
 
   it("numbers from the base name rather than stacking numbers", () => {
     expect(restoredChatTitle({ id: 1, title: "Aria, Kai (2)" }, [{ id: 2, title: "Aria, Kai (2)" }])).toBe("Aria, Kai (3)");
+  });
+});
+
+describe("liveFirst", () => {
+  it("picks the chat in use over an archived one, else the archived one", () => {
+    expect(liveFirst([{ id: 1, archived: true }, { id: 2 }])?.id).toBe(2);
+    expect(liveFirst([{ id: 1, archived: true }])?.id).toBe(1);
+    expect(liveFirst([])).toBeUndefined();
   });
 });

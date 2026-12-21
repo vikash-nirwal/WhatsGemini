@@ -9,7 +9,7 @@ import { GetState, PersonalDispatch, personalState } from "./state";
 // Who talks this check, from which chat, and to whom: the first character
 // whose main 1:1 chat has something to pass on, and a listener for it.
 export const pickRumor = (characters: Character[], chats: Chat[], now: number): { source: Character; chat: Chat; listener: Character } | undefined => {
-  const chatFor = (id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && c.memoryScope !== "chat" && !c.whatIf);
+  const chatFor = (id: number) => chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === id && c.memoryScope !== "chat" && !c.whatIf && !c.archived);
   const source = characters.find((c) => rumorDue(c, chatFor(c.id), characters, chats, now));
   const chat = source && chatFor(source.id);
   const listener = source && pickListener(rumorListenersFor(source, characters, chats), now);

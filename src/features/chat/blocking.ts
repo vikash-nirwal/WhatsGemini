@@ -1,5 +1,6 @@
 import { Character, Chat, Message } from "../../types";
 import { lifeScaled } from "../life/lifeDial";
+import { liveFirst } from "./chatList";
 
 // Blocking, both ways (#133).
 // You block them: their texts and statuses stop reaching you and they can't
@@ -16,9 +17,10 @@ export type Block = NonNullable<Chat["blocked"]>;
 export const blockedByYou = (chat: Pick<Chat, "blocked"> | undefined): boolean => chat?.blocked?.by === "you";
 export const blockedByThem = (chat: Pick<Chat, "blocked"> | undefined): boolean => chat?.blocked?.by === "them";
 
-// The 1:1 chat with a character (not a what-if or a chat with its own memory).
+// The 1:1 chat with a character (not a what-if or a chat with its own memory):
+// the one in use, else an archived one, whose block still holds.
 export const mainChatWith = (chats: Chat[], characterId: number): Chat | undefined =>
-  chats.find((c) => c.characterIds?.length === 1 && c.characterIds[0] === characterId && !c.whatIf && c.memoryScope !== "chat");
+  liveFirst(chats.filter((c) => c.characterIds?.length === 1 && c.characterIds[0] === characterId && !c.whatIf && c.memoryScope !== "chat"));
 
 // Whether a character is blocked by you, in their main chat.
 export const isBlockedCharacter = (chats: Chat[], characterId: number): boolean => blockedByYou(mainChatWith(chats, characterId));
