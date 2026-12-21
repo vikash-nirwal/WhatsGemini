@@ -1,4 +1,4 @@
-import { lastPreview, splitArchived, unreadCount, unreadStart } from "./chatList";
+import { lastPreview, restoredChatTitle, splitArchived, unreadCount, unreadStart } from "./chatList";
 import { Message } from "../../types";
 
 const msg = (role: "you" | "ai", timestamp: number, extra: Partial<Message> = {}): Message => ({ role, txt: `${role} at ${timestamp}`, timestamp, ...extra } as Message);
@@ -48,5 +48,26 @@ describe("unreadStart", () => {
   it("doesn't count replies that came in after the chat was opened", () => {
     expect(unreadStart(chat, 3, 5)).toEqual({ id: "c", count: 1 });
     expect(unreadStart(chat, 7, 7)).toBeUndefined();
+  });
+});
+
+describe("restoredChatTitle", () => {
+  const archived = { id: 1, title: "Aria" };
+
+  it("keeps the name when no chat in the list has it", () => {
+    expect(restoredChatTitle(archived, [archived, { id: 2, title: "Kai" }])).toBe("Aria");
+  });
+
+  it("takes the next free number when a chat in the list has the name", () => {
+    expect(restoredChatTitle(archived, [archived, { id: 2, title: "aria " }])).toBe("Aria (2)");
+    expect(restoredChatTitle(archived, [{ id: 2, title: "Aria" }, { id: 3, title: "Aria (2)" }])).toBe("Aria (3)");
+  });
+
+  it("ignores other archived chats, which aren't in the list", () => {
+    expect(restoredChatTitle(archived, [{ id: 2, title: "Aria", archived: true }])).toBe("Aria");
+  });
+
+  it("numbers from the base name rather than stacking numbers", () => {
+    expect(restoredChatTitle({ id: 1, title: "Aria, Kai (2)" }, [{ id: 2, title: "Aria, Kai (2)" }])).toBe("Aria, Kai (3)");
   });
 });

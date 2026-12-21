@@ -57,6 +57,23 @@ export const lastPreview = (chat: Pick<Chat, "content">): ChatPreview | undefine
 export const splitArchived = <T extends { chat: Pick<Chat, "archived"> }>(items: T[], searching: boolean): { shown: T[]; archived: T[] } =>
   searching ? { shown: items, archived: [] } : { shown: items.filter((i) => !i.chat.archived), archived: items.filter((i) => i.chat.archived) };
 
+// The name an unarchived chat comes back under. While it was away a new chat
+// with the same people may have taken its name (a new chat is named after
+// them), and two "Aria" rows can't be told apart, so it takes the next free
+// "Aria (2)", "Aria (3)"… Its own number, if it had one, isn't kept, and
+// names are compared ignoring case and spacing at the ends.
+export const restoredChatTitle = (chat: Pick<Chat, "id" | "title">, chats: Pick<Chat, "id" | "title" | "archived">[]): string => {
+  const norm = (t: string) => t.trim().toLowerCase();
+  const taken = new Set(chats.filter((c) => c.id !== chat.id && !c.archived).map((c) => norm(c.title || "")));
+  const title = chat.title || "";
+  if (!taken.has(norm(title))) return title;
+  const base = title.trim().replace(/\s*\(\d+\)$/, "") || title.trim();
+  for (let n = 2; ; n++) {
+    const next = `${base} (${n})`;
+    if (!taken.has(norm(next))) return next;
+  }
+};
+
 // Where the unread messages start in an open chat, for the "3 unread
 // messages" line other chat apps show: the first reply that came in after
 // you last read the chat (`since`) and before you opened it (`until`), so

@@ -27,7 +27,7 @@ import { useColorTheme } from "../../hooks/useColorTheme";
 import { stripLeakedBase64 } from "../../features/ai/utils/apiUtils";
 import { isNsfwCharacter } from "../../features/character/contentRating";
 import { hasUnseenStatus } from "../../features/character/statusUpdates";
-import { lastPreview, splitArchived, unreadCount } from "../../features/chat/chatList";
+import { lastPreview, restoredChatTitle, splitArchived, unreadCount } from "../../features/chat/chatList";
 import { TAB_BAR_HEIGHT, usePhoneShell } from "../../hooks/usePhoneShell";
 import { MdOutlineAddComment, MdOutlineDonutLarge, MdOutlineStarBorder, MdMoreHoriz } from "react-icons/md";
 import { sectionOf } from "./NavRail";
@@ -199,9 +199,13 @@ const Sidebar = () => {
   const handleToggleMute = useCallback((chatId: number, muted: boolean) => {
     dispatch(updateChatOptions({ chatId, patch: { muted: !muted || undefined } }));
   }, [dispatch]);
+  // Unarchiving takes a free name if a chat in this world's list has taken
+  // its own meanwhile (restoredChatTitle).
   const handleToggleArchive = useCallback((chatId: number, archived: boolean) => {
-    dispatch(updateChatOptions({ chatId, patch: { archived: !archived || undefined } }));
-  }, [dispatch]);
+    const chat = chats.find((c) => c.id === chatId);
+    const title = archived && chat ? restoredChatTitle(chat, chats) : undefined;
+    dispatch(updateChatOptions({ chatId, patch: { archived: !archived || undefined, ...(title && title !== chat?.title ? { title } : {}) } }));
+  }, [dispatch, chats]);
   const [showArchived, setShowArchived] = useState(false);
 
   const handleCharacterClick = useCallback(async (characterId: number, characterName: string) => {

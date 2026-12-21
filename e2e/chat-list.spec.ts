@@ -80,3 +80,37 @@ test("a text they sent first shows as unread until the chat is opened", async ({
   await showList(page);
   await expect(kai.getByLabel("1 unread")).toHaveCount(0);
 });
+
+test("an unarchived chat whose name is taken comes back under a free one", async ({ page }) => {
+  // An older chat with Aria, archived, named like the one in the list.
+  await page.goto("./");
+  await page.evaluate(async () => {
+    const db: IDBDatabase = await new Promise((resolve, reject) => {
+      const req = indexedDB.open("ChatAppDB");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const store = db.transaction("chats", "readwrite").objectStore("chats");
+      const get = store.get(1);
+      get.onsuccess = () => {
+        const put = store.put({ ...get.result, id: 3, archived: true, content: get.result.content.slice(0, 2) });
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      get.onerror = () => reject(get.error);
+    });
+    db.close();
+  });
+  await openChat(page, 2);
+  await showList(page);
+  await sidebar(page).getByRole("button", { name: "Archived, 1 chat" }).click();
+  await pick(page, ariaRow(page), "Aria", "Unarchive chat");
+  await expect(sidebar(page).getByRole("button", { name: /^Archived/ })).toHaveCount(0);
+  await expect(row(page, "Aria (2)")).toHaveCount(1);
+  await expect(ariaRow(page)).toHaveCount(2);
+  // Kept after a reload: the new name is saved with the chat.
+  await page.reload();
+  await showList(page);
+  await expect(row(page, "Aria (2)")).toHaveCount(1);
+});

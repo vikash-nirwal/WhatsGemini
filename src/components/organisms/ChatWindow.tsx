@@ -335,12 +335,28 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
   const contentRef = useRef<HTMLDivElement>(null);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
 
+  // Only a scroll that moved up through the same content counts as the user
+  // leaving the bottom. A freshly opened chat keeps growing as pictures load
+  // and as the smooth scroll to the end passes through, and those scroll
+  // events used to mark the list "scrolled up", which stopped the resize
+  // observer below from following it and left the chat short of its end.
+  const lastScrollRef = useRef({ top: 0, height: 0 });
   const handleScroll = useCallback(() => {
-    if (scrollContainerRef.current) {
-      const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-      setIsScrolledUp(scrollHeight - scrollTop - clientHeight > 100);
-    }
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const last = lastScrollRef.current;
+    lastScrollRef.current = { top: scrollTop, height: scrollHeight };
+    if (scrollHeight - scrollTop - clientHeight <= 100) setIsScrolledUp(false);
+    else if (scrollTop < last.top && scrollHeight === last.height) setIsScrolledUp(true);
   }, []);
+  // The list stays mounted when you open another chat, so reading history in
+  // one mustn't leave the next opening short of its newest message.
+  useEffect(() => {
+    lastScrollRef.current = { top: 0, height: 0 };
+    isScrolledUpRef.current = false;
+    setIsScrolledUp(false);
+  }, [chatId]);
 
   // scrollTop isn't re-clamped when the container shrinks (mobile keyboard
   // opening, browser chrome show/hide, orientation change) - it silently
@@ -544,12 +560,12 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
 
   useEffect(() => {
     if (!isScrolledUp) {
-      // Determine if we should smooth scroll or jump instantly
-      // Jump instantly if loading a new chat (length jumps significantly or goes from 0 to N)
-      const diff = Math.abs(messages.length - prevMessagesLengthRef.current);
-      const isInstant = prevMessagesLengthRef.current === 0 || diff > 1;
+      // Smooth only for one new message; anything else (opening a chat, a
+      // re-render with the same messages) jumps, so no slow scroll is still
+      // on its way when the pictures above it finish loading.
+      const isNewMessage = prevMessagesLengthRef.current > 0 && messages.length === prevMessagesLengthRef.current + 1;
 
-      scrollToEnd(isInstant ? "auto" : "smooth");
+      scrollToEnd(isNewMessage ? "smooth" : "auto");
     }
     prevMessagesLengthRef.current = messages.length;
   }, [messages, aiLoading, isScrolledUp, streaming, scrollToEnd]);
@@ -1262,7 +1278,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
             )}
             {arcSuggestion && !aiLoading && onAcceptArc && onDismissArc && (
               <section aria-label="Character growth" className={cn(terminal ? "mb-6 mx-auto max-w-xl px-4 py-3 font-sans text-sm border border-border" : "my-4 mx-auto max-w-xl px-4 py-3 font-sans text-sm rounded-card bg-raised ring-1 ring-inset ring-border shadow-bubble")}>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-subtle mb-1">{characterName || "They"} has changed?</div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-subtle mb-1">{character?.name || characterName || "They"} has changed?</div>
                 <p className="text-foreground">{arcSuggestion}</p>
                 <div className="mt-2 flex gap-2">
                   <Button type="button" size="sm" onClick={onAcceptArc}>Keep this</Button>
