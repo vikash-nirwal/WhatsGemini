@@ -58,3 +58,50 @@ test("a selfie the character says is a back mirror selfie is drawn as one", asyn
   expect(writer).not.toContain("is taking at arm's length");
   expect(writer).toContain("The picture asked for is taken like this: in a mirror, back mirror selfie.");
 });
+
+// 18+ pictures lost the angle most (2026-12-22): the explicit tags crowded
+// it out, and rewording for the 18+ model (Z-Image here, after SDXL tags)
+// dropped it. Both the writer and the reword leave it out below, and the
+// prompt ComfyUI gets still has it.
+test.describe("18+", () => {
+  test.use({
+    localStorageOverrides: {
+      image_provider: "comfyui",
+      comfyui_settings: JSON.stringify({ referenceTemplateId: "sdxl-faceid", textTemplateId: "sdxl-txt2img", adultTextTemplateId: "z-image-turbo-txt2img" }),
+      blur_nsfw: "false",
+    },
+  });
+
+  test("a back mirror selfie keeps its angle through the explicit prompt and the 18+ rewording", async ({ page, mockAI }) => {
+    const comfy = await mockComfyUI(page);
+    await openChat(page);
+    await page.evaluate(async () => {
+      const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
+      const tx = db.transaction("characters", "readwrite");
+      const store = tx.objectStore("characters");
+      const aria: any = await new Promise((resolve) => { const r = store.get(1); r.onsuccess = () => resolve(r.result); });
+      store.put({ ...aria, contentRating: "nsfw", adultsConfirmed: true });
+      await new Promise<void>((resolve) => { tx.oncomplete = () => resolve(); });
+      db.close();
+    });
+    await page.reload();
+    await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
+
+    mockAI.replyOnce(
+      "SCENE:\nThe woman naked in the bathroom.\n\nREPLY:\nJust for you. [Image Context: bathroom]",
+      "1girl, nude, bathroom, steam\n[Rating: explicit]",
+      "A naked woman in a steamy bathroom."
+    );
+    const before = mockAI.requests.length;
+    await sendMessage(page, "/image send me a back mirror selfie");
+    const row = messageRow(page, "Just for you.");
+    await expect(row.getByRole("img", { name: "Generated" }).or(row.getByRole("button", { name: "Tap to show" }))).toBeVisible({ timeout: 20_000 });
+    await waitForReplyDone(page);
+
+    const sent = JSON.stringify(comfy.requests.filter((r) => r.path === "/prompt")[0].body);
+    expect(sent).toContain("ModelSamplingAuraFlow");
+    expect(sent).toContain("A mirror selfie, the phone held up in the reflection. Seen from behind, the back to the camera. A naked woman in a steamy bathroom.");
+    // The rewording was asked to put the framing first.
+    expect(mockAI.requests.slice(before).map((r) => JSON.stringify(r.messages)).join("\n")).toContain("Nudity never changes how the picture is taken.");
+  });
+});

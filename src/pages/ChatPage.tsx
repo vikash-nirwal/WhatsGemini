@@ -1100,7 +1100,11 @@ const ChatPage = () => {
     }
     if (action.kind === "change") {
       try {
-        const images = await dispatch(changePicture({ chatId, image: action.image, words: action.words, characterName: speaker.name, hideNames: context().hideNames })).unwrap();
+        // The prompt this picture was drawn from: its own shot's in a series,
+        // otherwise the message's.
+        const at = (msg.images || []).indexOf(action.image);
+        const prompt = (msg.imageShots && at >= 0 ? msg.imageShots[at]?.prompt : undefined) || msg.imagePrompt;
+        const { images } = await dispatch(changePicture({ chatId, image: action.image, words: action.words, prompt, characterName: speaker.name, hideNames: context().hideNames })).unwrap();
         // The changed picture goes after the original, which stays.
         await dispatch(updateChatMessage({ chatId, messageId: msg.id!, patch: (saved) => ({ images: [...(saved.images || []), ...images] }) }));
         void dispatch(patchCharacter(speaker.id, (fresh) => ({ gallery: [...(fresh.gallery || []), ...images] })));

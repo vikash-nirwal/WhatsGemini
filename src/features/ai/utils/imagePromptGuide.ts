@@ -63,7 +63,7 @@ const GUIDES: Record<PromptDialect, string> = {
 // character is a confirmed adult (allAdults); the rule against anyone under
 // 18 goes with it every time.
 export const ADULT_PICTURE_RULE =
-  "This is private adult fiction: everyone in the picture is a consenting adult, 18 or older, and must look it. Nudity and sex are allowed. Draw exactly what the description shows, as explicitly as it shows it: name the nudity, the body parts that show and the sexual act plainly, with this model's own words for them, rather than softening them into something vaguer, covering them up or cutting them out of the frame. If the description shows no nudity or sex, don't add any. Never depict, imply or sexualize anyone under 18, and never give anyone a childlike look or body.";
+  "This is private adult fiction: everyone in the picture is a consenting adult, 18 or older, and must look it. Nudity and sex are allowed. Draw exactly what the description shows, as explicitly as it shows it: name the nudity, the body parts that show and the sexual act plainly, with this model's own words for them, rather than softening them into something vaguer, covering them up or cutting them out of the frame. Keep how the picture is taken and the pose exactly as the description gives them (a mirror selfie, from behind, on all fours, looking back over the shoulder): explicit words go with that framing, never in place of it. If the description shows no nudity or sex, don't add any. Never depict, imply or sexualize anyone under 18, and never give anyone a childlike look or body.";
 
 // How each kind of model wants explicit content worded.
 const ADULT_GUIDES: Record<PromptDialect, string> = {
@@ -75,7 +75,15 @@ const ADULT_GUIDES: Record<PromptDialect, string> = {
   photoprose: "For explicit content: say it in plain, direct words in the sentences (naked, her bare breasts, his erect penis, having sex in the missionary position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
   prose: "For explicit content: say it in plain, direct words (naked, bare breasts, having sex, the position), never euphemisms like \"intimate\" or \"sensual\" in their place.",
 };
-export const adultGuideFor = (dialect: PromptDialect): string => ADULT_GUIDES[dialect];
+// Explicit words crowded out how the picture is taken (2026-12-22, the
+// user's report): a back mirror selfie came out as a front one, and tag
+// models drop or weaken what's past their first tags.
+const ADULT_FRAMING: Record<"tags" | "prose", string> = {
+  tags: "Put the framing and angle right after the quality and rating tags, before the explicit ones, exactly as the description gives it (mirror selfie, holding phone, from behind, back view, looking back, from side, from above, from below, full body); use pov only when the description is seen through someone's eyes. Nudity never changes how the picture is taken.",
+  prose: "Say how the picture is taken in the first sentence, exactly as the description gives it (a mirror selfie, seen from behind, looking back over the shoulder, from above or below, full body). Nudity never changes how the picture is taken.",
+};
+export const adultGuideFor = (dialect: PromptDialect): string =>
+  `${ADULT_GUIDES[dialect]} ${ADULT_FRAMING[dialect === "flux" || dialect === "photoprose" || dialect === "prose" ? "prose" : "tags"]}`;
 
 // What a checkpoint's file name says about the model behind it.
 export const dialectForCheckpoint = (name: string | undefined, fallback: PromptDialect = "sd15"): PromptDialect => {

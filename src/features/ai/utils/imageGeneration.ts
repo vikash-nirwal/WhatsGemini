@@ -102,7 +102,7 @@ export const withoutPictureWarnings = (text: string): string =>
 // rule from its system prompt, but still described sex scenes in soft focus,
 // and the prompt writer can only draw what the scene says.
 export const ADULT_SCENE_NOTE =
-  " This is an adult chat: if the moment is nude or sexual, say plainly what is showing and what is happening (bare body parts, the act, the position) instead of softening it or cutting away; if it isn't, don't make it so.";
+  " This is an adult chat: if the moment is nude or sexual, say plainly what is showing and what is happening (bare body parts, the act, the position) instead of softening it or cutting away, and keep how the picture is taken just as the conversation asks for it (a mirror selfie, from behind, the pose); if it isn't, don't make it so.";
 
 // Step 1 of an image request: the text model writes the picture's prompt and
 // the character's reply. Two calls, because one call doing both did neither

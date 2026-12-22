@@ -29,11 +29,18 @@ export interface MockComfyOptions {
   pendingPolls?: number;
   // Node classes /object_info/{class} knows; anything else comes back {}.
   knownNodes?: Record<string, unknown>;
+  // The pictures /view returns, in order (base64 PNGs); the last repeats.
+  views?: string[];
 }
+
+// One opaque 64x64 PNG, for a picture bigger than PNG_BASE64.
+export const PNG64_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAIklEQVR4nO3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAA8G4wQAABiwCo9wAAAABJRU5ErkJggg==";
 
 export const PROMPT_ID = "e2e-prompt-1";
 
 export const mockComfyUI = async (page: Page, options: MockComfyOptions = {}) => {
+  let viewCount = 0;
   const requests: ComfyRequest[] = [];
   let polls = 0;
   const cors: Record<string, string> = options.noCors
@@ -88,7 +95,9 @@ export const mockComfyUI = async (page: Page, options: MockComfyOptions = {}) =>
       });
     }
     if (url.pathname === "/view") {
-      return route.fulfill({ status: 200, contentType: "image/png", headers: cors, body: Buffer.from(PNG_BASE64, "base64") });
+      const views = options.views || [PNG_BASE64];
+      const picture = views[Math.min(viewCount++, views.length - 1)];
+      return route.fulfill({ status: 200, contentType: "image/png", headers: cors, body: Buffer.from(picture, "base64") });
     }
     if (url.pathname === "/system_stats") {
       return json(route, {

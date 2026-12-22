@@ -46,3 +46,45 @@ export const FOLLOW_ASKED_FRAMING =
 // may only see a summary of the moment.
 export const askedFramingLine = (framing: AskedFraming): string =>
   framing.angles.length ? `The picture asked for is taken like this: ${framing.angles.join(", ")}. Keep that framing exactly.` : "";
+
+// The angles a final prompt must keep, as tags for tag-based models (SD,
+// Pony, Illustrious) and as a sentence for the rest (2026-12-22: in 18+
+// pictures the explicit tags crowded the framing out, or the rewording for
+// the 18+ model dropped it, and tag models draw the front of a person by
+// default). `asked` finds it in the words; `kept` finds it in a prompt.
+interface FramingNeed {
+  asked: RegExp;
+  kept: RegExp;
+  tags: string;
+  prose: string;
+}
+const NEEDS: FramingNeed[] = [
+  { asked: /\bmirror\b/i, kept: /\bmirror\b/i, tags: "mirror selfie, holding phone, reflection", prose: "A mirror selfie, the phone held up in the reflection." },
+  {
+    asked: /\b(?:back|rear)\s+(?:mirror\s+)?(?:selfie|shot|view|pic(?:ture)?|photo)\b|\bfrom\s+(?:behind|the\s+back)\b|\b(?:back|bum|butt|ass)\s+to\s+the\s+(?:camera|mirror)\b|\b(?:facing|turned)\s+away\b|\bshowing\s+(?:off\s+)?(?:her|his|their|my)\s+back\b/i,
+    kept: /\bfrom\s+behind\b|\bback\s+view\b|\bfrom\s+the\s+back\b|\b(?:back|bum|butt|ass)\s+to\s+the\b|\bfacing\s+away\b/i,
+    tags: "from behind, back view",
+    prose: "Seen from behind, the back to the camera.",
+  },
+  { asked: /\bover\s+(?:her|his|their|my|the)\s+shoulder\b|\blooking\s+back\b/i, kept: /\bover\s+(?:her|his|their|the)\s+shoulder\b|\blooking\s+back\b/i, tags: "looking back, looking over shoulder", prose: "Looking back over the shoulder." },
+  { asked: /\b(?:side|profile)\s+(?:view|shot)\b|\bfrom\s+the\s+side\b/i, kept: /\bfrom\s+(?:the\s+)?side\b|\b(?:side|profile)\s+view\b|\bin\s+profile\b/i, tags: "from side", prose: "Seen from the side." },
+  { asked: /\bfrom\s+above\b|\bhigh[- ]angle\b/i, kept: /\bfrom\s+above\b|\bhigh[- ]angle\b/i, tags: "from above", prose: "Seen from above." },
+  { asked: /\bfrom\s+below\b|\blow[- ]angle\b/i, kept: /\bfrom\s+below\b|\blow[- ]angle\b/i, tags: "from below", prose: "Seen from below." },
+  { asked: /\b(?:full[- ]body|head[- ]to[- ]toe)\b/i, kept: /\bfull[- ]body\b|\bhead[- ]to[- ]toe\b/i, tags: "full body", prose: "Full body, head to toe." },
+];
+
+// Tags that lead a prompt and should stay first (quality, rating, nsfw).
+const LEADING_TAG = /^(?:score_\w+|rating_\w+|source_\w+|masterpiece|best quality|high quality|highres|absurdres|very aesthetic|nsfw|explicit|\(.*\)|[\w ]*quality[\w ]*)$/i;
+
+// The framing the words asked for, put into the prompt when it's missing:
+// right after the leading quality and rating tags for tag models, where the
+// model weighs it, or as a first sentence otherwise.
+export const keepAskedFraming = (prompt: string, words: string | undefined, tags: boolean): string => {
+  const missing = NEEDS.filter((n) => n.asked.test(words || "") && !n.kept.test(prompt));
+  if (!missing.length || !prompt.trim()) return prompt;
+  if (!tags) return `${missing.map((n) => n.prose).join(" ")} ${prompt.trim()}`;
+  const parts = prompt.split(",").map((p) => p.trim()).filter(Boolean);
+  let lead = 0;
+  while (lead < parts.length && LEADING_TAG.test(parts[lead])) lead++;
+  return [...parts.slice(0, lead), ...missing.map((n) => n.tags), ...parts.slice(lead)].join(", ");
+};

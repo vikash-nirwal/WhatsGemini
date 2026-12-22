@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, openChat, sendMessage, waitForReplyDone, messageRow } from "./fixtures";
-import { mockComfyUI } from "./comfyui";
+import { mockComfyUI, PNG_BASE64, PNG64_BASE64 } from "./comfyui";
 
 // A ComfyUI picture's tools (2026-12-19): from its full view you can change
 // it with words, use it as the character's face for face swaps, or say what
@@ -50,12 +50,39 @@ test("Change with words redraws the picture with the edit workflow and adds it a
   const tools = page.locator("[data-slot=picture-tools]");
   await tools.getByRole("button", { name: "Change with words" }).click();
   await tools.getByLabel("What to change").fill("make it night");
+  // The picture's own prompt is rewritten with the change first (2026-12-22).
+  mockAI.replyOnce("PROMPT:\nA woman at the beach at night, under the moon.");
+  const before = mockAI.requests.length;
   await tools.getByRole("button", { name: "Change", exact: true }).click();
   await expect(bubble.getByRole("img", { name: "Generated" })).toHaveCount(2, { timeout: 30_000 });
+  const rewrite = JSON.stringify(mockAI.requests.slice(before));
+  expect(rewrite).toContain("The prompt the picture was drawn from");
+  expect(rewrite).toContain("1girl, beach, sunset");
+  expect(rewrite).toContain("The change asked for: make it night");
   const last = comfy.requests.filter((r) => r.path === "/prompt").pop()!.body;
   const nodes = Object.values(last.prompt) as any[];
   expect(nodes.find((n) => n.class_type === "UNETLoader")?.inputs.unet_name).toBe("flux-2-klein-4b-fp8.safetensors");
-  expect(JSON.stringify(last.prompt)).toContain("Edit image 1: make it night.");
+  expect(JSON.stringify(last.prompt)).toContain("Edit image 1: make it night. The picture after the change: A woman at the beach at night, under the moon.");
+});
+
+// A change drawn smaller than the picture it changes is upscaled
+// (2026-12-22, changed pictures came back soft).
+test("a change smaller than the original is upscaled with your workflow's upscale model", async ({ page, mockAI }) => {
+  const upscaler = { id: "custom:up", name: "With upscale", mappings: [], workflow: { "1": { class_type: "UpscaleModelLoader", inputs: { model_name: "4x-UltraSharp.pth" } } } };
+  await page.addInitScript((w) => localStorage.setItem("comfyui_custom_workflows", JSON.stringify([w])), upscaler);
+  const comfy = await mockComfyUI(page, { views: [PNG64_BASE64, PNG_BASE64] });
+  await openChat(page);
+  const bubble = await drawOne(page, mockAI);
+  await bubble.getByRole("img", { name: "Generated" }).click();
+  const tools = page.locator("[data-slot=picture-tools]");
+  await tools.getByRole("button", { name: "Change with words" }).click();
+  await tools.getByLabel("What to change").fill("make it night");
+  mockAI.replyOnce("PROMPT:\nA woman at the beach at night.");
+  await tools.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(bubble.getByRole("img", { name: "Generated" })).toHaveCount(2, { timeout: 30_000 });
+  const last = comfy.requests.filter((r) => r.path === "/prompt").pop()!.body;
+  expect(JSON.stringify(last.prompt)).toContain('"model_name":"4x-UltraSharp.pth"');
+  expect(JSON.stringify(last.prompt)).toContain("ImageUpscaleWithModel");
 });
 
 test("Bad picture counts the reasons for the workflow, and the next prompt gets the advice", async ({ page, mockAI }) => {

@@ -1,5 +1,6 @@
 import { tagPurpose } from "./spending/tokenUsage";
-import { framingFromWords } from "./ai/utils/pictureFraming";
+import { framingFromWords, keepAskedFraming } from "./ai/utils/pictureFraming";
+import { imageContextOf } from "./ai/utils/sceneBrief";
 import { hinglishNote, needsRomanRetry, romanRetryNote } from "./chat/hinglish";
 import { repliesGoCheap } from "./spending/spending";
 import type { HelperJob } from "./settingsSlice";
@@ -25,6 +26,8 @@ import { composeFromSceneBrief, composeImagePrompt, deriveImagePrompt, generateI
 import { ImagePromptTarget, resolveImagePromptTarget, TargetInput } from "./ai/utils/imagePromptGuide";
 import { startImageProgress } from "./ai/imageProgress";
 import { comfyuiAdapter } from "./ai/providers/comfyuiAdapter";
+import { imageDimensions } from "./ai/comfyui/imageSize";
+import { changePromptRequest, editInstruction, parseChangedPrompt } from "./ai/utils/pictureChange";
 import { pictureCheckFailure, pictureCheckPrompt, pictureRedrawnNote } from "./ai/comfyui/pictureCheck";
 import type { ComfyDrawRequest } from "./ai/providers/types";
 import { kindLookup, nameLabels, withoutNames } from "./ai/utils/hideNames";
@@ -137,7 +140,9 @@ const promptForWorkflow = async (
   const writer = await pictureWriterFor(settings);
   // Only the 18+ workflow gets here, and it only runs for an all-adult chat.
   const out = await rewordForTarget(writer.adapter, writer.config, writer.model, { prompt, from, to, safetySettings: settings.safetySettings, signal, adult: true });
-  return { ...out, providerId: writer.providerId, model: writer.model };
+  // Rewording for the 18+ model dropped the angle at times (2026-12-22):
+  // whatever framing the prompt had, it keeps.
+  return { ...out, prompt: keepAskedFraming(out.prompt, prompt, to.tags), providerId: writer.providerId, model: writer.model };
 };
 
 // Whether the prompt writer is asked to rate the picture at all: only when
@@ -474,10 +479,17 @@ export const generateAIResponse = createAsyncThunk(
       const shots = deferImage && !isVideoRequest ? shotsFor(imageProviderId, pictureShots) : 1;
       // A motion sequence (#297) is a series whose shots are frames of one move.
       const motion = shots > 1 && pictureMotion?.trim() ? pictureMotion.trim() : undefined;
+      // The words that say how the picture is taken: your message, then what
+      // the reply says the picture shows, once there is a reply.
+      let framingWords = prompt;
 
       // What a written picture prompt becomes: a video, a picture drawn now,
       // or one drawn after the reply shows. Returns what to add to the reply.
-      const usePicturePrompt = async (derivation: { derivedImagePrompt: string; derivedParams: SDImageParams; labels?: Record<string, string>; refused?: boolean; rating?: SceneRating; shots?: ImageShot[] }): Promise<string> => {
+      const usePicturePrompt = async (written: { derivedImagePrompt: string; derivedParams: SDImageParams; labels?: Record<string, string>; refused?: boolean; rating?: SceneRating; shots?: ImageShot[] }): Promise<string> => {
+        // The angle asked for stays in the prompt even when the writer left
+        // it out (pictureFraming.ts), most often in 18+ pictures.
+        const keep = (text: string) => keepAskedFraming(text, framingWords, pictureTarget.tags);
+        const derivation = written.refused ? written : { ...written, derivedImagePrompt: keep(written.derivedImagePrompt), shots: written.shots?.map((shot) => ({ ...shot, prompt: keep(shot.prompt) })) };
         // A redraw keeps the rating its prompt was written with.
         const pictureRating = derivation.rating ?? (existingImagePrompt ? existingImageRating : undefined);
         if (derivation.refused) {
@@ -525,6 +537,7 @@ export const generateAIResponse = createAsyncThunk(
         );
         trackUsage(derivation.usage, chatProviderId, selectedModel);
         response = derivation.derivedSummary;
+        framingWords = `${prompt} ${imageContextOf(derivation.derivedSummary) || ""}`;
         response += await usePicturePrompt(derivation);
       } else {
         // Throttled so a fast stream doesn't dispatch (and re-render, and
@@ -747,6 +760,7 @@ export const generateAIResponse = createAsyncThunk(
         ? { text: tagged.text, picture: { kind: "selfie" as const, what: "" } }
         : tagged;
       let replyText = sent.picture ? `${sent.text}${sent.picture.what ? `\n[Image Context: ${sent.picture.what}]` : ""}` : sent.text;
+      framingWords = `${prompt} ${sent.picture?.what || ""} ${imageContextOf(replyText) || ""}`;
       let pictureKind: PictureKind | undefined;
       // The picture's prompt from a brief of this one scene, on the picture
       // prompt model, or the chat model when none is chosen.
@@ -1006,22 +1020,57 @@ export const drawImage = createAsyncThunk(
 // picture as your words say. Names in them are hidden like any prompt's.
 export const changePicture = createAsyncThunk(
   "ai/changePicture",
-  async ({ chatId, image, words, characterName, hideNames }: { chatId: number; image: string; words: string; characterName?: string; hideNames?: string[] }, { getState, signal }) => {
+  async ({ chatId, image, words, prompt, characterName, hideNames }: { chatId: number; image: string; words: string; prompt?: string; characterName?: string; hideNames?: string[] }, { getState, signal }) => {
     const settings = (getState() as RootState).settings;
     const end = startImageProgress(chatId);
     try {
+      // The picture's own prompt, rewritten with the change first
+      // (pictureChange.ts). If that fails the edit still runs on your words.
+      let changedPrompt: string | undefined;
+      if (prompt?.trim()) {
+        try {
+          const writer = await resolvePictureWriter(settings);
+          tagPurpose("picture-change");
+          const reply = await writer.adapter.generateChat({ model: writer.model, history: [], prompt: changePromptRequest(prompt, words), signal }, writer.config);
+          changedPrompt = parseChangedPrompt(reply.text);
+        } catch (err) {
+          if (signal.aborted) throw err;
+        }
+      }
       const result = await generateImage(
-        "comfyui", { apiKey: null }, false, "", words.trim(), {}, undefined, characterName, imageSafetyFor(settings.safetySettings), signal,
+        "comfyui", { apiKey: null }, false, "", editInstruction(words, changedPrompt), {}, undefined, characterName, imageSafetyFor(settings.safetySettings), signal,
         undefined, undefined, undefined, undefined, undefined, undefined, { comfy: { edit: { image } } }, hideNames
       );
       if (!result.images.length) throw new Error((result.warning || "").replace(/^\s*\[Warning: |\.?\]\s*$/g, "") || "ComfyUI returned no picture.");
-      await extractAndSaveBase64ImagesLocally("", result.images);
-      return result.images;
+      const images = await sharpAsOriginal(image, result.images, signal);
+      await extractAndSaveBase64ImagesLocally("", images);
+      return { images, prompt: changedPrompt };
     } finally {
       end();
     }
   }
 );
+
+// Changed pictures came back soft (2026-12-22, the user's report): the edit
+// model draws at about a megapixel with no upscale, while the picture it
+// changes was usually upscaled by its own workflow. When the change is
+// smaller than the original it goes through the same upscale as a draft's
+// Upscale; if that can't run, the change is kept as drawn.
+const sharpAsOriginal = async (original: string, changed: string[], signal: AbortSignal): Promise<string[]> => {
+  const [before] = await appendCharacterImages([original]);
+  const wide = (data?: string) => (data ? imageDimensions(data)?.width ?? 0 : 0);
+  const originalWidth = wide(before?.data);
+  return Promise.all(changed.map(async (img) => {
+    try {
+      const [after] = await appendCharacterImages([img]);
+      if (!after || wide(after.data) >= originalWidth * 0.9) return img;
+      return await comfyuiAdapter.upscale(after, signal);
+    } catch (err) {
+      if (signal.aborted) throw err;
+      return img;
+    }
+  }));
+};
 
 // A draft from a series, upscaled on its own (comfyui/workflowEdits.ts).
 export const upscalePicture = createAsyncThunk(
