@@ -176,6 +176,15 @@ describe("a series of shots", () => {
     expect(buildImagePromptRequest({ target: sdxl, scene: "A cat." })).not.toContain("SHOT 1:");
   });
 
+  it("asks for a motion sequence's frames as steps of one move, the camera held still (#297)", () => {
+    const request = buildImagePromptRequest({ target: sdxl, scene: "She sits on the sofa.", shots: 4, motion: "she stands up and blows a kiss toward the camera" });
+    expect(request).toContain("a motion sequence: 4 frames of one continuous move");
+    expect(request).toContain("The move: she stands up and blows a kiss toward the camera.");
+    expect(request).toContain("The camera does not move");
+    expect(request).not.toContain("a series of 4 shots");
+    expect(request).toMatch(/SHOT 4:\n<the prompt>/);
+  });
+
   it("puts one PARAMS object after every shot for SD WebUI", () => {
     const request = buildImagePromptRequest({ target: resolveImagePromptTarget({ providerId: "sdwebui" }), scene: "A cat.", shots: 2 });
     expect(request).toContain("SHOT 2:\n<the prompt>\nPARAMS:\n<one JSON object for every shot");

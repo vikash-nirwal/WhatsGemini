@@ -1,4 +1,5 @@
 import { tagPurpose } from "./spending/tokenUsage";
+import { framingFromWords } from "./ai/utils/pictureFraming";
 import { hinglishNote, needsRomanRetry, romanRetryNote } from "./chat/hinglish";
 import { repliesGoCheap } from "./spending/spending";
 import type { HelperJob } from "./settingsSlice";
@@ -94,6 +95,8 @@ export interface PendingImage {
   rating?: SceneRating;
   // A series of shots of the scene (2026-12-17), the first being `prompt`.
   shots?: ImageShot[];
+  // The shots are frames of one move (#297), drawn to hold steadier.
+  motion?: boolean;
 }
 
 // ComfyUI's 18+ workflow for one picture (comfyui/sceneRating.ts), or
@@ -300,7 +303,7 @@ const HISTORY_CUT_STEP = 12;
 
 export const generateAIResponse = createAsyncThunk(
   "ai/generateResponse",
-  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, toolsOff, hinglish, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], toolsOff?: Character["toolsOff"], hinglish?: boolean, appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
+  async ({ prompt, history = [], systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId, characterName, artStyle, isImageRequest = false, isVideoRequest = false, isCharacterInitiated = false, isAutoSelfie = false, existingImagePrompt, existingImageParams, customEmotions, otherRoomCharacters, protectedCount, modelOverride, toolsOff, hinglish, appearanceLocks, localImageSettings, promptImages, keepChoices, hideNames, userName, deferImage = false, sceneStateNow, sendPicture = false, existingImageRating, pictureWorkflow, pictureShots, pictureMotion, existingImageShots, stop }: { stop?: AbortSignal; pictureShots?: number; pictureMotion?: string; existingImageShots?: ImageShot[]; prompt: string; deferImage?: boolean; sceneStateNow?: SceneState; sendPicture?: boolean; existingImageRating?: SceneRating; pictureWorkflow?: PictureWorkflowChoice; history?: ChatMessage[], systemInstruction?: string, postHistoryNote?: string, streamKey?: string, characterImages?: string[], adultImages?: boolean, imagePresetId?: string, characterName?: string, artStyle?: ArtStyle, isImageRequest?: boolean, isVideoRequest?: boolean, isCharacterInitiated?: boolean, isAutoSelfie?: boolean, existingImagePrompt?: string, existingImageParams?: SDImageParams, customEmotions?: string[], otherRoomCharacters?: RoomReferenceCharacter[], protectedCount?: number, modelOverride?: Character["modelOverride"], toolsOff?: Character["toolsOff"], hinglish?: boolean, appearanceLocks?: AppearanceLock[], localImageSettings?: LocalImageSettings, promptImages?: string[], keepChoices?: boolean, hideNames?: string[], userName?: string }, { getState, dispatch, rejectWithValue, signal: thunkSignal }) => {
     // Stop (2026-12-17): the caller's own signal, apart from the thunk's.
     // Aborting the thunk rejects it at once and loses what had streamed;
     // a Stop after text has arrived keeps that text as the reply instead.
@@ -462,10 +465,15 @@ export const generateAIResponse = createAsyncThunk(
       // only the reply, and the picture's prompt is written from a short
       // brief of the scene. A redraw keeps its saved prompt either way.
       const pictureWriter = (isImageRequest || isVideoRequest) && !existingImagePrompt ? await resolvePicturePromptCall(settings) : undefined;
-      const selfiePicture = Boolean(isAutoSelfie || /\bselfies?\b/i.test(prompt));
+      // "Selfie" in your words is a selfie, but a mirror selfie is a photo of
+      // them in a mirror (pictureFraming.ts).
+      const askedFraming = framingFromWords(prompt);
+      const selfiePicture = Boolean(isAutoSelfie || askedFraming.kind === "selfie");
       // A series only where it's drawn after the reply (deferImage): that's
       // where the shots are drawn one by one.
       const shots = deferImage && !isVideoRequest ? shotsFor(imageProviderId, pictureShots) : 1;
+      // A motion sequence (#297) is a series whose shots are frames of one move.
+      const motion = shots > 1 && pictureMotion?.trim() ? pictureMotion.trim() : undefined;
 
       // What a written picture prompt becomes: a video, a picture drawn now,
       // or one drawn after the reply shows. Returns what to add to the reply.
@@ -489,7 +497,7 @@ export const generateAIResponse = createAsyncThunk(
         finalDerivedImageParams = derivation.derivedParams;
         if (deferImage) {
           // The reply shows now; the picture is drawn after (drawImage).
-          pendingImage = { prompt: derivation.derivedImagePrompt, params: derivation.derivedParams, labels: derivation.labels, rating: pictureRating, shots: derivation.shots };
+          pendingImage = { prompt: derivation.derivedImagePrompt, params: derivation.derivedParams, labels: derivation.labels, rating: pictureRating, shots: derivation.shots, motion: motion && derivation.shots ? true : undefined };
           return "";
         }
         const workflow = workflowFor(imageProviderId, { choice: pictureWorkflow, adults: adultImages, rating: pictureRating, prompt: derivation.derivedImagePrompt });
@@ -513,7 +521,7 @@ export const generateAIResponse = createAsyncThunk(
           imageSettings.imageGenPrompt, pictureTarget,
           existingImagePrompt, existingImageParams, signal, isCharacterInitiated, isAutoSelfie, artStyle, ownLocks,
           promptPeople, undefined, !isVideoRequest && ratingWanted(imageProviderId, adultImages),
-          { adult: Boolean(adultImages), shots, existingShots: deferImage ? existingImageShots : undefined }
+          { adult: Boolean(adultImages), shots, existingShots: deferImage ? existingImageShots : undefined, motion }
         );
         trackUsage(derivation.usage, chatProviderId, selectedModel);
         response = derivation.derivedSummary;
@@ -744,7 +752,9 @@ export const generateAIResponse = createAsyncThunk(
       // prompt model, or the chat model when none is chosen.
       const briefWriter = pictureWriter || (sent.picture ? { adapter: chatAdapter, config: chatConfig, model: selectedModel, providerId: chatProviderId } : undefined);
       if (briefWriter && characterName && (pictureWriter || sent.picture)) {
-        pictureKind = sent.picture?.kind ?? (selfiePicture ? "selfie" : "pov");
+        // What the character says the picture shows beats the tag's kind: a
+        // "selfie - back mirror selfie" is drawn in the mirror.
+        pictureKind = framingFromWords(sent.picture?.what).kind ?? sent.picture?.kind ?? askedFraming.kind ?? (selfiePicture ? "selfie" : "pov");
         const character = state.character.characters.find((c) => c.name.trim() === characterName.trim());
         const brief = buildSceneBrief({
           name: characterName,
@@ -761,6 +771,7 @@ export const generateAIResponse = createAsyncThunk(
           emotion,
           adult: adultImages,
           shots,
+          motion,
         });
         const written = await composeFromSceneBrief(briefWriter.adapter, briefWriter.config, briefWriter.model, {
           brief, target: pictureTarget, imageGenPrompt: imageSettings.imageGenPrompt, artStyle, appearanceLocks: ownLocks, people: promptPeople,
@@ -768,6 +779,7 @@ export const generateAIResponse = createAsyncThunk(
           askRating: !isVideoRequest && ratingWanted(imageProviderId, adultImages),
           adult: adultImages,
           shots,
+          motion,
         });
         trackUsage(written.usage, briefWriter.providerId, briefWriter.model);
         replyText += await usePicturePrompt(written);

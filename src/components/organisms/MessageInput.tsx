@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo, lazy, Suspense } from "react";
 import { avatarOf } from "../../features/character/profileChanges";
-import { FaCrown, FaPaperPlane, FaStop, FaCog, FaImage, FaVideo, FaTimes, FaMask, FaUserFriends, FaCommentSlash, FaPlus, FaMagic, FaMicrophone, FaMicrophoneAlt, FaPaperclip, FaBolt } from "react-icons/fa";
+import { FaCrown, FaPaperPlane, FaStop, FaCog, FaImage, FaVideo, FaTimes, FaMask, FaUserFriends, FaCommentSlash, FaPlus, FaMagic, FaMicrophone, FaMicrophoneAlt, FaPaperclip, FaBolt, FaForward, FaImages, FaRunning } from "react-icons/fa";
 import { cn } from "../../utils/cn";
 import { Button } from "src/components/atoms/button";
 import { CharacterAvatar } from "src/components/molecules/CharacterAvatar";
@@ -10,6 +10,8 @@ import { estimateTokens } from "../../features/ai/utils/tokenEstimator";
 import { VIDEO_PROVIDERS } from "../../features/ai/providers/registry";
 import { getProviderApiKey, getWanBaseUrl } from "../../features/ai/utils/settings";
 import { Character } from "../../types";
+import { PICTURE_COUNTS, SendPictureOptions } from "../../features/ai/utils/pictureSeries";
+import type { MotionChoice } from "./MotionDialog";
 import { matchSlashCommands, parseSlashCommand } from "../../features/chat/slashCommands";
 import { isRecognitionSupported, RecognitionSession, startRecognition } from "../../features/voice/recognition";
 import { formatDuration, stopSpeaking } from "../../features/voice/speech";
@@ -18,6 +20,8 @@ import { MAX_PHOTOS, readPhoto } from "../../features/chat/photoAttachments";
 // Deferred to its own chunk - only fetched once the user actually opens the
 // image settings modal, instead of loading with the rest of the chat page.
 const ImageSettingsModal = lazy(() => import("./ImageSettingsModal"));
+// Loaded when opened, like the settings: the dialog brings Radix in.
+const MotionDialog = lazy(() => import("./MotionDialog").then((m) => ({ default: m.MotionDialog })));
 
 interface MessageInputProps {
   // "Write my reply" (#15): asks the AI for a draft of your next message and
@@ -26,6 +30,11 @@ interface MessageInputProps {
   // "Send a follow-up now", here as well as in the chat's menu (the user's
   // ask, 2026-10-30): it's what you reach for while typing, or instead of it.
   onFollowup?: { label: string; run: () => void };
+  // Pass time (#298): opens the chat's time skip dialog, as the ⋮ menu does.
+  onPassTime?: () => void;
+  // Pictures this turn (#296): offered only where a series can be drawn,
+  // on ComfyUI or SD WebUI (shotsFor).
+  pictureCounts?: boolean;
   // Replaces the usual "Message ..." placeholder (co-writing mode, #68).
   placeholderText?: string;
   // Text pushed into the box from outside (a tapped reply suggestion); a new
@@ -41,7 +50,7 @@ interface MessageInputProps {
   // @mention/round-robin pick.
   // `isVoiceNote` marks a message recorded with hold-to-talk (#44);
   // `viewOnce`, photos that open only once (#248).
-  onSend: (text: string, isImageRequest?: boolean, isVideoRequest?: boolean, isImpersonated?: boolean, forcedSpeakerId?: number, silentSend?: boolean, isVoiceNote?: boolean, photos?: string[], isGod?: boolean, viewOnce?: boolean) => void;
+  onSend: (text: string, isImageRequest?: boolean, isVideoRequest?: boolean, isImpersonated?: boolean, forcedSpeakerId?: number, silentSend?: boolean, isVoiceNote?: boolean, photos?: string[], isGod?: boolean, viewOnce?: boolean, pictures?: SendPictureOptions) => void;
   disabled?: boolean;
   onStop?: () => void;
   // Fires while the user is actively typing a non-empty draft - lets a
@@ -174,6 +183,8 @@ const MessageInput: React.FC<MessageInputProps> = ({
   onForceReply,
   onDraftReply,
   onFollowup,
+  onPassTime,
+  pictureCounts,
   draftInjection,
   replyPreview,
   onCancelReply,
@@ -183,6 +194,19 @@ const MessageInput: React.FC<MessageInputProps> = ({
   const terminal = is("terminal");
   const [text, setText] = useState("");
   const [isImageRequest, setIsImageRequest] = useState(false);
+  // How many pictures the next reply draws (#296), with the image request;
+  // null is the usual one. Gone when the request is turned off or sent.
+  const [pictureCount, setPictureCount] = useState<number | null>(null);
+  // A motion sequence for the next reply (#297): the move and its frames,
+  // also with the image request, and gone with it.
+  const [motion, setMotion] = useState<MotionChoice | null>(null);
+  const [motionOpen, setMotionOpen] = useState(false);
+  useEffect(() => {
+    if (isImageRequest) return;
+    setPictureCount(null);
+    setMotion(null);
+  }, [isImageRequest]);
+  const picturesToSend: SendPictureOptions | undefined = !isImageRequest ? undefined : motion ? { shots: motion.frames, motion: motion.action } : pictureCount ? { shots: pictureCount } : undefined;
   const [isVideoRequest, setIsVideoRequest] = useState(false);
   // Wan is the only video provider today (hardcoded in aiSlice.ts) and needs
   // its own API key + workspace endpoint beyond whatever's already set up for
@@ -380,7 +404,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
     }
     setSlashError(null);
 
-    onSend(trimmedText, isImageRequest, isVideoRequest, isImpersonated, selectedSpeakerId ?? undefined, isSilentSend, false, photos.length > 0 ? photos : undefined, isGod, photos.length > 0 && photosViewOnce);
+    onSend(trimmedText, isImageRequest, isVideoRequest, isImpersonated, selectedSpeakerId ?? undefined, isSilentSend, false, photos.length > 0 ? photos : undefined, isGod, photos.length > 0 && photosViewOnce, picturesToSend);
     setText("");
     setPhotos([]);
     setPhotosViewOnce(false);
@@ -391,7 +415,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
     setIsSilentSend(false);
     setSelectedSpeakerId(null);
     setMention(null);
-  }, [text, photos, photosViewOnce, isImageRequest, isVideoRequest, isImpersonated, isSilentSend, selectedSpeakerId, onSend, disabled, isGod]);
+  }, [text, photos, photosViewOnce, isImageRequest, picturesToSend, isVideoRequest, isImpersonated, isSilentSend, selectedSpeakerId, onSend, disabled, isGod]);
 
   // ---- Voice (#12, #44) ----
   // Dictation types what you say into the box; holding the record button
@@ -658,6 +682,48 @@ const MessageInput: React.FC<MessageInputProps> = ({
 
   // The composer's tools, described once and rendered two ways: inline icon
   // buttons from sm up, and a labeled "+" menu on phones.
+  // The picture count's row at the end of the "+" menu (#296). Picking a
+  // number asks for a picture with the message; Auto leaves it as it was.
+  const pictureCountRow = (terminalStyle: boolean) =>
+    pictureCounts ? (
+      <div role="group" aria-label="Pictures with the reply" className={cn("flex flex-col gap-1.5", terminalStyle ? "border-t border-border px-2.5 pb-1.5 pt-2" : "mt-1 border-t border-border px-3 pb-1.5 pt-2.5")}>
+        <span className={cn(terminalStyle ? "text-[11px] lowercase text-subtle" : "flex items-center gap-2 text-[12.5px] text-muted-foreground")}>
+          {!terminalStyle && <FaImages size={13} />}Pictures with the reply
+        </span>
+        <div className="flex flex-wrap gap-1">
+          {PICTURE_COUNTS.map((n) => {
+            const on = n === null ? !pictureCount && !motion : pictureCount === n && isImageRequest && !motion;
+            return (
+              <button
+                key={n ?? "auto"}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                aria-label={n === null ? "Usual number of pictures" : n === 1 ? "1 picture" : `${n} pictures`}
+                disabled={disabled}
+                onClick={() => {
+                  setPictureCount(n);
+                  setMotion(null);
+                  if (n !== null) {
+                    setIsImageRequest(true);
+                    setIsVideoRequest(false);
+                  }
+                  setToolsOpen(false);
+                }}
+                className={cn(
+                  "min-w-8 px-2 py-1 text-[12.5px] disabled:opacity-50",
+                  terminalStyle ? "lowercase" : "rounded-lg",
+                  on ? (terminalStyle ? "bg-primary text-primary-foreground" : "bg-primary/[0.14] text-primary-text font-semibold") : "text-foreground hover:bg-raised"
+                )}
+              >
+                {n === null ? "Auto" : n}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
+
   const composerTools: {
     key: string;
     icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -718,6 +784,18 @@ const MessageInput: React.FC<MessageInputProps> = ({
       ariaLabel: onFollowup.label, active: false, toggle: false, disabled,
       onClick: onFollowup.run,
       activeClass: "", activeButtonClass: "",
+    }] : []),
+    ...(onPassTime ? [{
+      key: "passtime", icon: FaForward, label: "Pass time", title: "Skip ahead in the story: an hour, until tomorrow, or your own",
+      ariaLabel: "Pass time", active: false, toggle: false, disabled,
+      onClick: onPassTime,
+      activeClass: "", activeButtonClass: "",
+    }] : []),
+    ...(pictureCounts ? [{
+      key: "motion", icon: FaRunning, label: motion ? "Change the motion" : "Motion", title: "A move drawn as frames with the reply, like stills from a short video",
+      ariaLabel: "Motion", active: Boolean(motion), toggle: true, disabled,
+      onClick: () => setMotionOpen(true),
+      activeClass: "bg-primary/[0.12] text-primary", activeButtonClass: "bg-primary/[0.14] text-primary hover:bg-primary/[0.2]",
     }] : []),
     ...(recognitionSupported ? [{
       key: "dictate", icon: FaMicrophoneAlt, label: dictating ? "Stop dictating" : "Dictate", title: "Dictate: speak and your words appear in the box",
@@ -882,12 +960,28 @@ const MessageInput: React.FC<MessageInputProps> = ({
         </div>
       )}
 
-      {isImageRequest && terminal && terminalBanner("image generation on - a picture will be created alongside the reply.", () => setIsImageRequest(false), "Turn off image generation")}
+      {motionOpen && (
+        <Suspense fallback={null}>
+          <MotionDialog
+            open={motionOpen}
+            onOpenChange={setMotionOpen}
+            current={motion}
+            onPick={(picked) => {
+              setMotion(picked);
+              setPictureCount(null);
+              setIsImageRequest(true);
+              setIsVideoRequest(false);
+              setMotionOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
+      {isImageRequest && terminal && terminalBanner(motion ? `motion on - ${motion.frames} frames with the reply: ${motion.action}` : pictureCount && pictureCount > 1 ? `image generation on - ${pictureCount} pictures will be created alongside the reply.` : "image generation on - a picture will be created alongside the reply.", () => setIsImageRequest(false), "Turn off image generation")}
       {isImageRequest && !terminal && (
         <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-raised ring-1 ring-inset ring-primary/40 shadow-bubble">
           <span className="text-primary flex-shrink-0 flex"><FaImage size={13} /></span>
           <span className="flex-1 text-[12.5px] text-foreground font-medium">
-            Image generation on — a picture will be created alongside the reply.
+            {motion ? `Motion on — ${motion.frames} frames with the reply: ${motion.action}` : pictureCount && pictureCount > 1 ? `Image generation on — ${pictureCount} pictures will be created alongside the reply.` : "Image generation on — a picture will be created alongside the reply."}
           </span>
           <Button
             onClick={() => setIsImageRequest(false)}
@@ -1154,6 +1248,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
                     {tool.toggle && tool.active && <span className="font-bold">[on]</span>}
                   </button>
                 ))}
+                {pictureCountRow(true)}
               </div>
             )}
           </div>
@@ -1291,6 +1386,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
                   {tool.toggle && tool.active && <span className="text-[11px] font-semibold">On</span>}
                 </button>
               ))}
+              {pictureCountRow(false)}
             </div>
           )}
         </div>

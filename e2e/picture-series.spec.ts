@@ -97,3 +97,74 @@ test("the editor sets shots per picture when pictures are drawn locally", async 
   await page.keyboard.press("ArrowRight");
   await expect(block.getByTestId("pictures-shots")).toHaveText("3 shots");
 });
+
+// #296: the composer's "+" menu picks how many pictures the next reply
+// draws, for that turn only.
+test("the + menu's picture count draws that many shots for the next reply only", async ({ page, mockAI }) => {
+  const comfy = await mockComfyUI(page);
+  await openChat(page);
+  await page.getByRole("button", { name: "Composer options" }).click();
+  await page.getByRole("group", { name: "Pictures with the reply" }).getByRole("menuitemradio", { name: "3 pictures" }).click();
+  await expect(page.getByText(/3 pictures will be created alongside the reply/)).toBeVisible();
+
+  mockAI.replyOnce(
+    "SCENE:\nA woman at a mirror, getting ready for a party.\n\nREPLY:\nAlmost ready! [Image Context: getting ready]",
+    "SHOT 1:\n1girl, mirror, red dress, brushing hair\nSHOT 2:\n1girl, mirror, red dress, putting on lipstick\nSHOT 3:\n1girl, doorway, red dress, coat, smiling"
+  );
+  const before = mockAI.requests.length;
+  await sendMessage(page, "show me you getting ready");
+  await expect(messageRow(page, "Almost ready!").getByRole("img", { name: "Generated" })).toHaveCount(3, { timeout: 30_000 });
+  await waitForReplyDone(page);
+  expect(mockAI.requests.slice(before)[1].prompt).toContain("a series of 3 shots of the same scene");
+  expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(3);
+
+  // Gone after sending: the image request and the count both.
+  await expect(page.getByText(/Image generation on/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Composer options" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Usual number of pictures" })).toHaveAttribute("aria-checked", "true");
+});
+
+test.describe("on a paid image provider", () => {
+  test.use({ localStorageOverrides: { image_provider: "gemini" } });
+  test("the + menu has no picture count", async ({ page }) => {
+    await openChat(page);
+    await page.getByRole("button", { name: "Composer options" }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Request an image with this message" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Pictures with the reply" })).toHaveCount(0);
+  });
+});
+
+// #297: Motion in the "+" menu draws the next reply's picture as frames of
+// one move, each frame from the one before at a lower denoise.
+test("Motion draws the reply's picture as frames of one move", async ({ page, mockAI }) => {
+  const comfy = await mockComfyUI(page);
+  await openChat(page);
+  await page.getByRole("button", { name: "Composer options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Motion" }).click();
+  const dialog = page.getByRole("dialog", { name: "Motion" });
+  await dialog.getByLabel("What happens").fill("she stands up and blows a kiss toward the camera");
+  await dialog.getByRole("radio", { name: "4" }).click();
+  await dialog.getByRole("button", { name: "Draw 4 frames with the reply" }).click();
+  await expect(page.getByText("Motion on — 4 frames with the reply: she stands up and blows a kiss toward the camera")).toBeVisible();
+
+  mockAI.replyOnce(
+    "SCENE:\nA woman seated on a sofa, about to stand.\n\nREPLY:\nFor you! [Image Context: a kiss]",
+    "SHOT 1:\n1girl, sofa, seated\nSHOT 2:\n1girl, sofa, half risen\nSHOT 3:\n1girl, standing, hand at lips\nSHOT 4:\n1girl, standing, arm extended, kiss"
+  );
+  const before = mockAI.requests.length;
+  await sendMessage(page, "surprise me");
+  await expect(messageRow(page, "For you!").getByRole("img", { name: "Generated" })).toHaveCount(4, { timeout: 30_000 });
+  await waitForReplyDone(page);
+
+  const [scene, writer] = mockAI.requests.slice(before);
+  expect(JSON.stringify(scene.messages)).toContain("motion sequence of 4 frames");
+  expect(writer.prompt).toContain("a motion sequence: 4 frames of one continuous move");
+  const queued = comfy.requests.filter((r) => r.path === "/prompt").map((r) => r.body.prompt);
+  expect(queued).toHaveLength(4);
+  // Frames 2-4 start from the frame before, changed less than a series.
+  const starts = queued.map((p) => Object.values(p as Record<string, any>).find((n) => n?._meta?.title === "Start from (previous shot)"));
+  expect(starts[0]).toBeUndefined();
+  expect(starts.slice(1).every(Boolean)).toBe(true);
+  expect(JSON.stringify(queued[1])).toContain('"denoise":0.55');
+  await expect(page.getByText(/Motion on/)).toHaveCount(0);
+});

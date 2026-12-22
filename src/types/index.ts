@@ -101,6 +101,8 @@ export interface Message {
   // every shot's prompt and rating, the first being imagePrompt's. A redraw
   // draws them all again; images holds one picture per shot.
   imageShots?: ImageShot[];
+  // The shots are frames of one move (#297, a motion sequence), redrawn as one.
+  imageMotion?: boolean;
   // Which of images are ComfyUI drafts, drawn without their upscale
   // (2026-12-19), by position; each can be upscaled from the full view.
   draftShots?: number[];

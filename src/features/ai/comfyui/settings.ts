@@ -89,6 +89,10 @@ export const draftSeriesOn = (s: ComfyUISettings): boolean => s.draftSeries !== 
 // How much of a series shot is redrawn over the shot before it: enough for a
 // new pose and expression, little enough that the room and clothes hold.
 export const SERIES_DENOISE = 0.65;
+// A motion sequence's frame (#297) changes less: only the pose moves, a
+// small step each frame, and the face, clothes and room must not drift.
+// Not yet tuned on a real ComfyUI.
+export const MOTION_DENOISE = 0.55;
 
 // The workflow pictures are changed with: the one picked, while it still
 // takes a photo, or else the bundled FLUX.2 Klein.

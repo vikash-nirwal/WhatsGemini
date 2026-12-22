@@ -19,7 +19,7 @@ import { withoutPictureWarnings } from "../features/ai/utils/imageGeneration";
 import ImageProgressBar from "src/components/molecules/ImageProgressBar";
 import CompressionNote from "src/components/molecules/CompressionNote";
 import type { PictureWorkflowChoice } from "../features/ai/comfyui/sceneRating";
-import { draftSeriesOn, loadComfySettings, seriesFromPreviousOn, SERIES_DENOISE, templateForCharacter } from "../features/ai/comfyui/settings";
+import { draftSeriesOn, loadComfySettings, seriesFromPreviousOn, SERIES_DENOISE, MOTION_DENOISE, templateForCharacter } from "../features/ai/comfyui/settings";
 import { recordBadPicture } from "../features/ai/comfyui/pictureFeedback";
 import { presetById } from "../features/ai/imagePresets";
 import type { PictureAction } from "../components/organisms/PictureTools";
@@ -51,6 +51,7 @@ import StoryScriptDialog from "../components/organisms/StoryScriptDialog";
 import { AlbumDialog } from "../components/organisms/AlbumDialog";
 import { ScenarioCardsDialog, TimeSkipDialog } from "../components/organisms/ScenarioCardsDialog";
 import { buildOpeningDirective, buildTimeSkipPrompt, parseTimeSkip, ScenarioCard } from "../features/chat/scenarioCards";
+import { LOCAL_IMAGE_PROVIDERS, SendPictureOptions } from "../features/ai/utils/pictureSeries";
 import { occasionPhotoDirective, photoForOccasion } from "../features/character/album";
 import { buildDraftReplyPrompt, cleanDraftReply, NARRATIVE_CONTEXT_MESSAGES, SURPRISE_DIRECTIVE } from "../features/ai/utils/narrativeTools";
 import { parseSize, autoCoverCropToBlob, savePortraitBlob, removeChromaKeyBackground, blobToDataUrl, dataUrlToBlob } from "../features/ai/utils/portraitUtils";
@@ -1027,12 +1028,15 @@ const ChatPage = () => {
     // ignores what its workflow can't do.
     const comfySettings = loadComfySettings();
     const series = shots.length > 1;
+    // A motion sequence (#297) always starts each frame from the one before,
+    // and changes it less than a series, so the person and place hold.
+    const motion = series && Boolean(pending.motion);
     for (let i = 0; i < shots.length; i++) {
       const shot = shots[i];
       const previous = drawn[drawn.length - 1];
       const comfy: ComfyDrawRequest = {
         ...(series && draftSeriesOn(comfySettings) ? { draft: true } : {}),
-        ...(i > 0 && previous && seriesFromPreviousOn(comfySettings) ? { startFrom: { image: previous, denoise: SERIES_DENOISE } } : {}),
+        ...(i > 0 && previous && (motion || seriesFromPreviousOn(comfySettings)) ? { startFrom: { image: previous, denoise: motion ? MOTION_DENOISE : SERIES_DENOISE } } : {}),
         ...(speaker.faceImages?.length ? { faces: speaker.faceImages } : {}),
       };
       const result = await dispatch(drawImage({
@@ -1054,6 +1058,7 @@ const ChatPage = () => {
         imagePrompt: pending.prompt,
         imageParams: pending.params,
         imageShots: shots.length > 1 ? shots : undefined,
+        imageMotion: motion || undefined,
         imageRefused: drawn.length ? undefined : saved.imageRefused,
         txt: `${withoutPictureWarnings(saved.txt || "")}${result.warning || ""}`,
         pictureRating: shot.rating,
@@ -1129,7 +1134,7 @@ const ChatPage = () => {
     const template = templateForCharacter(loadComfySettings(), Boolean(ctx.characterImages?.length), speaker.localImageSettings?.referenceMode, undefined, msg.pictureWorkflow === "adult");
     recordBadPicture(template.id, action.reasons, action.note);
     if (action.redraw && msg.imagePrompt) {
-      void drawPictureFor(chatId, msg.id!, { prompt: msg.imagePrompt, params: msg.imageParams || {}, rating: msg.pictureRating, shots: msg.imageShots }, speaker, ctx, msg.pictureWorkflow);
+      void drawPictureFor(chatId, msg.id!, { prompt: msg.imagePrompt, params: msg.imageParams || {}, rating: msg.pictureRating, shots: msg.imageShots, motion: msg.imageMotion }, speaker, ctx, msg.pictureWorkflow);
     } else {
       toast.success(`Noted for "${template.label}": its next prompts get advice from it`);
     }
@@ -1828,7 +1833,7 @@ const ChatPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldAutoReplies, autoReplySettings.enabled, autoReplySettings.minDelaySeconds, autoReplySettings.maxDelaySeconds, autoReplySettings.maxFollowups, autoReplySettings.followupCount, chatIdNum, characterData, currentChat?.content, aiLoading, lastTypingActivityAt]);
 
-  const handleSend = async (rawText: string, requestedImage?: boolean, isVideoRequest?: boolean, isImpersonated?: boolean, forcedSpeakerId?: number, silentSend?: boolean, isVoiceNote?: boolean, photos?: string[], isGod?: boolean, viewOnce?: boolean) => {
+  const handleSend = async (rawText: string, requestedImage?: boolean, isVideoRequest?: boolean, isImpersonated?: boolean, forcedSpeakerId?: number, silentSend?: boolean, isVoiceNote?: boolean, photos?: string[], isGod?: boolean, viewOnce?: boolean, pictures?: SendPictureOptions) => {
     // A photo can go on its own, without words (#48).
     if ((!rawText.trim() && !photos?.length) || !chatIdNum) return;
     if (isGod) {
@@ -1862,6 +1867,10 @@ const ChatPage = () => {
       isImageRequest = isImageRequest || command.isImageRequest;
       imageShots = command.shots;
     }
+    // The "+" menu's picture count for this turn (#296) wins over "/image N".
+    if (isImageRequest && pictures?.shots) imageShots = pictures.shots;
+    // A motion sequence (#297): those shots are frames of this move.
+    const pictureMotion = isImageRequest && pictures?.motion?.trim() ? pictures.motion.trim() : undefined;
 
     try {
       if (isImpersonated) {
@@ -1982,7 +1991,7 @@ const ChatPage = () => {
       const sendVoiceNote = rollReplyVoiceNote(speaker, Boolean(isImageRequest || isVideoRequest));
       // Matches the "(voice note)" mark buildChatHistory puts on the same
       // message, so it's recognized as the prompt and not sent twice.
-      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(text), appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
+      aiPromiseRef.current = dispatch(generateAIResponse({ stop: newStop(), userName: activePersona?.name, prompt: promptTextFor({ role: YOU, txt: text, isVoiceNote, replyTo, quotedStatus }), history, systemInstruction, postHistoryNote, streamKey, characterImages, adultImages, imagePresetId: speaker?.imagePresetId, characterName, artStyle: speaker?.artStyle, isImageRequest, isVideoRequest, sendPicture, pictureShots: isImageRequest ? imageShots : sendPicture ? picturesFor(speaker).shots : undefined, pictureMotion, customEmotions: speaker.emotionPortraits?.customEmotions, otherRoomCharacters: otherParticipantImages, protectedCount, modelOverride: speaker.modelOverride, toolsOff: toolsOffFor(speaker), hinglish: hinglishNow(text), appearanceLocks, hideNames, localImageSettings: speaker.localImageSettings, promptImages: photos, deferImage: true, sceneStateNow: currentChat?.sceneState }));
       const aiResponse = await aiPromiseRef.current;
       setRecordingVoiceNote(false);
       aiPromiseRef.current = null;
@@ -3369,6 +3378,8 @@ const ChatPage = () => {
           mutedParticipantIds={currentChat?.mutedParticipantIds}
           onForceReply={handleForceReply}
           onDraftReply={characterData ? handleDraftReply : undefined}
+          onPassTime={messages.length > 0 && !aiLoading ? () => setTimeSkipOpen(true) : undefined}
+          pictureCounts={LOCAL_IMAGE_PROVIDERS.includes(presetById(characterData?.imagePresetId)?.provider ?? appImageProvider)}
           onFollowup={messages.length > 0 ? { label: isRoom ? "Next bot sends a follow-up" : `${characterData?.name || "They"} sends a follow-up`, run: handleManualFollowup } : undefined}
           draftInjection={draftInjection}
         />

@@ -53,3 +53,11 @@ test("Pass time is at the top of the chat menu too", async ({ page }) => {
   await headerAction(page, "Pass time");
   await expect(page.getByRole("dialog", { name: "Pass the time" })).toBeVisible();
 });
+
+// #298: the composer's "+" menu opens the same dialog as the ⋮ menu.
+test("Pass time is in the composer's + menu too", async ({ page }) => {
+  await openChat(page);
+  await page.getByRole("button", { name: "Composer options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Pass time" }).click();
+  await expect(page.getByRole("dialog", { name: "Pass the time" })).toBeVisible();
+});

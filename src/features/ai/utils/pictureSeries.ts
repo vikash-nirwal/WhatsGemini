@@ -9,3 +9,18 @@ import { MAX_SHOTS } from "../../../types";
 export const LOCAL_IMAGE_PROVIDERS = ["comfyui", "sdwebui"];
 export const shotsFor = (imageProviderId: string, requested?: number): number =>
   LOCAL_IMAGE_PROVIDERS.includes(imageProviderId) && requested && requested > 1 ? Math.min(Math.round(requested), MAX_SHOTS) : 1;
+
+// Pictures this turn (#296): the counts the composer's "+" menu offers for
+// the next reply, null being the usual number. Sent with the message as
+// SendPictureOptions, they win over `Character.pictures.shots` and
+// "/image N" for that one turn.
+export const PICTURE_COUNTS: (number | null)[] = [null, 1, 2, 3, 4, 6, 8, 10].filter((n) => n === null || n <= MAX_SHOTS);
+export interface SendPictureOptions {
+  shots?: number;
+  // A motion sequence (#297): what the move is; `shots` is its frames.
+  motion?: string;
+}
+
+// Motion sequences (#297): how many frames the "+" menu's Motion offers.
+export const MOTION_FRAMES = [4, 5, 6, 8, 10].filter((n) => n <= MAX_SHOTS);
+export const DEFAULT_MOTION_FRAMES = 6;

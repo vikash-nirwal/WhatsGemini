@@ -1,6 +1,6 @@
 # Kindred roadmap
 
-What's left to build. What's built is mapped in [PROGRESS.md](PROGRESS.md); the details are in the git history. Item numbers never change; new ideas take the next free number (next: #283).
+What's left to build. What's built is mapped in [PROGRESS.md](PROGRESS.md); the details are in the git history. Item numbers never change; new ideas take the next free number (next: #299).
 
 Sizes: **S** = an hour or two, **M** = about a day, **L** = several days.
 
@@ -26,6 +26,10 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 **Phase 7: safety and privacy** is built (2026-12-17; see PROGRESS.md). #290 (encryption at rest) was dropped by the user.
 
 **Phase 8: everyday polish** is built (2026-12-17; see PROGRESS.md), but for what #275 still lists.
+
+## Pictures and time from the + menu
+
+- #296–#298 are built (2026-12-22; see PROGRESS.md). Left: tune `MOTION_DENOISE` (0.55) on the user's ComfyUI, and whether a redraw from "Regenerate" keeps a motion's steadier drawing (the picture redraw does).
 
 ## Next: 18+ stories, more
 

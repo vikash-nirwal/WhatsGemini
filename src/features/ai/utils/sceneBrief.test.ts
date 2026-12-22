@@ -10,6 +10,12 @@ describe("buildSceneBrief", () => {
     expect(brief).not.toContain(`line ${9 - BRIEF_RECENT_LINES}`);
   });
 
+  it("asks how a motion sequence's move goes, rather than how a series unfolds (#297)", () => {
+    const brief = buildSceneBrief({ name: "Aria", recent: [], reply: "Here you go", shots: 6, motion: "she stands up and blows a kiss" });
+    expect(brief).toContain("a motion sequence of 6 frames, a split second apart, of one move: she stands up and blows a kiss");
+    expect(brief).not.toContain("a series of 6 shots");
+  });
+
   it("gives the look, place, time and outfit, and the picture's own context", () => {
     const brief = buildSceneBrief({
       name: "Aria",
@@ -20,7 +26,10 @@ describe("buildSceneBrief", () => {
       reply: "Look at this view! [Image Context: Aria on the beach at sunset, waving]",
       selfie: false,
     });
-    expect(brief).toContain("How Aria looks: long red hair, green eyes");
+    expect(brief).toContain("How Aria usually looks: long red hair, green eyes");
+    // Background, not orders (2026-12-22): the chat decides this picture.
+    expect(brief).toContain("Last noted in the scene (the chat may have moved on since):");
+    expect(brief).toContain("Where they say something different from the usual look or the last noted scene, follow the chat.");
     expect(brief).toContain("Where: the beach");
     expect(brief).toContain("When: sunset");
     expect(brief).toContain("Aria is wearing: a yellow sundress");

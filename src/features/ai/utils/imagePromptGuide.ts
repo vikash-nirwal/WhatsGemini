@@ -249,6 +249,7 @@ export const buildImagePromptRequest = ({
   extra,
   adult = false,
   shots = 1,
+  motion,
 }: {
   target: ImagePromptTarget;
   scene: string;
@@ -260,6 +261,8 @@ export const buildImagePromptRequest = ({
   adult?: boolean;
   // A series of this many shots of the scene (seriesRule).
   shots?: number;
+  // A move shown in those shots as frames (motionRule, #297).
+  motion?: string;
 }): string =>
   [
     `You write prompts for an image generator: ${t.engine}.`,
@@ -272,8 +275,8 @@ export const buildImagePromptRequest = ({
     // Rules every model benefits from (2026-10-27): image models draw what's
     // visible and don't know the characters, so story, names and feelings
     // that can't be seen only add noise.
-    "Make it work: one clear moment, the main subject first. Only what can be seen - leave out dialogue, thoughts, backstory and anything that happened before or after. Describe people by how they look (the model doesn't know them). Call each person what the description calls them ('the woman', 'the man', 'the first woman') and never give anyone a name. Keep every given look (hair, eyes, clothes) exactly. Say the framing (selfie at arm's length, close-up, full body, wide shot) and where the light comes from. Text in the picture only if the scene needs it, in quotes.",
-    shots > 1 ? seriesRule(shots) : "",
+    "Make it work: one clear moment, the main subject first. Only what can be seen - leave out dialogue, thoughts, backstory and anything that happened before or after. Describe people by how they look (the model doesn't know them). Call each person what the description calls them ('the woman', 'the man', 'the first woman') and never give anyone a name. Keep every given look (face, hair, eyes, body) exactly, and the clothes the description says they wear in this moment. Say the framing (selfie at arm's length, mirror selfie, from behind, close-up, full body, wide shot), keeping any framing the description gives, and where the light comes from. Text in the picture only if the scene needs it, in quotes.",
+    shots > 1 ? (motion ? motionRule(shots, motion) : seriesRule(shots)) : "",
     shots > 1
       ? `Reply in exactly this format, with nothing else:\n${Array.from({ length: shots }, (_, i) => `SHOT ${i + 1}:\n<the prompt>`).join("\n")}${t.wantsParams ? `\nPARAMS:\n<one JSON object for every shot, with ${t.paramsGuide}>` : ""}`
       : t.wantsParams
@@ -289,6 +292,13 @@ export const buildImagePromptRequest = ({
 // stand alone, since the image model sees one at a time.
 export const seriesRule = (shots: number): string =>
   `This is a series of ${shots} shots of the same scene, drawn one after another like frames of a film a few moments apart. Shot 1 is the moment as described; each later shot moves it on a little, the way the moment would naturally unfold: the action, pose, expression or camera angle change. The people, how they look, what they wear (unless the scene changes it), the place and the light stay the same in every shot. Write each shot's prompt complete on its own, in the same wording for everything that stays the same: the image model sees one prompt at a time and remembers nothing.`;
+
+// A motion sequence (#297, the user's ask: a move like standing up and
+// blowing a kiss, shown in frames like a video). Unlike a series, the frames
+// are a split second apart and only the pose moves: anything else changing
+// between them breaks the illusion, so the rule says what has to hold.
+export const motionRule = (frames: number, motion: string): string =>
+  `This is a motion sequence: ${frames} frames of one continuous move, drawn one after another like frames of a short video a split second apart. The move: ${motion.trim()}. Frame 1 is the start of the move and frame ${frames} its end; the frames between split it into even steps, each a small change of pose and expression from the one before. The camera does not move: the same framing, angle and distance in every frame. The person, how they look, what they wear, the place, the background and the light stay exactly the same; only the body's position and the expression change. Write each frame's prompt complete on its own, in the same wording for everything that stays the same, and say precisely where the body is at that step (for example: seated, half risen, standing, hand at the lips, arm extended): the image model sees one prompt at a time and remembers nothing.`;
 
 // The shots back out of a series reply, with each one's rating when asked,
 // and the one PARAMS object for them all. A reply without SHOT labels is

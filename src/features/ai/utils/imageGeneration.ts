@@ -1,4 +1,5 @@
 import { tagPurpose } from "../../spending/tokenUsage";
+import { askedFramingLine, FOLLOW_ASKED_FRAMING, framingFromWords } from "./pictureFraming";
 import { nameLabels, namesIn, PersonKind, withoutNames } from "./hideNames";
 import { AISafetySettings, SDImageParams, ArtStyle, ImageShot, LocalImageSettings, PictureKind } from "../../../types";
 import { appendCharacterImages } from "./imageProcessing";
@@ -141,13 +142,13 @@ export const deriveImagePrompt = async (
   people?: PromptPeople,
   // A selfie the character takes, when the user asked for one or it's an
   // auto-selfie; every other picture is seen through the user's eyes.
-  selfie = isAutoSelfie || /\bselfies?\b/i.test(prompt),
+  selfie = isAutoSelfie || framingFromWords(prompt).kind === "selfie",
   // Ask the prompt writer to rate the picture (sceneRating.ts).
   askRating = false,
   // An 18+ chat: the picture may be as explicit as the scene
   // (ADULT_PICTURE_RULE); a series of shots (seriesRule), and a redraw's
   // saved shots.
-  { adult = false, shots = 1, existingShots }: { adult?: boolean; shots?: number; existingShots?: ImageShot[] } = {}
+  { adult = false, shots = 1, existingShots, motion }: { adult?: boolean; shots?: number; existingShots?: ImageShot[]; motion?: string } = {}
 ): Promise<ImageDerivationResult> => {
   const lockStyle = target.tags ? "tags" : "sentences";
   // A refusal saved as an earlier picture's prompt isn't redrawn either.
@@ -193,16 +194,21 @@ export const deriveImagePrompt = async (
   const selfieStyleHint = isAutoSelfie
     ? " It's a casual selfie you took yourself (close or medium shot, arm's length), but the pose, expression, outfit, setting and mood are yours to choose for the moment."
     : "";
-  const whoAndWhere = selfie
+  // A mirror selfie asked for in words is a photo of you in a mirror, not a
+  // selfie at arm's length (pictureFraming.ts), and an angle asked for wins.
+  const asked = framingFromWords(prompt);
+  const whoAndWhere = (asked.kind === "photo" && !isAutoSelfie
+    ? " The picture shows only you: no one else from this conversation or story is in it, not even in the background. It's a photo of yourself that you take and send: a mirror shot, one a friend took or on a timer, whichever the conversation asks for."
+    : selfie
     ? " The picture shows only you: no one else from this conversation or story is in it, not even in the background. It's a selfie you took yourself, at arm's length."
-    : " The picture shows only you: no one else from this conversation or story is in it, not even in the background. It's seen through the user's own eyes, from where they are with you (first-person point of view): you as they see you right now, not a selfie, and the user isn't in it.";
+    : " The picture shows only you: no one else from this conversation or story is in it, not even in the background. It's seen through the user's own eyes, from where they are with you (first-person point of view): you as they see you right now, not a selfie, and the user isn't in it.") + ` ${FOLLOW_ASKED_FRAMING}${asked.angles.length ? ` ${askedFramingLine(asked)}` : ""}`;
 
   const scenePrompt = `${requestContext}
 
 Answer in two sections, like this:
 
 SCENE:
-<What the picture shows, in plain sentences: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}${adult ? ADULT_SCENE_NOTE : ""}${shots > 1 ? seriesSceneNote(shots) : ""}>
+<What the picture shows, in plain sentences, following what the conversation has said about this moment (what you wear now, where you are, what you're doing, how the picture is taken) rather than your usual look or a stock pose: who is in it and exactly how they look right now (face, hair, build, outfit), what they're doing and their expression, where it is, the light and mood, and the framing (close-up, upper body, full body, wide shot). Make it match everything this conversation has established. Plain description only: no style keywords or prompt jargon.${whoAndWhere}${selfieStyleHint}${adult ? ADULT_SCENE_NOTE : ""}${shots > 1 ? (motion ? motionSceneNote(shots, motion) : seriesSceneNote(shots)) : ""}>
 
 REPLY:
 ${summaryInstruction} End it with [Image Context: <a short description of the picture>] so you remember what you sent.>`;
@@ -248,12 +254,13 @@ ${summaryInstruction} End it with [Image Context: <a short description of the pi
       baseStyle: imageGenPrompt,
       artStyleClause,
       lockInstruction: buildAppearanceLockInstruction(locks),
-      extra: soloRule(labels?.get((people?.references[0] || "").trim()), selfie),
+      extra: soloRule(labels?.get((people?.references[0] || "").trim()), asked.kind === "photo" && !isAutoSelfie ? "photo" : selfie),
       safetySettings: turnConfig.safetySettings,
       signal,
       askRating,
       adult,
       shots,
+      motion,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -285,7 +292,7 @@ export const composeFromSceneBrief = async (
   promptConfig: ProviderRuntimeConfig,
   promptModel: string,
   {
-    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false, adult = false, shots = 1,
+    brief, target, imageGenPrompt, artStyle, appearanceLocks = [], people, selfie, kind, safetySettings, signal, askRating = false, adult = false, shots = 1, motion,
   }: {
     brief: string;
     target: ImagePromptTarget;
@@ -301,6 +308,7 @@ export const composeFromSceneBrief = async (
     askRating?: boolean;
     adult?: boolean; // an 18+ chat (ADULT_PICTURE_RULE)
     shots?: number; // a series of this many shots (seriesRule)
+    motion?: string; // the move those shots show as frames (motionRule, #297)
   }
 ): Promise<Omit<ImageDerivationResult, "derivedSummary">> => {
   const lockStyle = target.tags ? "tags" : "sentences";
@@ -321,6 +329,7 @@ export const composeFromSceneBrief = async (
       askRating,
       adult,
       shots,
+      motion,
     });
   } catch (err) {
     if (!(err instanceof ImagePromptRefusedError)) throw err;
@@ -344,6 +353,8 @@ const finishShots = (shots: ImageShot[] | undefined, labels: Map<string, string>
 
 // The in-character SCENE for a series: how the moment unfolds, so the prompt
 // writer has more than one instant to spread across the shots.
+export const motionSceneNote = (frames: number, motion: string): string =>
+  ` The picture is a motion sequence of ${frames} frames, a split second apart, of this move: ${motion.trim()}. Describe where it starts, then in a sentence or two how the body moves through it to the end. The camera, the place and the light stay as they are.`;
 export const seriesSceneNote = (shots: number): string =>
   ` The picture is a series of ${shots} shots a few moments apart: after describing the moment, say in a sentence or two how it unfolds across them (what changes in the action, pose or expression).`;
 
@@ -358,7 +369,7 @@ export const soloRule = (label: string | undefined, kind: boolean | PictureKind)
     pov: `It's seen through the viewer's own eyes (first-person point of view, POV): ${who} as the viewer sees them, usually looking at the viewer. Not a selfie, and the viewer isn't shown.`,
     narrator: `Nobody is taking a photo: it's a still of this moment, like a frame from a film. If the description has the viewer there with ${who} in person, show it through the viewer's own eyes (POV, the viewer not shown); otherwise show ${who} wherever they are, unposed and not looking at the camera.`,
   };
-  return `Only one person is in the picture: ${who}. Leave out everyone else the description mentions, even in the background (for tag-based models, say solo). ${framing[shot]}`;
+  return `Only one person is in the picture: ${who}. Leave out everyone else the description mentions, even in the background (for tag-based models, say solo). ${framing[shot]} ${FOLLOW_ASKED_FRAMING}`;
 };
 
 // A selfie flag from older callers is a selfie or the viewer's own eyes.
@@ -393,13 +404,13 @@ export const composeImagePrompt = async (
   chatAdapter: ChatProviderAdapter,
   chatConfig: ProviderRuntimeConfig,
   model: string,
-  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false, adult = false, shots = 1 }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean; adult?: boolean; shots?: number }
+  { target, scene, baseStyle, artStyleClause, lockInstruction, extra, safetySettings, signal, askRating = false, adult = false, shots = 1, motion }: { target: ImagePromptTarget; scene: string; baseStyle?: string; artStyleClause?: string; lockInstruction?: string; extra?: string; safetySettings?: AISafetySettings; signal?: AbortSignal; askRating?: boolean; adult?: boolean; shots?: number; motion?: string }
 ): Promise<{ prompt: string; params: Record<string, unknown>; usage?: UsageInfo; rating?: SceneRating; shots?: ImageShot[] }> => {
   try {
     tagPurpose("picture-prompt");
     const rule = askRating ? (shots > 1 ? SHOT_RATING_RULE : RATING_RULE) : "";
     const result = await chatAdapter.generateChat(
-      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, rule].filter(Boolean).join("\n"), adult, shots }), temperature: 0.7, safetySettings, signal },
+      { model, history: [], prompt: buildImagePromptRequest({ target, scene, baseStyle, artStyleClause, lockInstruction, extra: [extra, rule].filter(Boolean).join("\n"), adult, shots, motion }), temperature: 0.7, safetySettings, signal },
       chatConfig
     );
     if (shots > 1) {

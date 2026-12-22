@@ -6,10 +6,14 @@
 // (hideNames.ts), the same as the scene the chat model writes.
 
 import type { ChatMessage } from "../types";
+import { askedFramingLine, FOLLOW_ASKED_FRAMING, framingFromWords } from "./pictureFraming";
 import type { PictureKind, SceneState } from "../../../types";
 
 // How many chat lines before the reply go in, and how long each may be.
-export const BRIEF_RECENT_LINES = 4;
+// Eight since 2026-12-22 (four before): what someone changed into or where
+// they went a few messages back was cut off, so the picture fell back on
+// the card's usual look.
+export const BRIEF_RECENT_LINES = 8;
 export const BRIEF_LINE_CHARS = 400;
 // In an 18+ chat a reply's explicit part was often past the cut, so the
 // prompt writer drew the tamer start of it (2026-12-16); lines run longer.
@@ -40,7 +44,13 @@ export interface SceneBriefInput {
   // A series of this many shots (2026-12-17): the brief asks how the moment
   // unfolds across them.
   shots?: number;
+  // The move those shots show as frames (#297).
+  motion?: string;
 }
+
+// What wins when the brief's parts disagree: the chat, for this moment.
+export const CHAT_DECIDES = (name: string): string =>
+  `The chat and the reply decide this picture: what ${name} wears now, where they are, what they're doing, their pose and expression, and how the picture is taken. Where they say something different from the usual look or the last noted scene, follow the chat. Keep ${name}'s face, hair, eyes and body as described.`;
 
 const IMAGE_CONTEXT = /\[Image Context:\s*([^\]]+)\]/i;
 
@@ -69,7 +79,7 @@ const BRIEF_FRAMING: Record<PictureKind, (name: string) => string> = {
 };
 
 export const buildSceneBrief = (input: SceneBriefInput): string => {
-  const { name, look, sceneState, recent, userMessage, reply, emotion, adult, shots = 1 } = input;
+  const { name, look, sceneState, recent, userMessage, reply, emotion, adult, shots = 1, motion } = input;
   const max = adult ? ADULT_BRIEF_LINE_CHARS : BRIEF_LINE_CHARS;
   const kind: PictureKind = input.kind ?? (input.selfie ? "selfie" : "pov");
   const imageContext = input.imageContext || imageContextOf(reply);
@@ -86,17 +96,23 @@ export const buildSceneBrief = (input: SceneBriefInput): string => {
     sceneState?.time?.trim() && `When: ${sceneState.time.trim()}`,
     sceneState?.outfit?.trim() && `${name} is wearing: ${sceneState.outfit.trim()}${adult ? " (unless the reply shows them in less, or nothing)" : ""}`,
   ].filter(Boolean);
+  // The card's look and the tracked scene are background (2026-12-22, the
+  // user's report: pictures that didn't follow the conversation): stated as
+  // facts, they beat what the chat had just said about clothes or place.
 
   return [
-    `Who is in the picture: ${name}, and no one else.${look?.trim() ? `\nHow ${name} looks: ${clip(look, 800)}` : ""}`,
-    where.length ? where.join("\n") : "",
+    `Who is in the picture: ${name}, and no one else.${look?.trim() ? `\nHow ${name} usually looks: ${clip(look, 800)}` : ""}`,
+    where.length ? `Last noted in the scene (the chat may have moved on since):\n${where.join("\n")}` : "",
     lines.length ? `The last lines of the chat:\n${lines.map((l) => `${l.who}: ${l.text}`).join("\n")}` : "",
     replyText ? `${name}'s reply, which the picture goes with:\n${replyText}` : "",
     imageContext ? `What the picture shows: ${imageContext}` : "",
     emotion?.trim() ? `How ${name} feels right now: ${emotion.trim()}. Let the face, pose and light show it.` : "",
     BRIEF_FRAMING[kind](name),
+    FOLLOW_ASKED_FRAMING,
+    askedFramingLine(framingFromWords(`${userMessage || ""} ${imageContext || ""}`)),
+    CHAT_DECIDES(name),
     "Show this one moment as it is now: how they look and what they want to get across. Anything the chat hasn't settled (the place, the light, the pose) can be chosen to fit the mood.",
-    shots > 1 ? `The picture is a series of ${shots} shots of this moment, a few moments apart, following it as it unfolds from what the reply describes.` : "",
+    shots > 1 ? (motion ? `The picture is a motion sequence of ${shots} frames, a split second apart, of one move: ${motion.trim()}. Say where the move starts and how the body goes through it to the end; the camera, place and light stay as they are.` : `The picture is a series of ${shots} shots of this moment, a few moments apart, following it as it unfolds from what the reply describes.`) : "",
     adult ? "This is an adult chat between consenting adults. If the moment is nude or sexual, the picture shows it as plainly as the reply does: what is bare, what they're doing and how, not a softer or covered-up version. If it isn't, keep it that way." : "",
   ]
     .filter(Boolean)
