@@ -163,7 +163,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
-- 2026-12-23: Several pictures with one reply came out almost the same (user's report): one shared seed, each drawn over the one before, and a prompt rule to move on only "a little". Fixed, see "What's built". Tested against mocks only; not committed or deployed.
+- 2026-12-23: Several pictures with one reply came out almost the same (user's report): one shared seed, each drawn over the one before, and a prompt rule to move on only "a little". Fixed, see "What's built". Tested against mocks only. Deployed: main 9cbaecc, gh-pages ed824f1, live main.61d9de55.js.
 - 2026-12-22: Change with words rewrites the picture's prompt first and upscales soft results; 18+ pictures keep the asked angle (see "What's built"). Tested against mocks only. Deployed: main 70aa5d3, gh-pages e42300a, live main.e11f6ffb.js.
 - 2026-12-22: #296–#298 and pictures following the chat deployed (main ec7eb8c, gh-pages 2a63e93, live main.4f6ba46d.js).
 - 2026-12-22: Fixed (user's report, "a back mirror selfie comes out as a front selfie", meant generally): pictures not following the conversation. "Selfie" in the words forced a front selfie at arm's length in every step; the scene brief stated the card's look (often with clothes) and the scene tracker's outfit and place as facts with only 4 chat lines, and the prompt writer was told to keep the given clothes exactly. See "What's built". Only tried against mocks; face swap and FaceID workflows may still turn a back view to the front, since they need a face.
