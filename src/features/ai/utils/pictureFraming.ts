@@ -76,15 +76,32 @@ const NEEDS: FramingNeed[] = [
 // Tags that lead a prompt and should stay first (quality, rating, nsfw).
 const LEADING_TAG = /^(?:score_\w+|rating_\w+|source_\w+|masterpiece|best quality|high quality|highres|absurdres|very aesthetic|nsfw|explicit|\(.*\)|[\w ]*quality[\w ]*)$/i;
 
+const withNeeds = (prompt: string, needs: FramingNeed[], tags: boolean): string => {
+  if (!tags) return `${needs.map((n) => n.prose).join(" ")} ${prompt.trim()}`;
+  const parts = prompt.split(",").map((p) => p.trim()).filter(Boolean);
+  let lead = 0;
+  while (lead < parts.length && LEADING_TAG.test(parts[lead])) lead++;
+  return [...parts.slice(0, lead), ...needs.map((n) => n.tags), ...parts.slice(lead)].join(", ");
+};
+
 // The framing the words asked for, put into the prompt when it's missing:
 // right after the leading quality and rating tags for tag models, where the
 // model weighs it, or as a first sentence otherwise.
 export const keepAskedFraming = (prompt: string, words: string | undefined, tags: boolean): string => {
   const missing = NEEDS.filter((n) => n.asked.test(words || "") && !n.kept.test(prompt));
-  if (!missing.length || !prompt.trim()) return prompt;
-  if (!tags) return `${missing.map((n) => n.prose).join(" ")} ${prompt.trim()}`;
-  const parts = prompt.split(",").map((p) => p.trim()).filter(Boolean);
-  let lead = 0;
-  while (lead < parts.length && LEADING_TAG.test(parts[lead])) lead++;
-  return [...parts.slice(0, lead), ...missing.map((n) => n.tags), ...parts.slice(lead)].join(", ");
+  return missing.length && prompt.trim() ? withNeeds(prompt, missing, tags) : prompt;
+};
+
+// Words that ask for a mix, so no one angle goes on every picture.
+const ASKS_FOR_MIX = /\b(?:different|various|several|multiple|all|other)\s+(?:\w+\s+)?(?:angles?|poses?|views?|sides?|positions?)\b|\bone\b[^.!?]*\b(?:another|other|one)\b|\bfront\s+and\s+back\b/i;
+
+// The same for one of several pictures (2026-12-23). An angle you asked for
+// goes on every one of them. When you asked for a mix, or only the reply's
+// description of the set mentions the angle, one picture having it is enough
+// (the first, if none does): on all of them it would make them alike.
+export const keepAskedFramingInSet = (prompt: string, all: string[], asked: string, words: string, tags: boolean): string => {
+  const own = ASKS_FOR_MIX.test(asked) ? prompt : keepAskedFraming(prompt, asked, tags);
+  if (prompt !== all[0]) return own;
+  const missingInAll = NEEDS.filter((n) => n.asked.test(words) && !n.kept.test(own) && !all.some((p) => n.kept.test(p)));
+  return missingInAll.length ? withNeeds(own, missingInAll, tags) : own;
 };

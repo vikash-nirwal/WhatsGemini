@@ -1,4 +1,4 @@
-import { askedFramingLine, framingFromWords, keepAskedFraming } from "./pictureFraming";
+import { askedFramingLine, framingFromWords, keepAskedFraming, keepAskedFramingInSet } from "./pictureFraming";
 
 describe("framingFromWords", () => {
   it("reads a mirror selfie as a photo in a mirror, keeping the angle", () => {
@@ -27,5 +27,26 @@ describe("keepAskedFraming", () => {
     expect(keepAskedFraming("1girl, from behind, mirror selfie", "back mirror selfie", true)).toBe("1girl, from behind, mirror selfie");
     expect(keepAskedFraming("A woman on the bed.", "send one from behind", false)).toBe("Seen from behind, the back to the camera. A woman on the bed.");
     expect(keepAskedFraming("A woman on the bed.", "send a pic", false)).toBe("A woman on the bed.");
+  });
+});
+
+describe("keepAskedFramingInSet", () => {
+  const all = ["1girl, bed, lying down", "1girl, window, standing"];
+
+  it("puts an angle you asked for on every picture", () => {
+    const ask = "3 pics from behind";
+    expect(all.map((p) => keepAskedFramingInSet(p, all, ask, ask, true))).toEqual(["from behind, back view, 1girl, bed, lying down", "from behind, back view, 1girl, window, standing"]);
+  });
+
+  it("leaves a mix alone once a picture has the angle, or gives it to the first", () => {
+    const ask = "one from behind and another from the front";
+    const kept = ["1girl, bed", "1girl, from behind, window"];
+    expect(kept.map((p) => keepAskedFramingInSet(p, kept, ask, ask, true))).toEqual(kept);
+    expect(all.map((p) => keepAskedFramingInSet(p, all, ask, ask, true))).toEqual(["from behind, back view, 1girl, bed, lying down", all[1]]);
+  });
+
+  it("doesn't spread an angle only the reply's description mentions", () => {
+    const kept = ["1girl, bed", "1girl, looking back, window"];
+    expect(kept.map((p) => keepAskedFramingInSet(p, kept, "send me 2 pics", "send me 2 pics Aria looking back", true))).toEqual(kept);
   });
 });

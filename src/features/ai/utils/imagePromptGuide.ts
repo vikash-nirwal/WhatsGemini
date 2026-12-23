@@ -294,12 +294,13 @@ export const buildImagePromptRequest = ({
     .filter(Boolean)
     .join("\n\n");
 
-// A series of shots (2026-12-17, the user's ask: several pictures of one
-// scene, in continuation). Written in one call, so the shots know each other
-// and move the moment on rather than repeat it; each prompt still has to
-// stand alone, since the image model sees one at a time.
+// Several pictures of one scene (2026-12-17). They were told to move the
+// moment on "a little" and came out almost the same (2026-12-23, the user's
+// report), so each one now has to be a picture of its own, with what differs
+// taken from the scene. Written in one call, so they know each other; each
+// prompt still has to stand alone, since the image model sees one at a time.
 export const seriesRule = (shots: number): string =>
-  `This is a series of ${shots} shots of the same scene, drawn one after another like frames of a film a few moments apart. Shot 1 is the moment as described; each later shot moves it on a little, the way the moment would naturally unfold: the action, pose, expression or camera angle change. The people, how they look, what they wear (unless the scene changes it), the place and the light stay the same in every shot. Write each shot's prompt complete on its own, in the same wording for everything that stays the same: the image model sees one prompt at a time and remembers nothing.`;
+  `This is a set of ${shots} different pictures from the same scene, as someone would pick to share, not ${shots} takes of one picture. Give each its own moment: what the person is doing, their pose and hands, where they look, and their expression all differ clearly from every other picture, and so does the distance or camera angle (close-up, upper body, full body, from the side, from above...) wherever the description leaves it open. Take the differences from the scene: what is happening, what comes next, what was asked for, and what the person feels, shown as different sides of that feeling. If the description says what each picture shows, follow it. Anything asked for (an act, a pose, a way of taking the picture) holds in every picture unless different ones were asked for: then vary the rest around it. The person, their face, hair and body stay the same; clothes, place and light stay too unless the scene changes them. Write each picture's prompt complete on its own, with what is different about it near the start: the image model sees one prompt at a time and remembers nothing.`;
 
 // A motion sequence (#297, the user's ask: a move like standing up and
 // blowing a kiss, shown in frames like a video). Unlike a series, the frames

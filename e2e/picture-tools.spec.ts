@@ -4,7 +4,7 @@ import { mockComfyUI, PNG_BASE64, PNG64_BASE64 } from "./comfyui";
 
 // A ComfyUI picture's tools (2026-12-19): from its full view you can change
 // it with words, use it as the character's face for face swaps, or say what
-// went wrong; and a series draws each shot from the one before.
+// went wrong; and a series can draw each shot from the one before.
 
 test.use({
   seed: { messages: 10 },
@@ -107,7 +107,9 @@ test("Bad picture counts the reasons for the workflow, and the next prompt gets 
   expect(writer.prompt).toContain("A picture came out with bad hands or limbs");
 });
 
-test("each shot of a series after the first starts from the one before", async ({ page, mockAI }) => {
+// Off by default since 2026-12-23: it made a set's pictures look alike.
+test("each shot of a series after the first starts from the one before, when that's switched on", async ({ page, mockAI }) => {
+  await page.addInitScript(() => localStorage.setItem("comfyui_settings", JSON.stringify({ referenceTemplateId: "sdxl-faceid", textTemplateId: "sdxl-txt2img", seriesFromPrevious: true })));
   const comfy = await mockComfyUI(page);
   await openChat(page);
   mockAI.replyOnce(

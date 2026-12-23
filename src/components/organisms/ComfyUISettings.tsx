@@ -482,7 +482,7 @@ const ComfyUISettings: React.FC = () => {
         />
       </SettingsRow>
 
-      <SettingsRow className={ROW_CLASS} label="Series of shots" hint="Several shots of one moment. Each shot can start from the one before, so the place, clothes and light hold (workflows with a KSampler). Drafts skip the upscale; upscale the ones you like from their full view." align="start">
+      <SettingsRow className={ROW_CLASS} label="Series of shots" hint="Several different pictures of one scene. Starting each from the one before holds the place, clothes and light, but makes them look much more alike (workflows with a KSampler). Drafts skip the upscale; upscale the ones you like from their full view." align="start">
         <div className="flex flex-col gap-2">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={seriesFromPreviousOn(settings)} onChange={(e) => update({ seriesFromPrevious: e.target.checked })} />

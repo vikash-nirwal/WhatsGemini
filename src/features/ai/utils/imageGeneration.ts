@@ -356,7 +356,7 @@ const finishShots = (shots: ImageShot[] | undefined, labels: Map<string, string>
 export const motionSceneNote = (frames: number, motion: string): string =>
   ` The picture is a motion sequence of ${frames} frames, a split second apart, of this move: ${motion.trim()}. Describe where it starts, then in a sentence or two how the body moves through it to the end. The camera, the place and the light stay as they are.`;
 export const seriesSceneNote = (shots: number): string =>
-  ` The picture is a series of ${shots} shots a few moments apart: after describing the moment, say in a sentence or two how it unfolds across them (what changes in the action, pose or expression).`;
+  ` There are ${shots} different pictures of this scene, not one picture ${shots} times: after describing what they share (you, what you wear, the place), add a sentence for each, "Picture 1: ..." to "Picture ${shots}: ...", saying what you're doing in it, your pose, what you feel and how it shows on your face, and how it's taken. Make each clearly different from the others, drawn from what is happening, what was asked for and how you feel right now. What the user asked to see holds in all of them unless they asked for different things.`;
 
 // The same rule for the prompt writer, who may still find other people in
 // the description: one person, and whose eyes the picture is seen through.

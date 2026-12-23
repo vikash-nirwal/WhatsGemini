@@ -112,7 +112,7 @@ export const buildSceneBrief = (input: SceneBriefInput): string => {
     askedFramingLine(framingFromWords(`${userMessage || ""} ${imageContext || ""}`)),
     CHAT_DECIDES(name),
     "Show this one moment as it is now: how they look and what they want to get across. Anything the chat hasn't settled (the place, the light, the pose) can be chosen to fit the mood.",
-    shots > 1 ? (motion ? `The picture is a motion sequence of ${shots} frames, a split second apart, of one move: ${motion.trim()}. Say where the move starts and how the body goes through it to the end; the camera, place and light stay as they are.` : `The picture is a series of ${shots} shots of this moment, a few moments apart, following it as it unfolds from what the reply describes.`) : "",
+    shots > 1 ? (motion ? `The picture is a motion sequence of ${shots} frames, a split second apart, of one move: ${motion.trim()}. Say where the move starts and how the body goes through it to the end; the camera, place and light stay as they are.` : `There are ${shots} different pictures of this scene, not one picture ${shots} times. Each shows ${name} doing something of its own that fits the chat and the reply, with its own pose, expression and side of what ${name} feels. What was asked for holds in all of them unless different things were asked for.`) : "",
     adult ? "This is an adult chat between consenting adults. If the moment is nude or sexual, the picture shows it as plainly as the reply does: what is bare, what they're doing and how, not a softer or covered-up version, taken the way the chat asks for (a mirror selfie, from behind, the pose it describes). If it isn't, keep it that way." : "",
   ]
     .filter(Boolean)

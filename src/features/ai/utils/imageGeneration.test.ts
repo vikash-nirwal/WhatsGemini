@@ -372,7 +372,7 @@ describe("deriveImagePrompt for a series", () => {
   it("asks the scene to unfold, and redraws every saved shot", async () => {
     const seen: string[] = [];
     const written = await deriveImagePrompt(fakeAdapter([SCENE_REPLY, "SHOT 1:\n1girl, cafe window\nSHOT 2:\n1girl, cafe door"], seen), {} as any, "m", {}, [], "Send me a selfie", "", SDXL_COMFY, undefined, undefined, undefined, false, false, undefined, [], undefined, undefined, false, { shots: 2 });
-    expect(seen[0]).toContain("a series of 2 shots a few moments apart");
+    expect(seen[0]).toContain("2 different pictures of this scene");
     expect(written.shots?.map((s) => s.prompt)).toEqual(["1girl, cafe window", "1girl, cafe door"]);
 
     const redrawn = await deriveImagePrompt(fakeAdapter([], []), {} as any, "m", {}, [], "again", "", SDXL_COMFY, "1girl, cafe window", undefined, undefined, false, false, undefined, [], undefined, undefined, false, { existingShots: written.shots });

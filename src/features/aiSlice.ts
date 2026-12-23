@@ -1,5 +1,5 @@
 import { tagPurpose } from "./spending/tokenUsage";
-import { framingFromWords, keepAskedFraming } from "./ai/utils/pictureFraming";
+import { framingFromWords, keepAskedFraming, keepAskedFramingInSet } from "./ai/utils/pictureFraming";
 import { imageContextOf } from "./ai/utils/sceneBrief";
 import { hinglishNote, needsRomanRetry, romanRetryNote } from "./chat/hinglish";
 import { repliesGoCheap } from "./spending/spending";
@@ -488,7 +488,10 @@ export const generateAIResponse = createAsyncThunk(
       const usePicturePrompt = async (written: { derivedImagePrompt: string; derivedParams: SDImageParams; labels?: Record<string, string>; refused?: boolean; rating?: SceneRating; shots?: ImageShot[] }): Promise<string> => {
         // The angle asked for stays in the prompt even when the writer left
         // it out (pictureFraming.ts), most often in 18+ pictures.
-        const keep = (text: string) => keepAskedFraming(text, framingWords, pictureTarget.tags);
+        const several = !motion && written.shots && written.shots.length > 1 ? written.shots.map((shot) => shot.prompt) : undefined;
+        const keep = (text: string) => several
+          ? keepAskedFramingInSet(text, several, prompt, framingWords, pictureTarget.tags)
+          : keepAskedFraming(text, framingWords, pictureTarget.tags);
         const derivation = written.refused ? written : { ...written, derivedImagePrompt: keep(written.derivedImagePrompt), shots: written.shots?.map((shot) => ({ ...shot, prompt: keep(shot.prompt) })) };
         // A redraw keeps the rating its prompt was written with.
         const pictureRating = derivation.rating ?? (existingImagePrompt ? existingImageRating : undefined);
@@ -930,9 +933,11 @@ export const writeNarratorPicture = createAsyncThunk(
 export const drawImage = createAsyncThunk(
   "ai/drawImage",
   async (
-    { chatId, prompt, params = {}, labels, characterImages, adultImages, imagePresetId, characterName, artStyle, otherRoomCharacters, localImageSettings: ownLocal, hideNames, rating, workflow: choice, seed, comfy, check = false }: {
-      // One seed for every shot of a series, so the faces and look hold.
+    { chatId, prompt, params = {}, labels, characterImages, adultImages, imagePresetId, characterName, artStyle, otherRoomCharacters, localImageSettings: ownLocal, hideNames, rating, workflow: choice, seed, seedStep = 0, comfy, check = false }: {
+      // A picture of several gets its seed from the caller (seedForShot).
       seed?: number;
+      // Added to a seed you set yourself, so several pictures still differ.
+      seedStep?: number;
       // ComfyUI only (2026-12-19): start from the shot before, draw a
       // draft, take the face from these photos.
       comfy?: ComfyDrawRequest;
@@ -954,8 +959,11 @@ export const drawImage = createAsyncThunk(
     const end = startImageProgress(chatId);
     const workflow = workflowFor(imageProviderId, { choice, adults: adultImages, rating, prompt });
     // A seed you set yourself (the character's, or ComfyUI's own) still wins.
-    const ownSeed = ownLocal?.seed != null || (imageProviderId === "comfyui" && parseSeed(loadComfySettings().seed) != null);
-    const localImageSettings = seed != null && !ownSeed ? { ...ownLocal, seed } : ownLocal;
+    const setSeed = ownLocal?.seed ?? (imageProviderId === "comfyui" ? parseSeed(loadComfySettings().seed) : undefined);
+    const ownSeed = setSeed != null;
+    const localImageSettings = ownSeed
+      ? (seedStep ? { ...ownLocal, seed: setSeed + seedStep } : ownLocal)
+      : seed != null ? { ...ownLocal, seed } : ownLocal;
     try {
       const imageConfig = useSdWebui ? { apiKey: null } : await resolveProviderConfig(imageProviderId, imageAdapter.capabilities.requiresBaseUrl);
       const drawn = await promptForWorkflow(settings, workflow, prompt, {

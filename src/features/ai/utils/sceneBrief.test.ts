@@ -13,7 +13,7 @@ describe("buildSceneBrief", () => {
   it("asks how a motion sequence's move goes, rather than how a series unfolds (#297)", () => {
     const brief = buildSceneBrief({ name: "Aria", recent: [], reply: "Here you go", shots: 6, motion: "she stands up and blows a kiss" });
     expect(brief).toContain("a motion sequence of 6 frames, a split second apart, of one move: she stands up and blows a kiss");
-    expect(brief).not.toContain("a series of 6 shots");
+    expect(brief).not.toContain("6 different pictures");
   });
 
   it("gives the look, place, time and outfit, and the picture's own context", () => {

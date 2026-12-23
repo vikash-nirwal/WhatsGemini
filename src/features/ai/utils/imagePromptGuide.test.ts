@@ -171,7 +171,7 @@ describe("a series of shots", () => {
   const sdxl = resolveImagePromptTarget({ providerId: "openai" });
   it("asks for every shot under its own label, moving the moment on", () => {
     const request = buildImagePromptRequest({ target: sdxl, scene: "She gets ready for the party.", shots: 3 });
-    expect(request).toContain("a series of 3 shots of the same scene");
+    expect(request).toContain("a set of 3 different pictures from the same scene");
     expect(request).toMatch(/SHOT 1:\n<the prompt>\nSHOT 2:\n<the prompt>\nSHOT 3:\n<the prompt>/);
     expect(buildImagePromptRequest({ target: sdxl, scene: "A cat." })).not.toContain("SHOT 1:");
   });
@@ -181,7 +181,7 @@ describe("a series of shots", () => {
     expect(request).toContain("a motion sequence: 4 frames of one continuous move");
     expect(request).toContain("The move: she stands up and blows a kiss toward the camera.");
     expect(request).toContain("The camera does not move");
-    expect(request).not.toContain("a series of 4 shots");
+    expect(request).not.toContain("a set of 4 different pictures");
     expect(request).toMatch(/SHOT 4:\n<the prompt>/);
   });
 

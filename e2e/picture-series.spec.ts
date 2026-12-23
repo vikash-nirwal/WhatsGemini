@@ -4,8 +4,9 @@ import { mockComfyUI } from "./comfyui";
 
 // A series of shots of one scene (2026-12-17): "/image 3 ..." or a
 // character's "Shots per picture" gives several pictures of the moment, a
-// few moments apart, written in one call and drawn one by one with the same
-// seed. Local image providers only.
+// few moments apart, written in one call and drawn one by one. Each is a picture
+// of its own (2026-12-23, they came out almost the same): its own seed, and
+// not started from the one before. Local image providers only.
 
 test.use({
   seed: { messages: 10 },
@@ -34,7 +35,7 @@ const seedsOf = (bodies: any[]): number[] =>
     return sampler?.inputs.seed ?? sampler?.inputs.noise_seed;
   });
 
-test("/image 3 draws three shots of the scene, one after another, with one seed", async ({ page, mockAI }) => {
+test("/image 3 draws three shots of the scene, each its own picture on its own seed", async ({ page, mockAI }) => {
   const comfy = await mockComfyUI(page);
   await openChat(page);
   mockAI.replyOnce(
@@ -49,7 +50,7 @@ test("/image 3 draws three shots of the scene, one after another, with one seed"
 
   // One call wrote all three, as a series.
   const writer = mockAI.requests.slice(before)[1];
-  expect(writer.prompt).toContain("a series of 3 shots of the same scene");
+  expect(writer.prompt).toContain("a set of 3 different pictures from the same scene");
   const queued = comfy.requests.filter((r) => r.path === "/prompt").map((r) => r.body);
   expect(queued).toHaveLength(3);
   const prompts = queued.map((b) => JSON.stringify(b.prompt));
@@ -57,8 +58,18 @@ test("/image 3 draws three shots of the scene, one after another, with one seed"
   expect(prompts[1]).toContain("putting on lipstick");
   expect(prompts[2]).toContain("coat, smiling");
   const seeds = seedsOf(queued);
-  expect(new Set(seeds).size).toBe(1);
-  expect(typeof seeds[0]).toBe("number");
+  expect(new Set(seeds).size).toBe(3);
+  expect(prompts.join()).not.toContain("Start from (previous shot)");
+});
+
+test("a seed you set yourself still gives different pictures", async ({ page, mockAI }) => {
+  const comfy = await mockComfyUI(page);
+  await openChat(page);
+  await patchAria(page, { localImageSettings: { seed: 500 } });
+  mockAI.replyOnce("SCENE:\nA woman at home.\n\nREPLY:\nHere you go! [Image Context: home]", "SHOT 1:\n1girl, sofa, reading\nSHOT 2:\n1girl, kitchen, laughing");
+  await sendMessage(page, "/image 2 you at home");
+  await expect(messageRow(page, "Here you go!").getByRole("img", { name: "Generated" })).toHaveCount(2, { timeout: 30_000 });
+  expect(seedsOf(comfy.requests.filter((r) => r.path === "/prompt").map((r) => r.body))).toEqual([500, 501]);
 });
 
 test("plain /image is still one picture", async ({ page, mockAI }) => {
@@ -115,7 +126,7 @@ test("the + menu's picture count draws that many shots for the next reply only",
   await sendMessage(page, "show me you getting ready");
   await expect(messageRow(page, "Almost ready!").getByRole("img", { name: "Generated" })).toHaveCount(3, { timeout: 30_000 });
   await waitForReplyDone(page);
-  expect(mockAI.requests.slice(before)[1].prompt).toContain("a series of 3 shots of the same scene");
+  expect(mockAI.requests.slice(before)[1].prompt).toContain("a set of 3 different pictures from the same scene");
   expect(comfy.requests.filter((r) => r.path === "/prompt")).toHaveLength(3);
 
   // Gone after sending: the image request and the count both.
@@ -163,6 +174,7 @@ test("Motion draws the reply's picture as frames of one move", async ({ page, mo
   expect(queued).toHaveLength(4);
   // Frames 2-4 start from the frame before, changed less than a series.
   const starts = queued.map((p) => Object.values(p as Record<string, any>).find((n) => n?._meta?.title === "Start from (previous shot)"));
+  expect(new Set(seedsOf(queued.map((prompt) => ({ prompt })))).size).toBe(1);
   expect(starts[0]).toBeUndefined();
   expect(starts.slice(1).every(Boolean)).toBe(true);
   expect(JSON.stringify(queued[1])).toContain('"denoise":0.55');

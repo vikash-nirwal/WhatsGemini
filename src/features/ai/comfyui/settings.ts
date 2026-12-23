@@ -83,7 +83,10 @@ export interface ComfyUISettings {
 }
 
 export const livePreviewOn = (s: ComfyUISettings): boolean => s.livePreview !== false;
-export const seriesFromPreviousOn = (s: ComfyUISettings): boolean => s.seriesFromPrevious !== false;
+// Off unless switched on (2026-12-23, the user's report: several pictures
+// came out almost the same): starting from the picture before keeps its pose
+// and framing too. Motion sequences always do it.
+export const seriesFromPreviousOn = (s: ComfyUISettings): boolean => s.seriesFromPrevious === true;
 export const draftSeriesOn = (s: ComfyUISettings): boolean => s.draftSeries !== false;
 
 // How much of a series shot is redrawn over the shot before it: enough for a

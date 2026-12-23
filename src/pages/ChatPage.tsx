@@ -51,7 +51,7 @@ import StoryScriptDialog from "../components/organisms/StoryScriptDialog";
 import { AlbumDialog } from "../components/organisms/AlbumDialog";
 import { ScenarioCardsDialog, TimeSkipDialog } from "../components/organisms/ScenarioCardsDialog";
 import { buildOpeningDirective, buildTimeSkipPrompt, parseTimeSkip, ScenarioCard } from "../features/chat/scenarioCards";
-import { LOCAL_IMAGE_PROVIDERS, SendPictureOptions } from "../features/ai/utils/pictureSeries";
+import { LOCAL_IMAGE_PROVIDERS, seedForShot, SendPictureOptions } from "../features/ai/utils/pictureSeries";
 import { occasionPhotoDirective, photoForOccasion } from "../features/character/album";
 import { buildDraftReplyPrompt, cleanDraftReply, NARRATIVE_CONTEXT_MESSAGES, SURPRISE_DIRECTIVE } from "../features/ai/utils/narrativeTools";
 import { parseSize, autoCoverCropToBlob, savePortraitBlob, removeChromaKeyBackground, blobToDataUrl, dataUrlToBlob } from "../features/ai/utils/portraitUtils";
@@ -1016,14 +1016,14 @@ const ChatPage = () => {
   // dialog; otherwise the chat's own, or chosen by the scene.
   const drawPictureFor = async (chatId: number, messageId: string, pending: PendingImage, speaker: Character, context: PictureContext, choice?: PictureWorkflowChoice) => {
     // A series (2026-12-17) is drawn a shot at a time, each with its own
-    // rating and the same seed, and every picture shows as soon as it's
-    // done. One picture is a series of one.
+    // rating and seed (seedForShot), and every picture shows as soon as
+    // it's done. One picture is a series of one.
     const shots: ImageShot[] = pending.shots?.length ? pending.shots : [{ prompt: pending.prompt, rating: pending.rating }];
     const seed = shots.length > 1 ? Math.floor(Math.random() * 2 ** 31) : undefined;
     const drawn: string[] = [];
     const drafts: number[] = [];
     // ComfyUI only (2026-12-19): a series is drawn as drafts, each shot
-    // after the first starting from the one before, and a face swap takes
+    // starting from the one before if that's switched on, and a face swap takes
     // the face from the character's "Use as face" pictures. The adapter
     // ignores what its workflow can't do.
     const comfySettings = loadComfySettings();
@@ -1042,7 +1042,7 @@ const ChatPage = () => {
       const result = await dispatch(drawImage({
         chatId, prompt: shot.prompt, params: pending.params, labels: pending.labels,
         adultImages, imagePresetId: speaker.imagePresetId, artStyle: speaker.artStyle, localImageSettings: speaker.localImageSettings,
-        rating: shot.rating, workflow: choice ?? currentChat?.pictureWorkflow, seed, comfy, check: true,
+        rating: shot.rating, workflow: choice ?? currentChat?.pictureWorkflow, seed: seed == null ? undefined : seedForShot(seed, i, motion), seedStep: seedForShot(0, i, motion), comfy, check: true,
         ...context,
       })).unwrap().catch(() => undefined);
       if (!result) return;
