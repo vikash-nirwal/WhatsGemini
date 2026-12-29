@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/WhatsGemini/static/css/main.218c284e.css",
-    "main.js": "/WhatsGemini/static/js/main.61d9de55.js",
+    "main.js": "/WhatsGemini/static/js/main.f5f9bfbf.js",
     "static/js/5701.0b86b787.chunk.js": "/WhatsGemini/static/js/5701.0b86b787.chunk.js",
     "static/js/3220.ef79453b.chunk.js": "/WhatsGemini/static/js/3220.ef79453b.chunk.js",
     "static/js/4067.31f8a5e3.chunk.js": "/WhatsGemini/static/js/4067.31f8a5e3.chunk.js",
@@ -322,7 +322,7 @@
     "service-worker.js": "/WhatsGemini/service-worker.js",
     "index.html": "/WhatsGemini/index.html",
     "main.218c284e.css.map": "/WhatsGemini/static/css/main.218c284e.css.map",
-    "main.61d9de55.js.map": "/WhatsGemini/static/js/main.61d9de55.js.map",
+    "main.f5f9bfbf.js.map": "/WhatsGemini/static/js/main.f5f9bfbf.js.map",
     "5701.0b86b787.chunk.js.map": "/WhatsGemini/static/js/5701.0b86b787.chunk.js.map",
     "3220.ef79453b.chunk.js.map": "/WhatsGemini/static/js/3220.ef79453b.chunk.js.map",
     "4067.31f8a5e3.chunk.js.map": "/WhatsGemini/static/js/4067.31f8a5e3.chunk.js.map",
@@ -643,6 +643,6 @@
   },
   "entrypoints": [
     "static/css/main.218c284e.css",
-    "static/js/main.61d9de55.js"
+    "static/js/main.f5f9bfbf.js"
   ]
 }
