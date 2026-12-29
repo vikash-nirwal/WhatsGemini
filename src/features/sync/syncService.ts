@@ -1,5 +1,6 @@
 import { dbService } from "../../services/dbService";
 import { getFullBackupData, restoreLibrary, BackupData } from "../../services/backupService";
+import { sweepUnusedMedia } from "../media/mediaCleanup";
 import { deriveSyncKey, makeSyncCode, WrongSyncCodeError } from "./syncCrypto";
 import { checkHeader, createSyncEngine, readHeaderSalt, SyncEngine, writeHeader } from "./syncEngine";
 import { handleFolder, openSyncRoot } from "./syncFolder";
@@ -91,6 +92,17 @@ const withLock = async (work: () => Promise<void>) => {
   });
 };
 
+// Once a day: pictures nothing uses any more leave the folder (#275), and
+// this computer's own copies of pictures the others deleted go too. Not
+// worth failing a sync over; it's tried again next time.
+const tidyFolder = async (current: SyncEngine) => {
+  try {
+    if ((await current.tidy()) !== undefined) sweepUnusedMedia();
+  } catch (err) {
+    console.warn("Clearing unused pictures from the sync folder failed (non-fatal):", err);
+  }
+};
+
 export const syncNow = async (): Promise<void> => {
   if (!engine) return;
   if (running) return running;
@@ -101,6 +113,7 @@ export const syncNow = async (): Promise<void> => {
       const changed = await current.pull();
       if (changed.size) host?.onApplied(changed);
       await current.push();
+      await tidyFolder(current);
       setStatus({ phase: "idle", lastSyncAt: Date.now(), error: undefined });
     } catch (err) {
       console.warn("Sync failed:", err);

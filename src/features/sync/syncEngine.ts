@@ -1,6 +1,7 @@
 import { fileNameFor, sealParts, unsealParts } from "./syncCrypto";
 import { mergeChats } from "./mergeChats";
 import type { Chat } from "../../types";
+import { mediaRefsIn } from "../media/mediaRefs";
 import { SyncFolder } from "./syncFolder";
 
 // Two-way sync between computers through a shared folder (#274, the user's
@@ -60,6 +61,8 @@ export interface SyncState {
   markPushed(metas: SyncMeta[]): Promise<void>;
   seen(dir: string): Promise<Record<string, number>>;
   setSeen(dir: string, seen: Record<string, number>): Promise<void>;
+  // Besides the folder's "r" and "m", tidy keeps its own notes this way:
+  // "unused" (since when each file has been) and "tidied" (when it looked).
 }
 
 interface RecordHead {
@@ -81,6 +84,9 @@ const PIC = "kindred-syncpic:";
 const MIN_PICTURE = 4096;
 const isPicture = (s: string) => s.length >= MIN_PICTURE && /^data:(image|video)\//.test(s);
 const LOCAL = "local:";
+// Where pictures are kept in the folder: stored, taken out of records, and
+// from the save folder.
+const PICTURE_DIRS = ["m", "p", "f"] as const;
 
 const mapStrings = async (value: unknown, fn: (s: string) => Promise<string>, depth = 0): Promise<unknown> => {
   if (depth > 40 || value == null) return value;
@@ -153,6 +159,13 @@ export const blobBytes = async (blob: Blob): Promise<Uint8Array> =>
 // couldn't reconcile "name (1).kbin".
 const isCanonical = (name: string) => /^[0-9a-f]{24}\.kbin$/.test(name);
 
+// Clearing pictures nothing uses from the folder (#275): looked at once a
+// day, and a file goes only after a week of being unused. Drive brings files
+// over in any order, and a computer that was off may still have a chat that
+// names the picture, so "unused right now" isn't enough.
+export const TIDY_EVERY = 24 * 60 * 60 * 1000;
+export const TIDY_AFTER = 7 * TIDY_EVERY;
+
 // Picture files go missing only while Drive is still bringing them over.
 class NotYetHere extends Error {}
 
@@ -194,13 +207,15 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
   // ---- Pictures ----
 
   // `bytes` is only read when the folder doesn't have the picture yet.
-  const writePicture = async (dir: string, recordKey: string, bytes: () => Promise<{ type: string; bytes: Uint8Array } | undefined>, present: Set<string>) => {
+  // Returns the new file's modified time, or undefined when none was written.
+  const writePicture = async (dir: string, recordKey: string, bytes: () => Promise<{ type: string; bytes: Uint8Array } | undefined>, present: Set<string>): Promise<number | undefined> => {
     const name = await nameOf(recordKey);
-    if (present.has(name)) return;
+    if (present.has(name)) return undefined;
     const pic = await bytes();
-    if (!pic) return;
-    await folder.write(dir, name, await sealParts(key, { k: recordKey, type: pic.type } as PictureHead, pic.bytes));
+    if (!pic) return undefined;
+    const modified = await folder.write(dir, name, await sealParts(key, { k: recordKey, type: pic.type } as PictureHead, pic.bytes));
     present.add(name);
+    return modified;
   };
   const blobPicture = async (blob: Blob | undefined) => (blob ? { type: blob.type || "image/png", bytes: await blobBytes(blob) } : undefined);
 
@@ -209,6 +224,21 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
     if (!data) return undefined;
     const { head, tail } = await unsealParts<PictureHead>(key, data);
     return { type: head.type, bytes: tail };
+  };
+
+  // The pictures a record names (stored ones, and ones in the save folder),
+  // written if the folder is without them.
+  const writeNamed = async (value: unknown, media: Set<string>, files: Set<string>, seenM: Record<string, number>) => {
+    for (const id of Array.from(mediaRefsIn(value))) {
+      const modified = await writePicture("m", `media:${id}`, async () => blobPicture(await local.getMedia(id)), media);
+      if (modified !== undefined) seenM[await nameOf(`media:${id}`)] = modified;
+    }
+    const read = local.readFile;
+    if (!read) return;
+    for (const ref of Array.from(stringsIn(value, (s) => s.startsWith(LOCAL)))) {
+      const name = ref.slice(LOCAL.length);
+      await writePicture("f", `file:${name}`, async () => blobPicture(await read(name)), files);
+    }
   };
 
   // ---- Writing ----
@@ -220,6 +250,8 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
     const seen = await state.seen("r");
     const pics = new Set(await folder.names("p"));
     const files = new Set(await folder.names("f"));
+    const media = new Set(await folder.names("m"));
+    const seenM = await state.seen("m");
     const done: SyncMeta[] = [];
     for (const meta of dirty) {
       const value = meta.del ? undefined : await local.get(meta.key);
@@ -233,25 +265,24 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
           await writePicture("p", `pic:${id}`, async () => dataUrlParts(s), pics);
           return `${PIC}${id}`;
         });
-        if (local.readFile) {
-          for (const ref of Array.from(stringsIn(value, (s) => s.startsWith(LOCAL)))) {
-            const name = ref.slice(LOCAL.length);
-            const read = local.readFile;
-            await writePicture("f", `file:${name}`, async () => blobPicture(await read(name)), files);
-          }
-        }
+        await writeNamed(value, media, files, seenM);
       }
       const name = await nameOf(meta.key);
       seen[name] = await folder.write("r", name, await sealParts(key, head));
       done.push({ ...meta, dirty: 0, ...(head.del ? { del: 1 as const } : {}) });
     }
-    // Stored pictures: each written once, by id.
-    const media = new Set(await folder.names("m"));
+    // Stored pictures: each written once, by id. One already seen in the
+    // folder and gone from it now was cleared as unused, so it isn't sent
+    // again unless a record that changed names it (above).
     for (const id of await local.mediaIds()) {
-      await writePicture("m", `media:${id}`, async () => blobPicture(await local.getMedia(id)), media);
+      const name = await nameOf(`media:${id}`);
+      if (seenM[name] !== undefined) continue;
+      const modified = await writePicture("m", `media:${id}`, async () => blobPicture(await local.getMedia(id)), media);
+      if (modified !== undefined) seenM[name] = modified;
     }
     if (done.length) await state.markPushed(done);
     await state.setSeen("r", seen);
+    await state.setSeen("m", seenM);
     return done.length;
   };
 
@@ -287,6 +318,7 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
     const changed = new Set<string>();
     const touched: SyncMeta[] = [];
     const cache = new Map<string, string>();
+    const named = new Set<string>();
     // Canonical files first, so a copy Drive made is weighed against them.
     const entries = (await folder.list("r")).sort((a, b) => Number(isCanonical(b.name)) - Number(isCanonical(a.name)));
     for (const entry of entries) {
@@ -302,8 +334,8 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
         try {
           let value = head.del ? undefined : await restorePictures(head.v, cache);
           // Changed here too: the two chats' messages are merged by id
-          // (#275), or, for a chat with branches, this computer's version is
-          // kept as a copy.
+          // (#275), or, when they have no ids to match, this computer's
+          // version is kept as a copy.
           if (meta?.dirty && !meta.del && head.k.startsWith("chats:")) {
             const mine = await local.get(head.k);
             const both = mine !== undefined && value !== undefined ? mergeChats(value as Partial<Chat>, mine as Partial<Chat>) : undefined;
@@ -318,6 +350,7 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
           else {
             await local.put(head.k, value);
             await bringFiles(head.v);
+            mediaRefsIn(head.v, named);
           }
         } catch (err) {
           if (err instanceof NotYetHere) continue; // tried again next time
@@ -349,12 +382,83 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
       const { head, tail } = await unsealParts<PictureHead>(key, data);
       const id = head.k.replace(/^media:/, "");
       if (!have.has(id)) await local.putMedia(id, new Blob([tail as BlobPart], { type: head.type }));
+      have.add(id);
       seenM[entry.name] = entry.modified;
+    }
+    // One a record just taken names, that was here before and has been
+    // cleared since: its file isn't new, so it's asked for by name.
+    for (const id of Array.from(named)) {
+      if (have.has(id)) continue;
+      const pic = await readPicture("m", `media:${id}`);
+      if (pic) await local.putMedia(id, new Blob([pic.bytes as BlobPart], { type: pic.type }));
     }
     if (touched.length) await state.putMetas(touched);
     await state.setSeen("r", seen);
     await state.setSeen("m", seenM);
     return changed;
+  };
+
+  // ---- Clearing pictures nothing uses ----
+
+  // Removes picture files no record in the folder has named for a week.
+  // Returns how many went, or undefined when it wasn't time to look or the
+  // folder's records aren't all here. The folder's own records are read, not
+  // this computer's library: a picture's name depends on its exact text,
+  // which the trip may have changed.
+  const tidy = async (): Promise<number | undefined> => {
+    const last = (await state.seen("tidied")).at || 0;
+    if (now() - last < TIDY_EVERY) return undefined;
+    const metas = await metaMap();
+    const records = await folder.names("r");
+    const listed = new Set(records);
+    // Drive is still bringing records over, or taking one back.
+    for (const meta of Array.from(metas.values())) if (!meta.dirty && !meta.del && meta.at > 0 && !listed.has(await nameOf(meta.key))) return undefined;
+
+    const present: Record<string, Set<string>> = {};
+    for (const dir of PICTURE_DIRS) present[dir] = new Set(await folder.names(dir));
+    const seenM = await state.seen("m");
+    const used = new Set<string>();
+    const again: SyncMeta[] = [];
+    for (const name of records) {
+      const data = await folder.read("r", name);
+      if (!data) return undefined;
+      const { head } = await unsealParts<RecordHead>(key, data);
+      if (head.del) continue;
+      // Should another computer have cleared a picture just as this record
+      // came to need it, whoever still has it puts it back.
+      await writeNamed(head.v, present.m, present.f, seenM);
+      for (const id of Array.from(mediaRefsIn(head.v))) used.add(`m/${await nameOf(`media:${id}`)}`);
+      for (const ref of Array.from(stringsIn(head.v, (s) => s.startsWith(LOCAL)))) used.add(`f/${await nameOf(`file:${ref.slice(LOCAL.length)}`)}`);
+      let missing = false;
+      for (const ref of Array.from(stringsIn(head.v, (s) => s.startsWith(PIC)))) {
+        const pic = await nameOf(`pic:${ref.slice(PIC.length)}`);
+        used.add(`p/${pic}`);
+        if (!present.p.has(pic)) missing = true;
+      }
+      const meta = metas.get(head.k);
+      if (missing && meta && !meta.dirty && meta.at === head.at) again.push({ ...meta, dirty: 1 });
+    }
+    if (again.length) await state.putMetas(again);
+
+    const since = await state.seen("unused");
+    const still: Record<string, number> = {};
+    let removed = 0;
+    for (const dir of PICTURE_DIRS) {
+      for (const name of Array.from(present[dir])) {
+        const path = `${dir}/${name}`;
+        if (used.has(path)) continue;
+        const from = since[path] ?? now();
+        if (now() - from < TIDY_AFTER) still[path] = from;
+        else {
+          await folder.remove(dir, name);
+          removed++;
+        }
+      }
+    }
+    await state.setSeen("m", seenM);
+    await state.setSeen("unused", still);
+    await state.setSeen("tidied", { at: now() });
+    return removed;
   };
 
   // The first computer: everything here goes to the folder.
@@ -374,7 +478,7 @@ export const createSyncEngine = ({ folder, local, state, key, salt, device, now 
     await state.putMetas(metas);
   };
 
-  return { push, pull, seedAll, yieldWatched };
+  return { push, pull, tidy, seedAll, yieldWatched };
 };
 
 export type SyncEngine = ReturnType<typeof createSyncEngine>;

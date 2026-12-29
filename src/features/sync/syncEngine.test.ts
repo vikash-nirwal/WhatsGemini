@@ -6,7 +6,7 @@ Object.assign(globalThis, { TextEncoder, TextDecoder });
 if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
 
 /* eslint-disable import/first */
-import { blobBytes, checkHeader, createSyncEngine, readHeaderSalt, SyncLocal, SyncMeta, SyncState, writeHeader } from "./syncEngine";
+import { blobBytes, checkHeader, createSyncEngine, readHeaderSalt, SyncLocal, SyncMeta, SyncState, TIDY_AFTER, TIDY_EVERY, writeHeader } from "./syncEngine";
 import { deriveSyncKey, makeSyncCode, normalizeSyncCode, WrongSyncCodeError } from "./syncCrypto";
 import { memoryFolder } from "./syncFolder";
 /* eslint-enable import/first */
@@ -64,7 +64,7 @@ const setup = async () => {
   const folder = memoryFolder();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await deriveSyncKey("ABCD-EFGH-JKMN", salt);
-  const engineFor = (c: ReturnType<typeof computer>) => createSyncEngine({ folder, local: c.local, state: c.state, key, salt, device: c.name });
+  const engineFor = (c: ReturnType<typeof computer>, now?: () => number) => createSyncEngine({ folder, local: c.local, state: c.state, key, salt, device: c.name, now });
   return { folder, key, salt, engineFor };
 };
 
@@ -124,7 +124,7 @@ describe("two computers syncing through a folder", () => {
     expect((mac.records.get("chats:1") as any).content.map((x: any) => x.id)).toEqual(["a", "pc", "mac"]);
   });
 
-  it("a chat with branches changed on both keeps the other as a copy", async () => {
+  it("a chat that can't be merged, changed on both, keeps the other as a copy", async () => {
     const { engineFor } = await setup();
     const pc = computer("pc");
     const mac = computer("mac");
@@ -265,6 +265,115 @@ describe("two computers syncing through a folder", () => {
     await engineFor(mac).yieldWatched();
     await engineFor(mac).pull();
     expect(mac.records.get("prefs")).toEqual({ personas: [{ name: "Vik" }] });
+  });
+});
+
+describe("clearing pictures nothing uses (#275)", () => {
+  const DAY = TIDY_EVERY;
+  const start = 100 * DAY;
+  const filesIn = (folder: ReturnType<typeof memoryFolder>, dir: string) => Array.from(folder.files.keys()).filter((p) => p.startsWith(`${dir}/`)).length;
+  const withPictures = async () => {
+    const all = await setup();
+    const pc = computer("pc");
+    const mac = computer("mac");
+    let at = start;
+    pc.media.set("abc", new Blob(["stored"], { type: "image/jpeg" }));
+    pc.media.set("kept", new Blob(["kept"], { type: "image/jpeg" }));
+    pc.files.set("aria.png", new Blob(["png"], { type: "image/png" }));
+    pc.change("chats:1", { id: 1, content: [{ images: ["media:abc", "media:kept"] }] });
+    pc.change("characters:1", { avatar: PICTURE, appearanceImages: ["local:aria.png"] });
+    const onPc = all.engineFor(pc, () => at);
+    const onMac = all.engineFor(mac, () => at);
+    await onPc.push();
+    await onMac.pull();
+    await onMac.push();
+    return { ...all, pc, mac, onPc, onMac, go: (days: number) => (at += days * DAY) };
+  };
+  const dropPictures = async (t: Awaited<ReturnType<typeof withPictures>>) => {
+    t.pc.tick(5000);
+    t.pc.change("chats:1", { id: 1, content: [{ images: ["media:kept"] }] });
+    t.pc.change("characters:1", { name: "Aria" });
+    await t.onPc.push();
+  };
+
+  it("removes a picture a week after the last record naming it let it go", async () => {
+    const t = await withPictures();
+    expect(await t.onPc.tidy()).toBe(0);
+    await dropPictures(t);
+    expect(await t.onPc.tidy()).toBeUndefined(); // looked today already
+    t.go(1);
+    expect(await t.onPc.tidy()).toBe(0);
+    t.go(TIDY_AFTER / DAY - 1);
+    expect(await t.onPc.tidy()).toBe(0);
+    expect([filesIn(t.folder, "m"), filesIn(t.folder, "p"), filesIn(t.folder, "f")]).toEqual([2, 1, 1]);
+    t.go(1);
+    expect(await t.onPc.tidy()).toBe(3);
+    expect([filesIn(t.folder, "m"), filesIn(t.folder, "p"), filesIn(t.folder, "f")]).toEqual([1, 0, 0]);
+    // The other computer still has its copy, and doesn't send it back.
+    await t.onMac.pull();
+    await t.onMac.push();
+    expect(t.mac.media.has("abc")).toBe(true);
+    expect(filesIn(t.folder, "m")).toBe(1);
+  });
+
+  it("starts the week again for a picture used in between", async () => {
+    const t = await withPictures();
+    await dropPictures(t);
+    expect(await t.onPc.tidy()).toBe(0);
+    t.go(4);
+    t.pc.tick(6000);
+    t.pc.change("chats:2", { id: 2, content: [{ images: ["media:abc"] }] });
+    await t.onPc.push();
+    await t.onPc.tidy();
+    t.pc.remove("chats:2");
+    await t.onPc.push();
+    t.go(4);
+    await t.onPc.tidy();
+    expect(filesIn(t.folder, "m")).toBe(2);
+  });
+
+  it("brings a cleared picture back when another computer's chat names it", async () => {
+    const t = await withPictures();
+    await dropPictures(t);
+    await t.onPc.tidy();
+    t.go(8);
+    await t.onPc.tidy();
+    t.pc.media.delete("abc"); // swept here too
+    t.mac.tick(9000);
+    t.mac.change("chats:3", { id: 3, content: [{ images: ["media:abc"] }] });
+    await t.onMac.push();
+    await t.onPc.pull();
+    expect(t.pc.media.has("abc")).toBe(true);
+  });
+
+  it("fetches a picture still in the folder that was swept here", async () => {
+    const t = await withPictures();
+    await t.onPc.pull();
+    await dropPictures(t);
+    t.pc.media.delete("abc");
+    t.mac.tick(9000);
+    t.mac.change("chats:3", { id: 3, content: [{ images: ["media:abc"] }] });
+    await t.onMac.push();
+    await t.onPc.pull();
+    expect(t.pc.media.has("abc")).toBe(true);
+  });
+
+  it("puts back files a record names and the folder has lost", async () => {
+    const t = await withPictures();
+    for (const path of Array.from(t.folder.files.keys())) if (/^[mpf]\//.test(path)) t.folder.files.delete(path);
+    await t.onPc.tidy();
+    await t.onPc.push();
+    expect([filesIn(t.folder, "m"), filesIn(t.folder, "p"), filesIn(t.folder, "f")]).toEqual([2, 1, 1]);
+  });
+
+  it("leaves everything while a record's file is missing from the folder", async () => {
+    const t = await withPictures();
+    await dropPictures(t);
+    await t.onPc.tidy();
+    t.go(8);
+    t.folder.files.delete(Array.from(t.folder.files.keys()).find((p) => p.startsWith("r/"))!);
+    expect(await t.onPc.tidy()).toBeUndefined();
+    expect(filesIn(t.folder, "m")).toBe(2);
   });
 });
 

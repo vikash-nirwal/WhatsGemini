@@ -6,9 +6,9 @@ import { fetchChats } from "src/features/chatSlice";
 import { settleSyncConflict, SyncConflict, syncConflicts } from "src/features/sync/syncLocal";
 import { formatRelativeTime } from "src/utils/formatRelativeTime";
 
-// Chats sync couldn't merge (#292): a chat with branches changed on two
-// computers keeps the other computer's version as "(other version)". Each
-// is listed here, to keep one and remove the other.
+// Chats sync couldn't merge (#292): an old chat whose messages have no ids,
+// changed on two computers, keeps the other computer's version as "(other
+// version)". Each is listed here, to keep one and remove the other.
 const SyncConflicts: React.FC = () => {
   const dispatch = useAppDispatch();
   const [list, setList] = useState<SyncConflict[]>([]);

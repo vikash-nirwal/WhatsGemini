@@ -155,6 +155,17 @@ test("two computers share chats and characters through an encrypted folder", asy
     });
   }, { timeout: 30_000, intervals: [2000] }).toBe(true);
 
+  // Each computer has looked for pictures nothing uses (#275).
+  for (const p of [page, mac]) {
+    const looked = await p.evaluate(async () => {
+      const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
+      const row: any = await new Promise((resolve) => { const r = db.transaction("sync").objectStore("sync").get("~seen:tidied"); r.onsuccess = () => resolve(r.result); });
+      db.close();
+      return row?.files?.at || 0;
+    });
+    expect(looked).toBeGreaterThan(0);
+  }
+
   // In step: another round writes nothing, so the two don't ping-pong.
   await openRoute(page, "/settings/data");
   await driveSync(mac, page);

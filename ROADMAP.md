@@ -25,7 +25,7 @@ Already built, so not items: catch-up and Simulate a day for time away (#191, #1
 
 **Phase 7: safety and privacy** is built (2026-12-17; see PROGRESS.md). #290 (encryption at rest) was dropped by the user.
 
-**Phase 8: everyday polish** is built (2026-12-17; see PROGRESS.md), but for what #275 still lists.
+**Phase 8: everyday polish** is built (2026-12-17; see PROGRESS.md).
 
 ## Pictures and time from the + menu
 
@@ -48,7 +48,7 @@ Built on #253–#256 (18+ stories, intensity, intimate beats, limits and tone do
 
 ## Sync between computers, the rest
 
-- **#275 Sync: what's left (S).** Chats changed on both computers merge by message id, the model setup syncs, and chats that can't merge (with branches) are listed to settle (2026-12-17). Left: a chat with branches still keeps an "(other version)" copy; nothing removes a stored picture's file from the sync folder when it's no longer used; Firefox and Safari can't open a folder from a website, so sync is Chrome and Edge only.
+- #275 is built (2026-12-29; see PROGRESS.md). Not possible: Firefox and Safari can't open a folder from a website, so sync is Chrome and Edge only. Left, if wanted: an adventure changed on both computers keeps only the newer version; a message deleted on one computer comes back when both changed the chat.
 
 ## Open
 
