@@ -85,3 +85,48 @@ test("the worn outfit reaches the prompt and pictures, and is switched in the Sc
   await page.getByRole("option", { name: "Gym" }).click();
   await expect.poll(async () => (await readAria(page)).currentOutfitId).toBe("gym");
 });
+
+test("they change clothes by themselves after a few days, unless you switch it off", async ({ page, mockAI }) => {
+  await page.clock.install();
+  await openChat(page);
+  // Last changed four days ago; a schedule keeps them awake at any hour.
+  const schedule = { blocks: [{ start: 0, end: 24, activity: "at the office, work all day", status: "free" }] };
+  const changedAt = await page.evaluate(() => Date.now() - 4 * 24 * 60 * 60 * 1000);
+  await patchAria(page, { wardrobe: WARDROBE, outfitChangedAt: changedAt, schedule });
+  // The conversation has been quiet since yesterday.
+  await page.evaluate(async () => {
+    const db: IDBDatabase = await new Promise((resolve) => {
+      const req = indexedDB.open("ChatAppDB");
+      req.onsuccess = () => resolve(req.result);
+    });
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction("chats", "readwrite");
+      const store = tx.objectStore("chats");
+      const all = store.getAll();
+      all.onsuccess = () => all.result.forEach((c: any) => store.put({ ...c, content: c.content.map((m: any) => ({ ...m, timestamp: Date.now() - 24 * 60 * 60 * 1000 })) }));
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+  });
+  await page.reload();
+  await expect(page.getByLabel("Message input")).toBeVisible({ timeout: 30_000 });
+  await page.clock.fastForward(20_000);
+  await expect.poll(async () => (await readAria(page)).currentOutfitId).toBe("work");
+  // Picked in the app, so nothing was asked of the model.
+  expect(mockAI.requests).toHaveLength(0);
+
+  await openRoute(page, `/characters/${ARIA.id}/edit`);
+  await expect(page.getByRole("textbox", { name: "Character Name" })).toHaveValue("Aria", { timeout: 30_000 });
+  await editorStep(page, "Look");
+  const section = page.locator("details").filter({ has: page.locator("summary", { hasText: "Wardrobe" }) });
+  await openDetails(section);
+  const own = section.getByRole("switch", { name: "Aria changes clothes on their own" });
+  await expect(own).toBeChecked();
+  await own.click();
+  await expect(own).not.toBeChecked();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Character saved")).toBeVisible();
+  const aria = await readAria(page);
+  expect(aria.keepsOutfit).toBe(true);
+  expect(aria.currentOutfitId).toBe("work");
+});

@@ -9,7 +9,7 @@ export const CARD_FIELDS = [
   "name", "description", "prompt", "scenario", "first_mes", "mes_example", "alternateGreetings", "postHistoryInstructions", "creatorNotes",
   "appearance", "visualTags", "localImageSettings", "appearanceImages", "artStyle", "avatar", "gallery", "accent",
   "tags", "contentRating", "adultsConfirmed", "personalityTraits", "modelOverride", "voice", "writingStyle", "home",
-  "intimacy", "secrets", "importantDates", "schedule", "wardrobe", "stickers", "emotionPortraits", "loreEntries",
+  "intimacy", "secrets", "importantDates", "schedule", "wardrobe", "keepsOutfit", "stickers", "emotionPortraits", "loreEntries",
   "innerThoughts", "writesLetters", "textsFirst", "firstTextLimit", "dreams", "badDays", "dayLogs", "textingSlips",
   "preoccupations", "spreadsRumors", "postsStatuses", "statusPhotos", "viewOncePhotos", "profileChanges",
   "leavesOnRead", "misremembers", "autoSelfie", "pictures", "diaryEnabled",

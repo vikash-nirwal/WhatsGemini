@@ -21,6 +21,7 @@ export const personalState = (getState: GetState) => {
   const persona = selectActivePersona(state);
   return {
     worlds,
+    currentWorldId,
     characters: state.character.characters.filter(living),
     // Every chat, for the jobs that look across worlds as they always did.
     chats: state.chat.chats,

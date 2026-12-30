@@ -889,6 +889,8 @@ export interface Character {
   statuses?: CharacterStatus[];
   wardrobe?: Outfit[]; // #50
   currentOutfitId?: string; // the outfit being worn now (#50); none = the locked look's own
+  outfitChangedAt?: number; // when they last changed clothes, by themselves or because you picked
+  keepsOutfit?: boolean; // they only change when you pick; otherwise every few days by themselves
   voice?: CharacterVoice; // #12/#44: how they sound when read aloud, and how often they send voice notes
   writingStyle?: WritingStyle; // how they write (#111)
   home?: CharacterHome; // where they live (#112): local time, weather and holidays

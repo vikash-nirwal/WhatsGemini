@@ -608,7 +608,7 @@ const ChatTab: React.FC<ScenePanelTabProps & { groups?: ChatTabGroup[] }> = ({ c
                 <Select
                   aria-label={`${character.name}'s outfit`}
                   value={character.currentOutfitId || ""}
-                  onChange={(e) => dispatch(updateCharacter({ ...character, currentOutfitId: e.target.value || undefined }))}
+                  onChange={(e) => dispatch(updateCharacter({ ...character, currentOutfitId: e.target.value || undefined, outfitChangedAt: Date.now() }))}
                 >
                   <option value="">Their usual look</option>
                   {character.wardrobe.map((o) => (

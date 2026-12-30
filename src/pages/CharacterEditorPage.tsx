@@ -202,6 +202,10 @@ const CharacterEditorPage = () => {
   const [schedule, setSchedule] = useState<CharacterSchedule | undefined>(undefined);
   const [intimacy, setIntimacy] = useState<IntimacyProfile | undefined>(undefined);
   const [currentOutfitId, setCurrentOutfitId] = useState<string | undefined>(undefined);
+  const [keepsOutfit, setKeepsOutfit] = useState(false);
+  // Whether the outfit was picked here: they may change clothes by
+  // themselves while this is open, and saving must not undo that.
+  const [outfitPicked, setOutfitPicked] = useState(false);
   const [voice, setVoice] = useState<CharacterVoice | undefined>(undefined);
   const [writingStyle, setWritingStyle] = useState<WritingStyle | undefined>(undefined); // #111
   const [home, setHome] = useState<CharacterHome | undefined>(undefined); // #112
@@ -265,6 +269,8 @@ const CharacterEditorPage = () => {
       setSchedule(source.schedule);
       setIntimacy(source.intimacy);
       setCurrentOutfitId(source.currentOutfitId);
+      setKeepsOutfit(Boolean(source.keepsOutfit));
+      setOutfitPicked(false);
       setVoice(source.voice);
       setWritingStyle(source.writingStyle);
       setHome(source.home);
@@ -304,6 +310,8 @@ const CharacterEditorPage = () => {
       setSchedule(undefined);
       setIntimacy(undefined);
       setCurrentOutfitId(undefined);
+      setKeepsOutfit(false);
+      setOutfitPicked(false);
       setVoice(undefined);
       setWritingStyle(undefined);
       setHome(undefined);
@@ -510,7 +518,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
       return;
     }
     if (!checkContentRating()) return;
-    dispatch(addCharacter({ name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), toolsOff, imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    dispatch(addCharacter({ name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), toolsOff, imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), keepsOutfit: keepsOutfit || undefined, schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
     navigate("/characters");
   };
 
@@ -528,7 +536,8 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
     // Spread the stored record first: db.put replaces the whole row, so any
     // field this form doesn't own (memory, pinnedMemory, avatar, creatorNotes)
     // was being wiped on every save.
-    dispatch(updateCharacter({ ...editCharacter, id: editCharacter.id, name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], gallery: editCharacter.gallery, pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), toolsOff, imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, currentOutfitId), schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    dispatch(updateCharacter({ ...editCharacter, id: editCharacter.id, name, description, tags, prompt, scenario, first_mes: firstMes, alternateGreetings: cleanGreetings(alternateGreetings), postHistoryInstructions: postHistoryInstructions.trim() || undefined, contentRating, adultsConfirmed: contentRating === "nsfw" && adultsConfirmed ? true : undefined, mes_example: mesExample, relationship, appearance, visualTags: visualTags.trim() || undefined, appearanceImages, artStyle, accent: CHARACTER_SWATCHES[accentIndex], gallery: editCharacter.gallery, pictures, autoSelfie: undefined, emotionPortraits: { enabled: emotionPortraitsEnabled, images: emotionPortraitImages, customEmotions }, loreEntries, personalityTraits, modelOverride: cleanModelOverride(modelOverride), toolsOff, imagePresetId: imagePresetId || undefined, localImageSettings: cleanLocalImageSettings(localImageSettings), voice: cleanVoice(voice), writingStyle: cleanWritingStyle(writingStyle), home, importantDates: cleanDates(importantDates), secrets: cleanSecrets(secrets), ...cleanWardrobe(wardrobe, outfitPicked ? currentOutfitId : editCharacter.currentOutfitId), keepsOutfit: keepsOutfit || undefined, outfitChangedAt: outfitPicked ? Date.now() : editCharacter.outfitChangedAt, schedule: cleanSchedule(schedule), intimacy, ...life, firstTextLimit: life.textsFirst && textsFirst.limit > 1 ? textsFirst.limit : undefined, about: profile.about.trim() || undefined }));
+    setOutfitPicked(false);
     if (options?.stay) {
       toast.success("Character saved");
     } else {
@@ -1394,7 +1403,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
               </div>
           </Card>
                   <Card className="p-6">
-                    <WardrobeSection outfits={wardrobe} currentId={currentOutfitId} onChange={(outfits, id) => { setWardrobe(outfits); setCurrentOutfitId(id); }} />
+                    <WardrobeSection name={name} outfits={wardrobe} currentId={currentOutfitId} keeps={keepsOutfit} onKeepsChange={setKeepsOutfit} onChange={(outfits, id) => { setWardrobe(outfits); if (id !== currentOutfitId) { setCurrentOutfitId(id); setOutfitPicked(true); } }} />
                   </Card>
                 </>
               )}
