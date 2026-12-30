@@ -1,4 +1,4 @@
-import { appearanceLocksFor, applyAppearanceLocks, buildAppearanceLockInstruction, buildVisualTagsDraftPrompt, cleanVisualTags, lockedLookFor } from "./appearanceLock";
+import { appearanceLocksFor, applyAppearanceLocks, buildAppearanceLockInstruction, buildVisualTagsDraftPrompt, cleanVisualTags, lockedLookFor, outfitLine, portraitLook, withoutClothes } from "./appearanceLock";
 
 const MIRA = { name: "Mira", visualTags: "early 20s, slim, pale skin, long silver hair, violet eyes, small scar over left eyebrow" };
 const KAI = { name: "Kai", visualTags: "tall, broad shoulders, dark brown skin, shaved head, grey stubble" };
@@ -31,6 +31,18 @@ describe("appearance lock", () => {
   it("only adds the ones that are missing", () => {
     const prompt = `${KAI.visualTags}, laughing`;
     expect(applyAppearanceLocks(prompt, [MIRA, KAI], "tags")).toBe(`${MIRA.visualTags}, ${prompt}`);
+  });
+
+  it("leaves the usual clothes out beside a worn outfit, and only then", () => {
+    const look = "early 20s, long silver hair wearing a grey hoodie, violet eyes, dark blue cloak, black leather boots, round glasses";
+    expect(withoutClothes(look)).toBe("early 20s, long silver hair, violet eyes, round glasses");
+    expect(withoutClothes(MIRA.visualTags)).toBe(MIRA.visualTags);
+    const mira = { name: "Mira", visualTags: look, appearance: "Always in her cloak.", wardrobe: [{ id: "w", name: "Work", description: "charcoal blazer" }] };
+    expect(lockedLookFor(mira)).toBe(look);
+    expect(lockedLookFor({ ...mira, currentOutfitId: "w" })).toBe("early 20s, long silver hair, violet eyes, round glasses; outfit: charcoal blazer");
+    expect(portraitLook({ ...mira, currentOutfitId: "w" }).appearance).toBeUndefined();
+    expect(portraitLook(mira).appearance).toBe("Always in her cloak.");
+    expect(outfitLine({ ...mira, currentOutfitId: "w" })).toBe("Work: charcoal blazer");
   });
 
   it("drafts and cleans a locked look", () => {

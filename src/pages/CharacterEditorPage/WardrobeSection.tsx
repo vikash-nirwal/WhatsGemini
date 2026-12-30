@@ -1,12 +1,15 @@
 import React from "react";
-import { FaChevronRight, FaMagic, FaPlus, FaTrash } from "react-icons/fa";
+import { FaChevronRight, FaImage, FaMagic, FaPlus, FaTrash } from "react-icons/fa";
 import { TextArea, TextInput } from "src/components/molecules/form-controls";
 import { Button } from "src/components/atoms/button";
 import ToggleSwitch from "src/components/atoms/ToggleSwitch";
 import { cn } from "src/utils/cn";
 import { Outfit } from "src/types";
 import { loadAutoLoras } from "src/features/ai/comfyui/autoLoras";
-import { generateAssistText } from "src/features/aiSlice";
+import { DisplayImage } from "src/components/molecules/DisplayImage";
+import { generateAssistText, generateAvatarImage } from "src/features/aiSlice";
+import { portraitLook } from "src/features/ai/utils/appearanceLock";
+import { dataUrlToBlob, savePortraitBlob } from "src/features/ai/utils/portraitUtils";
 import { buildOutfitDetailPrompt, buildOutfitsPrompt, cleanOutfitDescription, OutfitWriterContext, parseOutfitsReply } from "src/features/character/outfitWriter";
 import { useAppDispatch } from "src/store/hooks";
 
@@ -14,6 +17,8 @@ interface WardrobeSectionProps {
   name: string;
   // Who they are, for the outfits the AI writes.
   writer: OutfitWriterContext;
+  // What a picture of an outfit is drawn from: their look, photos and settings.
+  drawing: Omit<Parameters<typeof generateAvatarImage>[0], "name">;
   outfits: Outfit[];
   currentId?: string;
   keeps: boolean; // they only change when you pick
@@ -25,7 +30,7 @@ const newOutfitId = () => `outfit-${Date.now().toString(36)}-${Math.random().toS
 
 // "Wardrobe" (#50): a few named outfits. The one being worn is added to the
 // locked look, so pictures change clothes without changing the face.
-const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, outfits, currentId, keeps, onKeepsChange, onChange }) => {
+const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, drawing, outfits, currentId, keeps, onKeepsChange, onChange }) => {
   const who = name.trim() || "The character";
   const dispatch = useAppDispatch();
   const [idea, setIdea] = React.useState("");
@@ -56,6 +61,39 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, outfits
       now.onChange([...now.outfits, ...made], now.currentId);
       setIdea("");
     });
+
+  // A picture of them in the outfit, kept as its reference.
+  const [drawingId, setDrawingId] = React.useState<string | null>(null);
+  const uploadFor = React.useRef<string | null>(null);
+  const fileInput = React.useRef<HTMLInputElement>(null);
+  const setPicture = (id: string, picture: string | undefined) => {
+    const now = latest.current;
+    now.onChange(now.outfits.map((o) => (o.id === id ? { ...o, picture } : o)), now.currentId);
+  };
+  const draw = async (outfit: Outfit) => {
+    setWriteError(null);
+    setDrawingId(outfit.id);
+    try {
+      const look = portraitLook({ name: who, visualTags: drawing.visualTags, appearance: drawing.appearance, wardrobe: [outfit], currentOutfitId: outfit.id });
+      const { images } = await dispatch(generateAvatarImage({ ...drawing, ...look, name: who, fullLength: true })).unwrap();
+      if (!images[0]) throw new Error("No image was returned.");
+      setPicture(outfit.id, await savePortraitBlob(await dataUrlToBlob(images[0]), "outfit"));
+    } catch (err: any) {
+      setWriteError(typeof err === "string" ? err : err?.message || "Couldn't draw the outfit. Check your image provider in Settings.");
+    } finally {
+      setDrawingId(null);
+    }
+  };
+  const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !uploadFor.current) return;
+    try {
+      setPicture(uploadFor.current, await savePortraitBlob(file, "outfit"));
+    } catch (err: any) {
+      setWriteError(err?.message || "Couldn't add that picture. Try another one.");
+    }
+  };
 
   const addDetail = (outfit: Outfit) =>
     write(outfit.id, buildOutfitDetailPrompt(writer, outfit), (reply) => {
@@ -119,6 +157,24 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, outfits
                   </Button>
                 )}
               </div>
+              <div className="flex items-center gap-3">
+                {o.picture && (
+                  <DisplayImage srcContext={o.picture} alt={`${o.name || "Outfit"}, the reference picture`} className="h-24 w-[72px] flex-shrink-0 rounded-lg border border-border object-cover" />
+                )}
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => void draw(o)} disabled={drawingId !== null || !o.description.trim()} className="h-auto px-2 py-1 text-xs">
+                    <FaImage size={11} /> {drawingId === o.id ? "Drawing..." : o.picture ? "Draw again" : "Draw it"}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => { uploadFor.current = o.id; fileInput.current?.click(); }} className="h-auto px-2 py-1 text-xs">
+                    Upload a picture
+                  </Button>
+                  {o.picture && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setPicture(o.id, undefined)} className="h-auto px-2 py-1 text-xs">
+                      Remove picture
+                    </Button>
+                  )}
+                </div>
+              </div>
               <TextInput
                 aria-label="Picture words"
                 list={keywords.length ? "outfit-picture-words" : undefined}
@@ -132,7 +188,7 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, outfits
         {outfits.length > 0 && (
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              {who} changes clothes on their own every few days, never in the middle of a conversation. Outfits named for an occasion, like swimwear, gym clothes or pyjamas, are only put on by you.
+              {who} changes clothes on their own every few days, to suit their day and the weather where they live, never in the middle of a conversation. Outfits named for an occasion, like swimwear or a party dress, come out for a plan you two have made, or when you pick them.
             </p>
             <ToggleSwitch checked={!keeps} onChange={(on) => onKeepsChange(!on)} label={<span className="sr-only">{who} changes clothes on their own</span>} />
           </div>
@@ -153,6 +209,12 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, outfits
             </Button>
           </div>
         </div>
+        <input ref={fileInput} type="file" accept="image/*" className="hidden" aria-label="Outfit picture" onChange={(e) => void upload(e)} />
+        {outfits.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            An outfit's picture goes along as a reference, so the clothes are copied from it. Draw it again if you change the words. ComfyUI and SD WebUI go by the words alone.
+          </p>
+        )}
         {writeError && <p role="alert" className="text-xs text-destructive">{writeError}</p>}
         <div>
           <Button type="button" variant="outline" size="sm" onClick={() => onChange([...outfits, { id: newOutfitId(), name: "", description: "" }], currentId)}>

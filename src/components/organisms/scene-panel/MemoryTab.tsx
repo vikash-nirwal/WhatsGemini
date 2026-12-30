@@ -1,3 +1,4 @@
+import VoiceNotesSection from "./VoiceNotesSection";
 import { formatRelativeTime } from "src/utils/formatRelativeTime";
 import React, { useState } from "react";
 import { FaTimes, FaPlus, FaPencilAlt, FaThumbtack, FaTag } from "react-icons/fa";
@@ -294,6 +295,7 @@ const MemoryTab: React.FC<ScenePanelTabProps> = ({ chatId, character, isRoom, ch
               </ul>
             </div>
           )}
+          {!isRoom && character && <VoiceNotesSection character={character} />}
           {/* Memory */}
           <div>
             <div className="flex items-baseline justify-between mb-2">

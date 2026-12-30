@@ -12,7 +12,8 @@ export const WORLD_FILE_KIND = "kindred-world";
 // What they lived through here, left behind.
 const LIVED: (keyof Character)[] = [
   "id", "worldId", "cardOf", "ties", "knowsAbout", "talks", "memory", "pinnedMemory", "memoryCategories", "memoryDates", "memoryStanding",
-  "diary", "statuses", "lifeEvents", "keptSecrets", "dayLog", "concerns", "concernsWrittenAt", "firstTexts", "lastDreamAt", "dayMood", "outfitChangedAt",
+  "diary", "statuses", "lifeEvents", "keptSecrets", "dayLog", "concerns", "concernsWrittenAt", "firstTexts", "lastDreamAt", "dayMood", "outfitChangedAt", "outfitForDay",
+  "habits", "habitsWrittenAt", "ownPlans",
 ] as (keyof Character)[];
 
 // Drops this device's picture refs, however deep they sit.

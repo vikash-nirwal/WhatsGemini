@@ -39,7 +39,7 @@ export const openPlans = (plans: SharedPlan[] | undefined) => (plans || []).filt
 
 // Days from today to the plan's date (negative once it's passed), or
 // undefined when it has no date.
-export const daysUntilPlan = (plan: SharedPlan, now: number): number | undefined => {
+export const daysUntilPlan = (plan: Pick<SharedPlan, "date">, now: number): number | undefined => {
   if (!plan.date || !/^\d{4}-\d{2}-\d{2}$/.test(plan.date)) return undefined;
   const [y, m, d] = plan.date.split("-").map(Number);
   const today = new Date(now);

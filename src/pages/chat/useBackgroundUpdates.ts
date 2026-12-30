@@ -3,6 +3,7 @@ import { addFactChanges, factChangesFrom } from "../../features/memory/factChang
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppDispatch } from "../../store/hooks";
+import type { RootState } from "../../store/store";
 import { extractCharacterMemory, generateAssistText, writeDiaryEntry } from "../../features/aiSlice";
 import { fetchChatById, updateChatMemory, updateChatOptions } from "../../features/chatSlice";
 import { patchCharacter } from "../../features/characterSlice";
@@ -16,6 +17,8 @@ import { trimToLatestSummary } from "../../features/ai/utils/transcript";
 import { buildReplySuggestionsPrompt, parseReplySuggestions, NARRATIVE_CONTEXT_MESSAGES } from "../../features/ai/utils/narrativeTools";
 import { buildRelationshipPrompt, parseRelationshipReply, relationshipCheckDue } from "../../features/character/relationshipEvolution";
 import { addGrowth, arcCheckDue, buildArcPrompt, parseArcReply } from "../../features/character/characterArc";
+import { addOwnPlans, buildOwnPlansPrompt, markTold, mentionsOwnPlan, parseOwnPlans } from "../../features/character/ownPlans";
+import { addVoiceNote, buildDriftPrompt, driftCheckDue, parseVoiceNote } from "../../features/character/voiceNotes";
 import { buildStagePrompt, parseStageReply, stageCheckDue } from "../../features/character/relationshipStages";
 import { latestStorySummary } from "../../features/chat/recap";
 import { applyPlanChanges, buildPlansPrompt, mentionsOpenPlan, mentionsPlan, openPlans, parsePlansReply } from "../../features/chat/sharedPlans";
@@ -26,7 +29,7 @@ import { chatContentRating } from "../../features/character/contentRating";
 import { nudgePoints, pointsMoveIn, YOU_MOMENTS } from "../../features/world/pointsNotes";
 import { tieBaseline } from "../../features/world/bonds";
 import { addJokes, buildGroupJokesPrompt, buildJokesPrompt, jokeCheckDue, parseJokesReply } from "../../features/chat/insideJokes";
-import { AI, DIARY_INTERVAL, MEMORY_EXTRACTION_INTERVAL } from "../../utils/constants";
+import { AI, DIARY_INTERVAL, MEMORY_EXTRACTION_INTERVAL, YOU } from "../../utils/constants";
 import { Character, Chat, Message, RoleplayStyle, UserProfile } from "../../types";
 
 export interface BackgroundUpdateDeps {
@@ -312,6 +315,35 @@ export const useBackgroundUpdates = ({
     if (chatIdNum) dispatch(updateChatOptions({ chatId: chatIdNum, patch: { arcSuggestion: undefined } }));
   };
 
+  // Staying in character (2026-12-30): every DRIFT_INTERVAL messages the
+  // helper compares recent replies with the card, and may suggest a note on
+  // how to play them, for the user to approve. Not while roles are swapped,
+  // when the replies aren't theirs.
+  const maybeCheckDrift = async (allMessages: Message[], speaker = characterData) => {
+    if (!chatIdNum || isRoom || !speaker || currentChat?.roleSwap || roleplayStyle.driftChecks === false || currentChat?.driftSuggestion) return;
+    const count = allMessages.filter((m) => !m.isSystem).length;
+    if (!driftCheckDue(count, currentChat?.driftCheckedAt)) return;
+    await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { driftCheckedAt: count } }));
+    try {
+      const recent = trimToLatestSummary(allMessages).slice(-NARRATIVE_CONTEXT_MESSAGES);
+      const reply = await dispatch(generateAssistText({ instruction: buildDriftPrompt(speaker, activePersona?.name?.trim() || "the user", formatTranscript(recent, transcriptNames())), background: true })).unwrap();
+      const note = parseVoiceNote(reply, speaker.voiceNotes);
+      if (note) await dispatch(updateChatOptions({ chatId: chatIdNum, patch: { driftSuggestion: note } }));
+    } catch (err) {
+      console.warn("Staying in character check failed (non-fatal):", err);
+    }
+  };
+  const acceptDrift = () => {
+    const note = currentChat?.driftSuggestion;
+    if (!chatIdNum || !note || !characterData) return;
+    void dispatch(patchCharacter(characterData.id, (fresh) => ({ voiceNotes: addVoiceNote(fresh.voiceNotes, note) })));
+    dispatch(updateChatOptions({ chatId: chatIdNum, patch: { driftSuggestion: undefined } }));
+    toast.success(`${characterData.name} will keep to it`);
+  };
+  const dismissDrift = () => {
+    if (chatIdNum) dispatch(updateChatOptions({ chatId: chatIdNum, patch: { driftSuggestion: undefined } }));
+  };
+
   // Relationship stages (#70): with a stage set, every STAGE_INTERVAL
   // messages a cheap check may suggest moving a step up or down.
   const maybeSuggestStage = async (allMessages: Message[], speaker = characterData) => {
@@ -342,6 +374,28 @@ export const useBackgroundUpdates = ({
   };
   const dismissStage = () => {
     if (chatIdNum) dispatch(updateChatOptions({ chatId: chatIdNum, patch: { stageSuggestion: undefined } }));
+  };
+
+  // Follow-through (2026-12-30): ticks off what they've just told you the
+  // outcome of, and notes anything of their own they said is coming up. Not
+  // in a world with its own calendar, whose Friday isn't yours.
+  const maybeTrackOwnPlans = async (allMessages: Message[], speaker = characterData) => {
+    if (!chatIdNum || isRoom || !speaker?.followsUp || currentChat?.whatIf || currentChat?.roleSwap) return;
+    if (dispatch((_: unknown, getState: () => RootState) => getState().world.worlds.find((w) => w.id === speaker.worldId)?.storyTime)) return;
+    const exchange = allMessages.filter((m) => !m.isSystem).slice(-2);
+    const said = exchange[exchange.length - 1];
+    if (!said || said.role === YOU) return;
+    const now = Date.now();
+    const text = said.txt || "";
+    try {
+      if (markTold(speaker.ownPlans, text, now)) await dispatch(patchCharacter(speaker.id, (fresh) => ({ ownPlans: markTold(fresh.ownPlans, text, now) ?? fresh.ownPlans })));
+      if (!mentionsOwnPlan(text)) return;
+      const reply = await dispatch(generateAssistText({ instruction: buildOwnPlansPrompt(speaker.name, activePersona?.name?.trim() || "the user", formatTranscript(exchange, transcriptNames()), speaker.ownPlans || [], now), background: true })).unwrap();
+      const found = parseOwnPlans(reply, now);
+      if (found.length > 0) await dispatch(patchCharacter(speaker.id, (fresh) => ({ ownPlans: addOwnPlans(fresh.ownPlans, found, now) })));
+    } catch (err) {
+      console.warn("Follow-through check failed (non-fatal):", err);
+    }
   };
 
   // Shared plans (#84): with "Notice plans" on, an exchange that sounds
@@ -414,8 +468,10 @@ export const useBackgroundUpdates = ({
     await maybeWriteDiary(allMessages, speaker);
     await maybeSuggestRelationship(allMessages, speaker);
     await maybeSuggestArc(allMessages, speaker);
+    await maybeCheckDrift(allMessages, speaker);
     await maybeSuggestStage(allMessages, speaker);
     await maybeTrackPlans(allMessages, speaker);
+    await maybeTrackOwnPlans(allMessages, speaker);
     await maybeTrackJokes(allMessages, speaker);
   };
 
@@ -427,6 +483,8 @@ export const useBackgroundUpdates = ({
     dismissRelationship,
     acceptArc,
     dismissArc,
+    acceptDrift,
+    dismissDrift,
     acceptStage,
     dismissStage,
   };

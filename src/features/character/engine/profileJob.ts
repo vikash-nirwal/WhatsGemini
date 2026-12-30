@@ -2,6 +2,7 @@ import { Character, Chat } from "../../../types";
 import { generateAssistText, generateAvatarImage } from "../../aiSlice";
 import { patchCharacter } from "../../characterSlice";
 import { addChatNotice } from "../../chatSlice";
+import { portraitLook } from "../../ai/utils/appearanceLock";
 import { dayMoodFor } from "../badDays";
 import { dayLogText } from "../dayLog";
 import { awakeAt } from "../firstTexts";
@@ -40,7 +41,7 @@ export const profileCheck = (at?: number) => async (dispatch: PersonalDispatch, 
     let photo: string | undefined;
     if (about && photoChangeDue(changer)) {
       try {
-        const drawn = await dispatch(generateAvatarImage({ imagePresetId: changer.imagePresetId, name: changer.name, appearance: changer.appearance, visualTags: changer.visualTags, appearanceImages: changer.appearanceImages, artStyle: changer.artStyle, hint: photoHint(about), localImageSettings: changer.localImageSettings })).unwrap();
+        const drawn = await dispatch(generateAvatarImage({ imagePresetId: changer.imagePresetId, name: changer.name, ...portraitLook(changer), appearanceImages: changer.appearanceImages, artStyle: changer.artStyle, hint: photoHint(about), localImageSettings: changer.localImageSettings })).unwrap();
         photo = drawn.images?.[0];
       } catch (err) {
         console.warn("Profile photo failed (non-fatal):", err);

@@ -11,6 +11,8 @@ import { describeMood, fadedMood } from "src/features/chat/lingeringMood";
 import { dayLogFor } from "src/features/character/dayLog";
 import { writeDayLog } from "src/features/character/engine/dayLogJob";
 import { writeConcerns } from "src/features/character/engine/concernsJob";
+import { writeHabits } from "src/features/character/engine/habitsJob";
+import { dropHabit } from "src/features/character/habits";
 import { dropConcern, openConcerns } from "src/features/character/preoccupations";
 import { Character, Chat } from "src/types";
 import { zoneOf } from "src/features/character/characterClock";
@@ -43,6 +45,15 @@ export const AliveSection: React.FC<{ character: Character }> = ({ character }) 
       await writeDayLog(dispatch, character);
     } finally {
       setWritingDay(false);
+    }
+  };
+  const [writingHabits, setWritingHabits] = React.useState(false);
+  const writeHabitsNow = async () => {
+    setWritingHabits(true);
+    try {
+      await writeHabits(dispatch, character);
+    } finally {
+      setWritingHabits(false);
     }
   };
   const concerns = openConcerns(character.concerns);
@@ -163,6 +174,36 @@ export const AliveSection: React.FC<{ character: Character }> = ({ character }) 
           </div>
         )}
       </div>
+      <div className="flex flex-col gap-2">
+        <SwitchRow
+          title={`${name} has small habits`}
+          hint={`A hobby, a favourite place, a little routine: the same ones for good, with something new about them every week.`}
+          checked={Boolean(character.smallHabits)}
+          onChange={(on) => set({ smallHabits: on || undefined })}
+        />
+        {character.smallHabits && (
+          <div className="flex flex-col gap-1 text-[11px] text-subtle" data-testid="habits">
+            {!character.habits?.length && <span>Nothing written yet.</span>}
+            {(character.habits || []).map((h) => (
+              <div key={h.id} className="flex items-start justify-between gap-2">
+                <span>{h.text}{h.latest && ` ${h.latest}`}</span>
+                <button type="button" className="shrink-0 text-primary hover:underline" aria-label={`Drop: ${h.text}`} onClick={() => set({ habits: dropHabit(character.habits, h.id) })}>
+                  Drop
+                </button>
+              </div>
+            ))}
+            <button type="button" className="self-start text-primary hover:underline disabled:opacity-50" disabled={writingHabits} onClick={() => void writeHabitsNow()}>
+              {writingHabits ? "Writing..." : character.habits?.length ? "What's new this week" : "Write them now"}
+            </button>
+          </div>
+        )}
+      </div>
+      <SwitchRow
+        title={`${name} follows through`}
+        hint={`When ${name} mentions something of their own coming up, like an interview on Friday, they tell you afterwards how it went.`}
+        checked={Boolean(character.followsUp)}
+        onChange={(on) => set({ followsUp: on || undefined })}
+      />
       <SwitchRow
         title={`What you tell ${name} can get around`}
         hint={`Now and then something from this chat reaches a character who knows ${name} or shares a group with them, a little wrong, and they bring it up.`}

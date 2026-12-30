@@ -8,12 +8,15 @@ import { patchCharacter } from "../../characterSlice";
 import { addChat, addMessage, fetchChats } from "../../chatSlice";
 import { openPlans } from "../../chat/sharedPlans";
 import { notifyChatMessage } from "../../notifications/notifications";
+import { outfitLine } from "../../ai/utils/appearanceLock";
 import { dayMoodFor } from "../badDays";
 import { zoneOf } from "../characterClock";
 import { isNsfwCharacter } from "../contentRating";
 import { dayLogText } from "../dayLog";
 import { buildDreamDirective, dreamDue, dreamIngredients } from "../dreams";
 import { addFirstText, buildFirstTextPrompt, cleanFirstText, firstTextDue, unansweredFirstTexts } from "../firstTexts";
+import { habitsLine } from "../habits";
+import { markTold, ownPlanNews } from "../ownPlans";
 import { concernsLine } from "../preoccupations";
 import { placeLine } from "../realWorld";
 import { currentBlock } from "../schedule";
@@ -71,8 +74,10 @@ export const firstTextCheck = (ui: JobUi, at?: number) => async (dispatch: Perso
         transcript: formatTranscript(trimToLatestSummary(content).slice(-8), { userName, charName: texter.name }),
         dayMood: dayMoodFor(texter, now)?.label,
         dayLog: dayLogText(texter, now),
-        concerns: concernsLine(texter.concerns),
+        concerns: [concernsLine(texter.concerns), habitsLine(texter)].filter(Boolean).join("; ") || undefined,
+        news: dreaming ? undefined : ownPlanNews(texter, now),
         style: writingStyleLine(texter.writingStyle),
+        wearing: outfitLine(texter),
         place: placeLine(texter.home, now),
         dream: dreaming ? buildDreamDirective(texter.name, userName, dreamIngredients(texter, chat!)) : undefined,
       }),
@@ -82,7 +87,7 @@ export const firstTextCheck = (ui: JobUi, at?: number) => async (dispatch: Perso
     const text = cleanFirstText(reply);
     // Recorded even when the reply was unusable, so a failing model
     // isn't asked again on every check.
-    await dispatch(patchCharacter(texter.id, (fresh) => ({ firstTexts: addFirstText(fresh.firstTexts, now), ...(dreaming && text ? { lastDreamAt: now } : {}) })));
+    await dispatch(patchCharacter(texter.id, (fresh) => ({ firstTexts: addFirstText(fresh.firstTexts, now), ...(dreaming && text ? { lastDreamAt: now } : {}), ownPlans: markTold(fresh.ownPlans, text || "", now) ?? fresh.ownPlans })));
     if (!text) return;
     if (!chat?.id) chat = await dispatch(addChat({ title: texter.name, characterIds: [texter.id] })).unwrap();
     if (!chat?.id) return;

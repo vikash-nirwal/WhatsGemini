@@ -5,7 +5,7 @@ import { Character } from "../../types";
 
 export type LifeValues = Pick<Character,
   "textsFirst" | "leavesOnRead" | "postsStatuses" | "profileChanges" | "writesLetters" | "spreadsRumors" | "dayLogs" | "textingSlips" |
-  "innerThoughts" | "diaryEnabled" | "dreams" | "badDays" | "misremembers" | "preoccupations">;
+  "innerThoughts" | "diaryEnabled" | "dreams" | "badDays" | "misremembers" | "preoccupations" | "smallHabits" | "followsUp">;
 
 export interface LifeSwitch {
   key: keyof LifeValues;
@@ -32,6 +32,8 @@ export const INNER_LIFE: LifeSwitch[] = [
   { key: "dreams", title: "Dreams", hint: "Tells you one some mornings", cost: true, on: { dreams: true } },
   { key: "badDays", title: "Off days", hint: "Some days they're not themselves", cost: false, on: { badDays: true } },
   { key: "preoccupations", title: "Things on their mind", hint: "Their own worries, weekly", cost: true, on: { preoccupations: true } },
+  { key: "smallHabits", title: "Small habits", hint: "A hobby, a place, a routine; moves on weekly", cost: true, on: { smallHabits: true } },
+  { key: "followsUp", title: "Follows through", hint: "Tells you how their own plans went", cost: true, on: { followsUp: true } },
   { key: "misremembers", title: "Sometimes misremembers", hint: "Gets a small detail wrong", cost: false, on: { misremembers: true } },
 ];
 

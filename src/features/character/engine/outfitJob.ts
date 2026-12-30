@@ -5,7 +5,9 @@ import { logActivity } from "../../life/activityLog";
 import { isGone } from "../../world/canon";
 import { worldName, worldOf } from "../../world/currentWorld";
 import { loadWorldPrefs } from "../../world/worldPrefs";
-import { canChangeOutfit, OUTFIT_QUIET_MS, outfitChangeDue, pickOutfit } from "../outfitChanges";
+import { seasonAtHome } from "../../world/rhythm";
+import { dayOf, OUTFIT_QUIET_MS, outfitChangeDue, outfitForPlans, pickOutfit } from "../outfitChanges";
+import { cachedWeather } from "../realWorld";
 import { GetState, PersonalDispatch, personalState } from "./state";
 
 const lastMessageAt = (chat: Chat): number => {
@@ -22,7 +24,7 @@ export const outfitCheck = (at?: number) => async (dispatch: PersonalDispatch, g
   const now = at ?? Date.now();
   const { worlds, currentWorldId } = personalState(getState);
   for (const character of getState().character.characters) {
-    if (!canChangeOutfit(character) || isGone(character)) continue;
+    if (character.keepsOutfit || !character.wardrobe?.length || isGone(character)) continue;
     const worldId = worldOf(character, worlds);
     if (worldId !== currentWorldId && loadWorldPrefs(worldId).keepLiving === false) continue;
     // The first check only starts the clock, so an outfit you picked before
@@ -31,14 +33,16 @@ export const outfitCheck = (at?: number) => async (dispatch: PersonalDispatch, g
       await dispatch(patchCharacter(character.id, (fresh) => ({ outfitChangedAt: fresh.outfitChangedAt ?? now })));
       continue;
     }
-    if (!outfitChangeDue(character, now)) continue;
     const chats = getState().chat.chats.filter((c) => c.characterIds?.includes(character.id));
+    const plans = chats.filter((c) => c.characterIds?.length === 1 && !c.whatIf && !c.archived).flatMap((c) => c.plans || []);
+    if (!outfitChangeDue(character, now, plans)) continue;
     if (chats.some((c) => now - lastMessageAt(c) < OUTFIT_QUIET_MS)) continue;
 
-    const outfit = pickOutfit(character, now);
+    const outfit = pickOutfit(character, now, { weather: cachedWeather(character.home, now), season: seasonAtHome(character.home, now), plans });
+    const outfitForDay = outfit && outfitForPlans(character, plans, now)?.id === outfit.id ? dayOf(character, now) : undefined;
     const saved = await dispatch(patchCharacter(character.id, (fresh) =>
       // Left alone if you changed it while this check was under way.
-      fresh.outfitChangedAt === character.outfitChangedAt ? { currentOutfitId: outfit?.id, outfitChangedAt: now } : {}));
+      fresh.outfitChangedAt === character.outfitChangedAt ? { currentOutfitId: outfit?.id, outfitChangedAt: now, outfitForDay } : {}));
     if (saved.outfitChangedAt !== now) continue;
     // A chat that tracks its scene notes the clothes too, and pictures go by
     // that note, so it would keep them in the old ones.

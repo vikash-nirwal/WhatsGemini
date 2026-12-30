@@ -131,6 +131,28 @@ test("they change clothes by themselves after a few days, unless you switch it o
   expect(aria.currentOutfitId).toBe("work");
 });
 
+test("an outfit keeps a picture of its own", async ({ page }) => {
+  await openRoute(page, `/characters/${ARIA.id}/edit`);
+  await expect(page.getByRole("textbox", { name: "Character Name" })).toHaveValue("Aria", { timeout: 30_000 });
+  await editorStep(page, "Look");
+  const section = page.locator("details").filter({ has: page.locator("summary", { hasText: "Wardrobe" }) });
+  await openDetails(section);
+  await section.getByRole("button", { name: "Add an outfit" }).click();
+  await section.getByLabel("Outfit name").fill("Studio");
+  const studio = section.getByRole("group", { name: "Studio" });
+  // Nothing to draw until it's described.
+  await expect(studio.getByRole("button", { name: "Draw it" })).toBeDisabled();
+  await studio.getByLabel("What it looks like").fill("navy linen apron");
+  await expect(studio.getByRole("button", { name: "Draw it" })).toBeEnabled();
+  const choosing = page.waitForEvent("filechooser");
+  await studio.getByRole("button", { name: "Upload a picture" }).click();
+  await (await choosing).setFiles({ name: "studio.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64") });
+  await expect(studio.getByRole("img", { name: "Studio, the reference picture" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Character saved")).toBeVisible();
+  expect((await readAria(page)).wardrobe[0].picture).toBeTruthy();
+});
+
 test("AI suggests outfits that suit them, and spells one out in detail", async ({ page, mockAI }) => {
   await openRoute(page, `/characters/${ARIA.id}/edit`);
   await expect(page.getByRole("textbox", { name: "Character Name" })).toHaveValue("Aria", { timeout: 30_000 });

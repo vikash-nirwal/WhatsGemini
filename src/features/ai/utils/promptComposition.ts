@@ -30,6 +30,7 @@ import { selectMentionedFacts, selectRelevantFacts } from "./memoryRelevance";
 import { annotateFacts, buildMisrememberDirective, MEMORY_DATES_NOTE } from "./memoryTime";
 import { buildWritingStyleSection } from "../../character/writingStyle";
 import { buildDiarySection } from "./diary";
+import { buildVoiceNotesSection } from "../../character/voiceNotes";
 import { AppearanceLock, appearanceLocksFor, currentOutfit } from "./appearanceLock";
 import { effectiveContentRating } from "../../character/contentRating";
 import { ChatMessage } from "../types";
@@ -435,7 +436,7 @@ export const buildSystemInstruction = (
   // matches the pictures.
   const outfit = currentOutfit(character);
   if (outfit) {
-    sections.push(`What you're wearing right now: ${m(outfit.name)} (${m(outfit.description)}). Keep any mention of your clothes consistent with it until the story changes it.`);
+    sections.push(`What you're wearing right now: ${m(outfit.name)} (${m(outfit.description)}), instead of any clothes named above. Keep any mention of your clothes consistent with it until the story changes it.`);
   }
   // Pinned facts always go in; the rest are picked by relevance once the
   // list is longer than MEMORY_PROMPT_LIMIT.
@@ -496,6 +497,9 @@ export const buildSystemInstruction = (
   // How they write (#111): the habits, after the example dialogue.
   const writing = buildWritingStyleSection(character.name, character.writingStyle);
   if (writing) sections.push(writing);
+  // Notes on playing them (2026-12-30), after both, so they win.
+  const voiceNotes = buildVoiceNotesSection(character.name, character.voiceNotes);
+  if (voiceNotes) sections.push(m(voiceNotes));
   // A world with its own calendar (#147) replaces your clock, always: the
   // date is part of the world, not a pacing aid.
   if (options.world?.storyTime) {

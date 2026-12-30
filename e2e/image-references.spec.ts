@@ -109,6 +109,45 @@ test.describe("fal.ai", () => {
     expect(body.prompt).not.toContain("Aria");
   });
 
+  // 2026-12-30: the worn outfit has its own picture, sent after the face.
+  test("the worn outfit's picture goes along as the second reference", async ({ page }) => {
+    let uploads = 0;
+    let body: any = null;
+    await page.route("https://rest.fal.ai/storage/upload/initiate*", (route) => {
+      uploads += 1;
+      return route.fulfill({ json: { upload_url: `https://v3b.fal.media/upload/ref-${uploads}`, file_url: `https://v3b.fal.media/files/ref-${uploads}.png` } });
+    });
+    const uploaded: Record<string, Buffer | null> = {};
+    await page.route("https://v3b.fal.media/upload/*", (route) => {
+      uploaded[route.request().url().split("/").pop()!] = route.request().postDataBuffer();
+      return route.fulfill({ status: 200, body: "" });
+    });
+    await page.route("https://queue.fal.run/**", (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        body = request.postDataJSON();
+        return route.fulfill({ json: { request_id: "req-1", status_url: "https://queue.fal.run/fal-ai/bytedance/requests/req-1/status", response_url: "https://queue.fal.run/fal-ai/bytedance/requests/req-1" } });
+      }
+      if (request.url().endsWith("/status")) return route.fulfill({ json: { status: "COMPLETED" } });
+      return route.fulfill({ json: { images: [{ url: RESULT_DATA_URL }], seed: 1 } });
+    });
+
+    await requestPictureFromAria(page, {
+      visualTags: "long silver hair, violet eyes, dark blue cloak",
+      wardrobe: [{ id: "work", name: "Work", description: "charcoal wool blazer, white shirt", picture: RESULT_DATA_URL }],
+      currentOutfitId: "work",
+    });
+
+    expect(body.image_urls).toHaveLength(2);
+    const bytes = body.image_urls.map((url: string) => uploaded[url.split("/").pop()!.replace(".png", "")]);
+    expect(Buffer.compare(bytes[0], REFERENCE_BYTES)).toBe(0);
+    expect(Buffer.compare(bytes[1], Buffer.from(RESULT_PNG, "base64"))).toBe(0);
+    expect(body.prompt).toContain("copy the clothes from it");
+    // Only one set of clothes in the prompt.
+    expect(body.prompt).toContain("charcoal wool blazer");
+    expect(body.prompt).not.toContain("cloak");
+  });
+
   // The user's ask, 2026-10-30: fal's checker is on by default and can be
   // turned off for every picture, or only where everyone is an 18+ character.
   const mockFalSubmit = async (page: Page) => {

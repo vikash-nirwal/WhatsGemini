@@ -73,6 +73,9 @@ interface ChatWindowProps {
   storyScript?: StoryScript; // the story this chat follows (#57)
   game?: ChatGame; // the mini-game being played (#52)
   relationshipSuggestion?: { from: string; to: string }; // waiting for the user's OK (#30)
+  driftSuggestion?: string; // a note on staying in character, waiting for the user's OK
+  onAcceptDrift?: () => void;
+  onDismissDrift?: () => void;
   arcSuggestion?: string; // a note on how the character has grown, waiting for the user's OK (#60)
   onReplyToLetter?: (letter: CharacterLetter) => void; // starts a reply to a letter (#61)
   onTranslate?: (msg: Message) => void; // language practice (#67): translate a reply
@@ -247,7 +250,7 @@ const FollowupIndicator = ({ charInitials, accent, imageSrc, note, showAvatar }:
   </PendingRow>
 );
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, awayNote, onFork, stageSuggestion, onAcceptStage, onDismissStage, coWriting = false, onSuggestNext, onTranslate, onReplyToLetter, arcSuggestion, onAcceptArc, onDismissArc, relationshipSuggestion, onAcceptRelationship, onDismissRelationship, game, gameScore, onEndGame, storyScript, onEditStory, onMoveBeat,
+const ChatWindow: React.FC<ChatWindowProps> = ({ driftSuggestion, onAcceptDrift, onDismissDrift, pictureTools, unreadSince, awayNote, onFork, stageSuggestion, onAcceptStage, onDismissStage, coWriting = false, onSuggestNext, onTranslate, onReplyToLetter, arcSuggestion, onAcceptArc, onDismissArc, relationshipSuggestion, onAcceptRelationship, onDismissRelationship, game, gameScore, onEndGame, storyScript, onEditStory, onMoveBeat,
   onHoldBeat, onFinishBeat, finishingBeat, onReply, onViewOnce, onVote, onOpenContact, onAnswerInvite, recap, onToggleBookmark, onUndoSummary, onReact, replySuggestions, onPickSuggestion, bottomInset = 0, messages = [], tree, onSwitchBranch, onDeleteBranch, onRegenerate, onContinue, onClearRefusal, onEdit, onSend, aiLoading, isFollowupPending, characterName, userName, character, characters, allCharacters, chatId, sceneOpen, onCloseScene, contactOpen, onCloseContact, authorNote, worldTags, isRoom, chatMemory, chatPinnedMemory, chatScenario, participantsOpen, onCloseParticipants, mutedParticipantIds, greetingIndex, onSelectGreeting, hardLimits, intensity, isNsfwChat, recordingVoiceNote, searchHitId, searchQuery }) => {
   const { is } = useColorTheme();
   const terminal = is("terminal");
@@ -1132,6 +1135,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
                     // first member showed the group's initials).
                     charInitials={speaker === character && !isRoom ? charInitials : getInitials(speaker?.name)}
                     speakerName={speaker?.name || characterName}
+                    speaker={speaker}
                     userName={userName}
                     accent={speaker?.accent}
                     avatarImageSrc={resolveEmotionPortrait(speaker, msg.emotion)}
@@ -1283,6 +1287,16 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ pictureTools, unreadSince, away
                 <div className="mt-2 flex gap-2">
                   <Button type="button" size="sm" onClick={onAcceptArc}>Keep this</Button>
                   <Button type="button" size="sm" variant="ghost" onClick={onDismissArc}>Not really</Button>
+                </div>
+              </section>
+            )}
+            {driftSuggestion && !aiLoading && onAcceptDrift && onDismissDrift && (
+              <section aria-label="Staying in character" className={cn(terminal ? "mb-6 mx-auto max-w-xl px-4 py-3 font-sans text-sm border border-border" : "my-4 mx-auto max-w-xl px-4 py-3 font-sans text-sm rounded-card bg-raised ring-1 ring-inset ring-border shadow-bubble")}>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-subtle mb-1">Not quite {character?.name || characterName || "them"} lately?</div>
+                <p className="text-foreground">{driftSuggestion}</p>
+                <div className="mt-2 flex gap-2">
+                  <Button type="button" size="sm" onClick={onAcceptDrift}>Keep to this</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={onDismissDrift}>They're fine</Button>
                 </div>
               </section>
             )}

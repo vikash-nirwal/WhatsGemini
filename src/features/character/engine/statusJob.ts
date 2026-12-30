@@ -9,9 +9,11 @@ import { statusesOn } from "../../status/statusSwitch";
 import { activeEvents, eventsLine } from "../../world/worldEvents";
 import { featureOn } from "../../world/worldPrefs";
 import { worldOfCharacter, worldTruthsLine } from "../../world/worldTruths";
+import { outfitLine } from "../../ai/utils/appearanceLock";
 import { dayMoodFor } from "../badDays";
 import { zoneOf } from "../characterClock";
 import { dayLogText } from "../dayLog";
+import { habitsLine } from "../habits";
 import { concernsLine } from "../preoccupations";
 import { placeLine } from "../realWorld";
 import { currentBlock } from "../schedule";
@@ -49,7 +51,7 @@ export const statusCheck = (ui: JobUi, at?: number) => async (dispatch: Personal
     // What happened in their life this past week (#164) comes first.
     const facts = [...(due.lifeEvents || []).filter((e) => now - e.at < 7 * 86_400_000).map((e) => e.text), ...annotateFacts((due.memory || []).slice(-8), due.memoryDates, now)];
     const worlds = start.worlds;
-    const prompt = buildStatusPrompt(due, currentBlock(due.schedule, now, zoneOf(due))?.activity, facts, liveStatuses(due, now).map((s) => s.text), dayMoodFor(due, now)?.label, dayLogText(due, now), concernsLine(due.concerns), placeLine(due.home, now), mention, { now, userName, recentChat, language: worlds.find((w) => w.id === due.worldId)?.language?.trim() || undefined, worldEvents: featureOn(due.worldId, "events") ? eventsLine(activeEvents(worlds.find((w) => w.id === due.worldId), now)) : undefined, worldTruths: worldTruthsLine(worldOfCharacter(due, worlds), [due]) });
+    const prompt = buildStatusPrompt(due, currentBlock(due.schedule, now, zoneOf(due))?.activity, facts, liveStatuses(due, now).map((s) => s.text), dayMoodFor(due, now)?.label, dayLogText(due, now), [concernsLine(due.concerns), habitsLine(due)].filter(Boolean).join("; ") || undefined, placeLine(due.home, now), mention, { now, userName, recentChat, wearing: outfitLine(due), language: worlds.find((w) => w.id === due.worldId)?.language?.trim() || undefined, worldEvents: featureOn(due.worldId, "events") ? eventsLine(activeEvents(worlds.find((w) => w.id === due.worldId), now)) : undefined, worldTruths: worldTruthsLine(worldOfCharacter(due, worlds), [due]) });
     const text = cleanStatus(await dispatch(generateAssistText({ instruction: prompt, background: true, activity: { at: now, kind: "status", text: `${due.name} posted a status`, characterId: due.id, name: due.name } })).unwrap());
     if (text) {
       const latest = personalState(getState).characters.find((c) => c.id === due.id) || due;

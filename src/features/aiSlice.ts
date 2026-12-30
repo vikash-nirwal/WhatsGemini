@@ -28,6 +28,7 @@ import { startImageProgress } from "./ai/imageProgress";
 import { comfyuiAdapter } from "./ai/providers/comfyuiAdapter";
 import { imageDimensions } from "./ai/comfyui/imageSize";
 import { changePromptRequest, editInstruction, parseChangedPrompt } from "./ai/utils/pictureChange";
+import { OUTFIT_PICTURE_NOTE, outfitPictureFor, withOutfitPicture } from "./ai/utils/outfitPicture";
 import { pictureCheckFailure, pictureCheckPrompt, pictureRedrawnNote } from "./ai/comfyui/pictureCheck";
 import type { ComfyDrawRequest } from "./ai/providers/types";
 import { kindLookup, nameLabels, withoutNames } from "./ai/utils/hideNames";
@@ -73,7 +74,7 @@ import { insertCompressionSummary, fetchChatById, incrementChatUsage } from "./c
 import { dbService } from "../services/dbService";
 import { runBackgroundCompression } from "./chat/backgroundCompression";
 import { resolveTurnModel } from "./ai/modelResolution";
-import { AppearanceLock, appearanceLocksFor, applyAppearanceLocks, buildAppearanceLockInstruction } from "./ai/utils/appearanceLock";
+import { AppearanceLock, appearanceLocksFor, applyAppearanceLocks, buildAppearanceLockInstruction, lockedLookFor } from "./ai/utils/appearanceLock";
 import { insertAdventureCompressionSummary } from "./adventureSlice";
 import { recordReply, ReplyKind } from "./ai/replyLog";
 import { enabledGroups, loadToolSettings } from "./tools/toolSettings";
@@ -518,9 +519,10 @@ export const generateAIResponse = createAsyncThunk(
         const workflow = workflowFor(imageProviderId, { choice: pictureWorkflow, adults: adultImages, rating: pictureRating, prompt: derivation.derivedImagePrompt });
         const drawn = await promptForWorkflow(settings, workflow, derivation.derivedImagePrompt, pictureTargetInput, signal);
         if (drawn.usage) trackUsage(drawn.usage, drawn.providerId!, drawn.model!);
+        const outfitPicture = outfitPictureFor(state.character.characters, imageProviderId, drawn.prompt, characterImages, characterName);
         const imageResult = await generateImage(
-          imageProviderId, imageConfig, useSdWebui, imageModelName, drawn.prompt, derivation.derivedParams,
-          characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
+          imageProviderId, imageConfig, useSdWebui, imageModelName, outfitPicture ? `${drawn.prompt}\n\n${OUTFIT_PICTURE_NOTE}` : drawn.prompt, derivation.derivedParams,
+          characterImages && withOutfitPicture(characterImages, outfitPicture), characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, localImageSettings,
           artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), workflow?.adult ? { ...imageOverrides, adultWorkflow: true } : imageOverrides, othersHidden, derivation.labels
         );
         trackUsage(imageResult.usage, imageProviderId, imageModelName);
@@ -775,7 +777,7 @@ export const generateAIResponse = createAsyncThunk(
         const character = state.character.characters.find((c) => c.name.trim() === characterName.trim());
         const brief = buildSceneBrief({
           name: characterName,
-          look: [character?.appearance, character?.visualTags].filter((x) => x?.trim()).join("\n"),
+          look: [character?.appearance, character && lockedLookFor(character)].filter((x) => x?.trim()).join("\n"),
           sceneState: {
             location: sceneState?.location || sceneStateNow?.location,
             time: sceneState?.time || sceneStateNow?.time,
@@ -894,7 +896,7 @@ export const writeNarratorPicture = createAsyncThunk(
       const character = state.character.characters.find((c) => c.name.trim() === characterName.trim());
       const brief = buildSceneBrief({
         name: characterName,
-        look: [character?.appearance, character?.visualTags].filter((x) => x?.trim()).join("\n"),
+        look: [character?.appearance, character && lockedLookFor(character)].filter((x) => x?.trim()).join("\n"),
         sceneState: sceneStateNow,
         recent,
         reply,
@@ -978,9 +980,10 @@ export const drawImage = createAsyncThunk(
       }, signal);
       const comfyUi = imageProviderId === "comfyui";
       const overrides = { ...imageOverrides, ...(workflow?.adult ? { adultWorkflow: true } : {}), ...(comfyUi && comfy ? { comfy } : {}) };
+      const outfitPicture = outfitPictureFor((getState() as RootState).character.characters, imageProviderId, drawn.prompt, characterImages, characterName);
       const draw = (local: LocalImageSettings | undefined) => generateImage(
-        imageProviderId, imageConfig, useSdWebui, imageSettings.imageModel, drawn.prompt, params,
-        characterImages, characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, local,
+        imageProviderId, imageConfig, useSdWebui, imageSettings.imageModel, outfitPicture ? `${drawn.prompt}\n\n${OUTFIT_PICTURE_NOTE}` : drawn.prompt, params,
+        characterImages && withOutfitPicture(characterImages, outfitPicture), characterName, imageSafetyFor(imageSettings.safetySettings, adultImages), signal, settings.geminiImageSize, undefined, undefined, local,
         // Only the character replying is drawn; the others' names are hidden.
         artStyle || DEFAULT_ART_STYLE, toneRewriter(settings), overrides, [...(otherRoomCharacters || []).map((c) => c.name), ...(hideNames || [])], labels
       );
@@ -994,7 +997,7 @@ export const drawImage = createAsyncThunk(
       // The automatic check (2026-12-19): one more try, on a new seed unless
       // the seed is yours, when the first is plainly wrong.
       if (check && comfyUi && result.images.length && loadComfySettings().checkPictures) {
-        const verdict = await checkPicture(settings, result.images[0], drawn.prompt, signal);
+        const verdict = await checkPicture(settings, result.images[0], drawn.prompt, signal, characterImages?.[0]);
         tokens += verdict.usage?.totalTokens || 0;
         cost += verdict.usage ? costOf(verdict.usage, verdict.providerId!, verdict.model!) : 0;
         if (verdict.failure && !signal.aborted) {
@@ -1347,14 +1350,17 @@ const visionCall = async (settings: RootState["settings"]) => {
 // The automatic check (comfyui/pictureCheck.ts): what's wrong with the
 // picture, if anything, and what asking cost. No model that sees pictures,
 // or a failed call, counts as a pass.
-const checkPicture = async (settings: RootState["settings"], image: string, prompt: string, signal?: AbortSignal): Promise<{ failure?: string; usage?: UsageInfo; providerId?: string; model?: string }> => {
+const checkPicture = async (settings: RootState["settings"], image: string, prompt: string, signal?: AbortSignal, face?: string): Promise<{ failure?: string; usage?: UsageInfo; providerId?: string; model?: string }> => {
   try {
     const call = await visionCall(settings);
     if (!call || signal?.aborted) return {};
     const images = await appendCharacterImages([image]);
     if (!images.length) return {};
+    // Their main photo beside it, to see whether it's still them.
+    const reference = face ? await appendCharacterImages([face]).catch(() => []) : [];
+    images.push(...reference);
     tagPurpose("picture-check");
-    const result = await call.adapter.generateChat({ model: call.model, history: [], prompt: pictureCheckPrompt(prompt), promptImages: images, signal }, call.config);
+    const result = await call.adapter.generateChat({ model: call.model, history: [], prompt: pictureCheckPrompt(prompt, reference.length > 0), promptImages: images, signal }, call.config);
     return { failure: pictureCheckFailure(result.text), usage: result.usage, providerId: call.providerId, model: call.model };
   } catch {
     return {};
@@ -1515,7 +1521,7 @@ export const generateWorldMapImage = createAsyncThunk(
 export const generateAvatarImage = createAsyncThunk(
   "ai/generateAvatarImage",
   async (
-    { name, appearance, visualTags, appearanceImages, emotion, artStyle, hint, localImageSettings, imagePresetId }: { imagePresetId?: string; name: string; appearance?: string; visualTags?: string; appearanceImages?: string[]; emotion?: string; artStyle?: ArtStyle; hint?: string; localImageSettings?: LocalImageSettings },
+    { name, appearance, visualTags, appearanceImages, emotion, artStyle, hint, localImageSettings, imagePresetId, fullLength }: { imagePresetId?: string; fullLength?: boolean; name: string; appearance?: string; visualTags?: string; appearanceImages?: string[]; emotion?: string; artStyle?: ArtStyle; hint?: string; localImageSettings?: LocalImageSettings },
     { getState, rejectWithValue }
   ) => {
     try {
@@ -1546,7 +1552,8 @@ export const generateAvatarImage = createAsyncThunk(
       if (appearance) parts.push(appearance);
       if (emotion) parts.push(`Showing a clear, unmistakable "${emotion}" facial expression and body language, same character and outfit as usual`);
       if (hint) parts.push(`Also incorporate this direction: ${hint}`);
-      parts.push(`Head and shoulders, 3:4 aspect ratio, ${styleClause}, high quality, detailed`);
+      // An outfit's own picture has to show all of it, shoes included.
+      parts.push(`${fullLength ? "Full length, standing, facing the viewer, the whole outfit in view from head to shoes" : "Head and shoulders"}, 3:4 aspect ratio, ${styleClause}, high quality, detailed`);
       // Emotion portraits are meant to eventually render as a backgroundless
       // sprite (see portraitUtils.ts's removeChromaKeyBackground), so they get
       // a specific, unnatural chroma-key backdrop instead of the main avatar's
@@ -1662,7 +1669,7 @@ export const generateAdventureSceneImage = createAsyncThunk(
 
       const references: RoomReferenceCharacter[] = presentCast
         .filter((c) => c.appearanceImages && c.appearanceImages.length > 0)
-        .map((c) => ({ name: c.name, images: c.appearanceImages! }));
+        .map((c) => ({ name: c.name, images: withOutfitPicture(c.appearanceImages!, outfitPictureFor([c], imageProviderId, imagePrompt!, c.appearanceImages, c.name)) }));
       const personaImages = [...(persona?.avatar ? [persona.avatar] : []), ...(persona?.appearanceImages || [])];
       if (personaImages.length > 0) {
         references.push({ name: `${persona?.name || "The player"} (the player)`, images: personaImages });

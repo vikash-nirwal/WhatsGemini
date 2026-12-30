@@ -5,7 +5,7 @@ import FeltOffDialog from "./FeltOffDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "src/components/molecules/dropdown-menu";
 import { motion } from "framer-motion";
 import { cn } from "../../utils/cn";
-import { CharacterVoice, Message } from "../../types";
+import { Character, CharacterVoice, Message } from "../../types";
 import { YOU } from "../../utils/constants";
 import { stripImageContextTag } from "../../features/ai/utils/imageGeneration";
 import MarkdownRenderer from "src/components/molecules/MarkdownRenderer";
@@ -95,6 +95,7 @@ interface ChatMessageProps {
   // run of your messages this reply answers, for a quoted reply.
   slips?: SlipLevel;
   userBurst?: string[];
+  speaker?: Character; // whoever wrote it, for "This felt off"
   voice?: CharacterVoice; // the speaker's voice, for "Read aloud" and voice notes (#12, #44)
   // Bubbles group by sender (#149): runStart is the first message of a run
   // from the same sender (more space above it; in a group, the speaker's
@@ -226,6 +227,7 @@ const ChatMessage = React.memo(({
   disappears,
   stickerSrc,
   searchHit = false,
+  speaker,
 }: ChatMessageProps) => {
   const isUser = msg.role === YOU;
   const { is } = useColorTheme();
@@ -1140,7 +1142,7 @@ const ChatMessage = React.memo(({
         </div>
       ) : bubble}
       {actionSheet}
-      {feltOffOpen && <FeltOffDialog open={feltOffOpen} onOpenChange={setFeltOffOpen} reply={msg.txt || ""} />}
+      {feltOffOpen && <FeltOffDialog open={feltOffOpen} onOpenChange={setFeltOffOpen} reply={msg.txt || ""} character={speaker} />}
     </motion.div>
   );
 });

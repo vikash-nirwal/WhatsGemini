@@ -42,6 +42,7 @@ import ReminderRunner from "src/components/molecules/ReminderRunner";
 import { dbService } from "src/services/dbService";
 import MyStatusWatcher from "src/components/molecules/MyStatusWatcher";
 import ProfileChanger from "src/components/molecules/ProfileChanger";
+import HabitsWriter from "src/components/molecules/HabitsWriter";
 import OutfitChanger from "src/components/molecules/OutfitChanger";
 import ChannelPoster from "src/components/molecules/ChannelPoster";
 import RumorMill from "src/components/molecules/RumorMill";
@@ -242,6 +243,7 @@ const AppContent = () => {
         <MyStatusWatcher />
         <ProfileChanger />
         <OutfitChanger />
+        <HabitsWriter />
         <ChannelPoster />
         <RumorMill />
         <GoBetween />

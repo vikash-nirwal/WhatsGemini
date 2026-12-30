@@ -495,7 +495,7 @@ const ComfyUISettings: React.FC = () => {
         </div>
       </SettingsRow>
 
-      <SettingsRow className={ROW_CLASS} label="Check each picture" hint="A model that sees pictures (your helper or chat model) looks at each chat picture beside its prompt, and a plainly wrong one (extra people, a broken face or hands, the wrong clothes) is drawn once more. Each check is a paid call.">
+      <SettingsRow className={ROW_CLASS} label="Check each picture" hint="A model that sees pictures (your helper or chat model) looks at each chat picture beside its prompt, and a plainly wrong one (extra people, a broken face or hands, the wrong clothes, a face unlike their main photo) is drawn once more. Each check is a paid call.">
         <SegmentedControl
           aria-label="Check each picture"
           value={settings.checkPictures ? 'on' : 'off'}

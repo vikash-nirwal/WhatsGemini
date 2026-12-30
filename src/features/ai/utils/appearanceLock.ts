@@ -18,6 +18,27 @@ type LookSource = { name: string; visualTags?: string; wardrobe?: Outfit[]; curr
 export const currentOutfit = (c: Pick<LookSource, "wardrobe" | "currentOutfitId">): Outfit | undefined =>
   c.currentOutfitId ? c.wardrobe?.find((o) => o.id === c.currentOutfitId && o.description.trim()) : undefined;
 
+// Clothes in a locked look (2026-12-30): drafts often end with a "usual
+// outfit", and beside a worn one the picture was asked for two sets of
+// clothes. Hats, glasses and jewellery stay: they're often part of the face.
+const CLOTHES = /\b(coats?|jackets?|hoodies?|blazers?|suits?|t-?shirts?|shirts?|blouses?|(?:tank|crop|halter) tops?|sweaters?|jumpers?|cardigans?|dress(?:es)?|gowns?|skirts?|trousers|pants|jeans|leggings|shorts|robes?|cloaks?|capes?|uniforms?|aprons?|vests?|waistcoats?|boots|shoes|sneakers|trainers|heels|sandals|scarf|scarves|neckties?|bow ties?|gloves|stockings|tights|socks|belts?|kimonos?|saris?|sarees?|kurtas?|lehengas?|tunics?|overalls|dungarees|armou?r|outfits?|clothes|clothing)\b/i;
+const PUTS_ON = /\s*\b(?:(?:usually|often|always)\s+)?(?:wearing|wears|dressed in|in an?)\b.*$/i;
+
+export const withoutClothes = (tags: string): string => {
+  if (!CLOTHES.test(tags)) return tags;
+  return tags
+    .split(/[,;]/)
+    .map((part) => (CLOTHES.test(part) ? part.replace(PUTS_ON, "") : part).trim())
+    .filter((part) => part && !CLOTHES.test(part))
+    .join(", ");
+};
+
+// The worn outfit in a line, for a prompt that writes in their voice.
+export const outfitLine = (c: Pick<LookSource, "wardrobe" | "currentOutfitId">): string | undefined => {
+  const worn = currentOutfit(c);
+  return worn ? [worn.name.trim(), worn.description.trim()].filter(Boolean).join(": ") : undefined;
+};
+
 // The locked look with today's outfit (#50) after it. The outfit comes last
 // and is labelled, so it overrides any clothing in the fixed traits while
 // the face, hair and build stay word for word the same.
@@ -29,8 +50,17 @@ export const lockedLookFor = (c: LookSource): string => {
   const words = worn?.pictureWords?.trim().replace(/[.;,\s]+$/, "");
   const outfit = worn ? [worn.description.trim().replace(/[.;,\s]+$/, ""), words].filter(Boolean).join(", ") : undefined;
   if (!outfit) return tags;
-  return tags ? `${tags.replace(/[.;,\s]+$/, "")}; outfit: ${outfit}` : `outfit: ${outfit}`;
+  const body = withoutClothes(tags);
+  return body ? `${body.replace(/[.;,\s]+$/, "")}; outfit: ${outfit}` : `outfit: ${outfit}`;
 };
+
+// What a portrait drawn on its own (a new profile photo) goes by. The free
+// text often names their usual clothes, so it's left out when the locked
+// look can stand in for it beside an outfit.
+export const portraitLook = (c: LookSource & { appearance?: string }): { visualTags?: string; appearance?: string } => ({
+  visualTags: lockedLookFor(c) || undefined,
+  appearance: currentOutfit(c) && c.visualTags?.trim() ? undefined : c.appearance,
+});
 
 // Characters in the picture that actually have a locked look.
 export const appearanceLocksFor = (characters: LookSource[]): AppearanceLock[] =>

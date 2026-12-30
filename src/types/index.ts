@@ -308,6 +308,9 @@ export interface Outfit {
   // Exact words for pictures only (2026-12-19), such as the keywords that
   // load a ComfyUI auto LoRA for this outfit; the character never sees them.
   pictureWords?: string;
+  // A picture of them in it, sent beside their reference photos so the
+  // clothes are copied from it (2026-12-30).
+  picture?: string;
 }
 
 // A date that matters to a character and the user (#47).
@@ -405,6 +408,25 @@ export interface Preoccupation {
   since: number;
   resolvedAt?: number;
   outcome?: string; // how it ended
+}
+
+// Something a character keeps coming back to (2026-12-30): a hobby, a place,
+// a small routine. The latest news on it moves on over the weeks.
+export interface Habit {
+  id: string;
+  text: string;
+  latest?: string;
+  latestAt?: number;
+}
+
+// Something of their own a character said is coming up ("my interview is on
+// Friday"), so they can say how it went without being asked (2026-12-30).
+export interface OwnPlan {
+  id: string;
+  what: string;
+  date: string; // "2026-01-15"
+  saidAt: number;
+  toldAt?: number; // when they told you how it went
 }
 
 // What a character's day has been like (#107), written once a day. Empty text
@@ -671,6 +693,8 @@ export interface Chat {
   innerThoughts?: boolean; // every member writes a hidden thought with each reply (#10)
   arcCheckedAt?: number; // message count at the last character-growth check (#60)
   arcSuggestion?: string; // a growth note waiting for the user's OK
+  driftCheckedAt?: number; // message count at the last staying-in-character check
+  driftSuggestion?: string; // a note on how to play them, waiting for the user's OK
   offscreenTalk?: boolean; // members talk among themselves while you're away (#58); on unless false
   language?: ChatLanguage; // language practice mode (#67)
   coWriting?: boolean; // write one shared story instead of chatting (#68)
@@ -841,6 +865,12 @@ export interface Character {
   localImageSettings?: LocalImageSettings; // #40, local generation only
   innerThoughts?: boolean; // #10: also write hidden thoughts with each reply
   growth?: string[]; // accepted notes on how they've changed (#60)
+  voiceNotes?: string[]; // how to play them, from replies you flagged and drift checks (2026-12-30)
+  smallHabits?: boolean; // hobbies and small routines that move on over the weeks
+  habits?: Habit[];
+  habitsWrittenAt?: number;
+  followsUp?: boolean; // tells you how the things they said were coming up went
+  ownPlans?: OwnPlan[];
   // How your relationship label changed (#138), oldest first: what it was,
   // and when it changed.
   relationshipHistory?: { from: string; to: string; at: number }[];
@@ -890,6 +920,7 @@ export interface Character {
   wardrobe?: Outfit[]; // #50
   currentOutfitId?: string; // the outfit being worn now (#50); none = the locked look's own
   outfitChangedAt?: number; // when they last changed clothes, by themselves or because you picked
+  outfitForDay?: string; // dressed up for a plan on this date of theirs; changed out of after it
   keepsOutfit?: boolean; // they only change when you pick; otherwise every few days by themselves
   voice?: CharacterVoice; // #12/#44: how they sound when read aloud, and how often they send voice notes
   writingStyle?: WritingStyle; // how they write (#111)
@@ -1059,6 +1090,7 @@ export interface RoleplayStyle {
   // Every 40 messages, suggest a note on how the character has grown (#60);
   // on unless set to false.
   arcSuggestions?: boolean;
+  driftChecks?: boolean; // suggest a note when they drift from their card; on unless false
   customInstructions: string;
 }
 

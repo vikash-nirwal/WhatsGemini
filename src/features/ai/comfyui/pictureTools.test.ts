@@ -89,3 +89,8 @@ describe("previewFromFrame", () => {
     expect(Array.from(preview.bytes)).toEqual([7, 7]);
   });
 });
+
+test("the picture check compares the face only when a reference photo goes along", () => {
+  expect(pictureCheckPrompt("a woman at a desk", true)).toContain("a different person from the reference");
+  expect(pictureCheckPrompt("a woman at a desk")).not.toContain("reference");
+});

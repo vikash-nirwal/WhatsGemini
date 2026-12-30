@@ -464,6 +464,9 @@ const TextModelSettings: React.FC<TextModelSettingsProps> = ({
         <SettingsRow label="Suggest character growth" hint="Every 40 messages, a cheap check whether the story has changed the character (more open, more confident...). You approve each note; it's added to how they act, and the personality you wrote stays as it is." align="start">
           <ToggleSwitch checked={roleplayStyle.arcSuggestions !== false} onChange={(v) => updateStyle({ arcSuggestions: v })} label={<span className="sr-only">Suggest character growth</span>} />
         </SettingsRow>
+        <SettingsRow label="Check they stay in character" hint="Every 60 messages, a cheap check whether recent replies still sound like the character you wrote. You approve each note; it's kept in the chat's Memory tab." align="start">
+          <ToggleSwitch checked={roleplayStyle.driftChecks !== false} onChange={(v) => updateStyle({ driftChecks: v })} label={<span className="sr-only">Check they stay in character</span>} />
+        </SettingsRow>
         <SettingsRow label="Extra rules" hint="Anything else every character should follow." align="start">
           <TextArea
             value={roleplayStyle.customInstructions}

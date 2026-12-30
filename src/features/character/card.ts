@@ -11,7 +11,7 @@ export const CARD_FIELDS = [
   "tags", "contentRating", "adultsConfirmed", "personalityTraits", "modelOverride", "voice", "writingStyle", "home",
   "intimacy", "secrets", "importantDates", "schedule", "wardrobe", "keepsOutfit", "stickers", "emotionPortraits", "loreEntries",
   "innerThoughts", "writesLetters", "textsFirst", "firstTextLimit", "dreams", "badDays", "dayLogs", "textingSlips",
-  "preoccupations", "spreadsRumors", "postsStatuses", "statusPhotos", "viewOncePhotos", "profileChanges",
+  "preoccupations", "smallHabits", "followsUp", "voiceNotes", "spreadsRumors", "postsStatuses", "statusPhotos", "viewOncePhotos", "profileChanges",
   "leavesOnRead", "misremembers", "autoSelfie", "pictures", "diaryEnabled",
 ] as const satisfies readonly (keyof Character)[];
 

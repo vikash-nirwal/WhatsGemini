@@ -40,9 +40,9 @@ describe("choosing", () => {
 
   test("what goes with what they're doing comes first", () => {
     const schedule = { blocks: [{ start: 9, end: 17, activity: "at work", status: "busy" }] } as Character["schedule"];
-    expect(pickOutfit(aria({ schedule }), NOON, () => 0)?.id).toBe("work");
-    expect(pickOutfit(aria(), NOON, () => 0)).toBeUndefined();
-    expect(pickOutfit(aria(), NOON, () => 0.99)?.id).toBe("work");
+    expect(pickOutfit(aria({ schedule }), NOON, {}, () => 0)?.id).toBe("work");
+    expect(pickOutfit(aria(), NOON, {}, () => 0)).toBeUndefined();
+    expect(pickOutfit(aria(), NOON, {}, () => 0.99)?.id).toBe("work");
   });
 
   test("due after one to three days, while awake, unless switched off", () => {
@@ -54,6 +54,35 @@ describe("choosing", () => {
   });
 });
 
+describe("the day", () => {
+  const coat = { id: "coat", name: "Winter coat", description: "long camel wool coat" };
+  const thin = { id: "thin", name: "Sundress", description: "yellow cotton sundress" };
+  const rain = { id: "rain", name: "Rainy days", description: "yellow waxed raincoat" };
+  const party = { id: "party", name: "Date night", description: "emerald satin dress" };
+  const four = aria({ wardrobe: [coat, thin, rain, party], currentOutfitId: undefined });
+  const weather = (temperature: number, code = 0) => ({ temperature, code, isDay: true, fetchedAt: NOON });
+  const dinner = { id: "p", what: "Dinner at the harbour", date: "2026-12-30", createdAt: 1 };
+
+  test("follows the weather where they live, or the season", () => {
+    expect(pickOutfit(four, NOON, { weather: weather(2) }, () => 0)?.id).toBe("coat");
+    expect(pickOutfit(four, NOON, { weather: weather(30) }, () => 0)?.id).toBe("thin");
+    expect(pickOutfit(four, NOON, { weather: weather(14, 61) }, () => 0)?.id).toBe("rain");
+    expect(pickOutfit(four, NOON, { season: "winter" }, () => 0)?.id).toBe("coat");
+  });
+
+  test("dresses up for a plan on its day, and changes out of it after", () => {
+    const fresh = { ...four, outfitChangedAt: NOON - DAY };
+    expect(outfitChangeDue(fresh, NOON, [dinner])).toBe(true);
+    expect(pickOutfit(fresh, NOON, { plans: [dinner] })?.id).toBe("party");
+    expect(outfitChangeDue(fresh, NOON - DAY, [dinner])).toBe(false);
+    // What you picked today stays on.
+    expect(outfitChangeDue({ ...fresh, outfitChangedAt: NOON - 3_600_000 }, NOON, [dinner])).toBe(false);
+    const dressed = { ...four, currentOutfitId: "party", outfitForDay: "2026-12-30", outfitChangedAt: NOON - 3_600_000 };
+    expect(outfitChangeDue(dressed, NOON, [dinner])).toBe(false);
+    expect(outfitChangeDue(dressed, NOON + DAY, [dinner])).toBe(true);
+  });
+});
+
 describe("the check", () => {
   test("changes them, logs it, and updates a chat that tracks its scene", async () => {
     jest.spyOn(Math, "random").mockReturnValue(0.99);
@@ -62,7 +91,7 @@ describe("the check", () => {
       { id: 11, characterIds: [1], sceneState: { outfit: "a red gown" }, content: [] },
     ] as unknown as Chat[];
     const actions = await run([aria()], chats);
-    expect(actions[0].change).toEqual({ currentOutfitId: "work", outfitChangedAt: NOON });
+    expect(actions[0].change).toEqual({ currentOutfitId: "work", outfitChangedAt: NOON, outfitForDay: undefined });
     expect(actions.slice(1).map((a) => a.args)).toEqual([{ chatId: 10, patch: { sceneState: { outfit: "charcoal blazer", location: "home" } } }]);
     expect(loadActivity()[0]).toMatchObject({ kind: "outfit", text: "Aria changed into Work clothes", characterId: 1 });
   });

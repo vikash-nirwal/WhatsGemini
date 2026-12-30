@@ -162,6 +162,9 @@ export const deletePictures = async (srcs: string[]): Promise<number> => {
         const faces = character.faceImages.filter((src) => !gone.has(src));
         character.faceImages = faces.length ? faces : undefined;
       }
+      if (character.wardrobe?.some((o) => o.picture && gone.has(o.picture))) {
+        character.wardrobe = character.wardrobe.map((o) => (o.picture && gone.has(o.picture) ? { ...o, picture: undefined } : o));
+      }
     });
   });
   const stored = srcs.filter(isMediaRef).map(mediaIdOf);

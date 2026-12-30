@@ -329,7 +329,7 @@ export const updateChatMessage = createAsyncThunk(
 // Updates simple per-chat switches, leaving content and tree untouched.
 export const updateChatOptions = createAsyncThunk(
   "chat/updateChatOptions",
-  async ({ chatId, patch }: { chatId: number; patch: Partial<Pick<Chat, "arrivals" | "replySuggestions" | "textingMode" | "pictureWorkflow" | "worldId" | "backdrop" | "relationshipSuggestions" | "relationshipCheckedAt" | "relationshipSuggestion" | "sceneTracker" | "sceneState" | "recap" | "storyScript" | "game" | "gameScore" | "reminders" | "turnMode" | "narrator" | "roomRelationships" | "innerThoughts" | "offscreenTalk" | "offscreenTalks" | "arcCheckedAt" | "arcSuggestion" | "language" | "coWriting" | "stage" | "stageCheckedAt" | "stageSuggestion" | "meters" | "boldness" | "choiceMoments" | "moodTint" | "plans" | "planTracking" | "revealedSecrets" | "ambient" | "insideJokes" | "jokeTracking" | "jokesCheckedAt" | "conflicts" | "conflict" | "jealousy" | "lies" | "toldLies" | "whatIf" | "pendingHook" | "roleSwap" | "moodCarry" | "mood" | "callbackAt" | "readAt" | "muted" | "archived" | "title" | "leftOnReadUntil" | "disappearing" | "blocked" | "timePassed" | "godTruths" | "groupPlan" | "theirs">> }, { rejectWithValue }) => {
+  async ({ chatId, patch }: { chatId: number; patch: Partial<Pick<Chat, "arrivals" | "replySuggestions" | "textingMode" | "pictureWorkflow" | "worldId" | "backdrop" | "relationshipSuggestions" | "relationshipCheckedAt" | "relationshipSuggestion" | "sceneTracker" | "sceneState" | "recap" | "storyScript" | "game" | "gameScore" | "reminders" | "turnMode" | "narrator" | "roomRelationships" | "innerThoughts" | "offscreenTalk" | "offscreenTalks" | "arcCheckedAt" | "arcSuggestion" | "driftCheckedAt" | "driftSuggestion" | "language" | "coWriting" | "stage" | "stageCheckedAt" | "stageSuggestion" | "meters" | "boldness" | "choiceMoments" | "moodTint" | "plans" | "planTracking" | "revealedSecrets" | "ambient" | "insideJokes" | "jokeTracking" | "jokesCheckedAt" | "conflicts" | "conflict" | "jealousy" | "lies" | "toldLies" | "whatIf" | "pendingHook" | "roleSwap" | "moodCarry" | "mood" | "callbackAt" | "readAt" | "muted" | "archived" | "title" | "leftOnReadUntil" | "disappearing" | "blocked" | "timePassed" | "godTruths" | "groupPlan" | "theirs">> }, { rejectWithValue }) => {
     try {
       await dbService.patchChat(chatId, patch);
       return { chatId, patch };
@@ -576,7 +576,7 @@ export const branchChatWithParticipant = createAsyncThunk(
         id: _id, title: _title, timestamp: _timestamp, content: _content, tree: _tree, activeLeafId: _leaf, characterIds: _ids,
         memory: _memory, pinnedMemory: _pinnedMemory, memoryStanding: _standing, memoryCategories: _categories, memoryDates: _dates,
         pinned: _pinned, readAt: _readAt, archived: _archived, leftOnReadUntil: _leftOnRead, callbackAt: _callback,
-        replySuggestions: _suggestions, arcCheckedAt: _arcChecked, arcSuggestion: _arcSuggestion, offscreenTalk: _offscreen, arrivals: _arrivals,
+        replySuggestions: _suggestions, arcCheckedAt: _arcChecked, arcSuggestion: _arcSuggestion, driftCheckedAt: _driftChecked, driftSuggestion: _driftSuggestion, offscreenTalk: _offscreen, arrivals: _arrivals,
         ...settings
       } = original;
       const branched: Omit<Chat, "id"> = {
