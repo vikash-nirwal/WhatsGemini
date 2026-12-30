@@ -1,14 +1,19 @@
 import React from "react";
-import { FaChevronRight, FaPlus, FaTrash } from "react-icons/fa";
-import { TextInput } from "src/components/molecules/form-controls";
+import { FaChevronRight, FaMagic, FaPlus, FaTrash } from "react-icons/fa";
+import { TextArea, TextInput } from "src/components/molecules/form-controls";
 import { Button } from "src/components/atoms/button";
 import ToggleSwitch from "src/components/atoms/ToggleSwitch";
 import { cn } from "src/utils/cn";
 import { Outfit } from "src/types";
 import { loadAutoLoras } from "src/features/ai/comfyui/autoLoras";
+import { generateAssistText } from "src/features/aiSlice";
+import { buildOutfitDetailPrompt, buildOutfitsPrompt, cleanOutfitDescription, OutfitWriterContext, parseOutfitsReply } from "src/features/character/outfitWriter";
+import { useAppDispatch } from "src/store/hooks";
 
 interface WardrobeSectionProps {
   name: string;
+  // Who they are, for the outfits the AI writes.
+  writer: OutfitWriterContext;
   outfits: Outfit[];
   currentId?: string;
   keeps: boolean; // they only change when you pick
@@ -20,8 +25,46 @@ const newOutfitId = () => `outfit-${Date.now().toString(36)}-${Math.random().toS
 
 // "Wardrobe" (#50): a few named outfits. The one being worn is added to the
 // locked look, so pictures change clothes without changing the face.
-const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, outfits, currentId, keeps, onKeepsChange, onChange }) => {
+const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, writer, outfits, currentId, keeps, onKeepsChange, onChange }) => {
   const who = name.trim() || "The character";
+  const dispatch = useAppDispatch();
+  const [idea, setIdea] = React.useState("");
+  const [writing, setWriting] = React.useState<string | null>(null); // "new", or the outfit being detailed
+  const [writeError, setWriteError] = React.useState<string | null>(null);
+  const [before, setBefore] = React.useState<{ id: string; description: string } | null>(null); // for Undo
+  // The wardrobe as it is when the AI answers, which may not be how it was
+  // when it was asked.
+  const latest = React.useRef({ outfits, currentId, onChange });
+  latest.current = { outfits, currentId, onChange };
+
+  const write = async (what: string, instruction: string, save: (reply: string) => void) => {
+    setWriteError(null);
+    setWriting(what);
+    try {
+      save(await dispatch(generateAssistText({ instruction, background: true })).unwrap());
+    } catch (err: any) {
+      setWriteError(typeof err === "string" ? err : err?.message || "Couldn't write the outfit.");
+    } finally {
+      setWriting(null);
+    }
+  };
+
+  const suggest = () =>
+    write("new", buildOutfitsPrompt(writer, outfits, idea), (reply) => {
+      const made = parseOutfitsReply(reply).map((o) => ({ ...o, id: newOutfitId() }));
+      const now = latest.current;
+      now.onChange([...now.outfits, ...made], now.currentId);
+      setIdea("");
+    });
+
+  const addDetail = (outfit: Outfit) =>
+    write(outfit.id, buildOutfitDetailPrompt(writer, outfit), (reply) => {
+      const description = cleanOutfitDescription(reply);
+      if (!description) throw new Error("The AI returned nothing. Try again, or write it yourself.");
+      const now = latest.current;
+      now.onChange(now.outfits.map((o) => (o.id === outfit.id ? { ...o, description } : o)), now.currentId);
+      setBefore({ id: outfit.id, description: outfit.description });
+    });
   const update = (index: number, patch: Partial<Outfit>) => onChange(outfits.map((o, i) => (i === index ? { ...o, ...patch } : o)), currentId);
   const current = outfits.find((o) => o.id === currentId);
   // The keywords that load your ComfyUI auto LoRAs (autoLoras.ts), offered
@@ -65,7 +108,17 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, outfits, curren
                   <FaTrash size={11} />
                 </Button>
               </div>
-              <TextInput aria-label="What it looks like" value={o.description} onChange={(e) => update(i, { description: e.target.value })} placeholder="e.g. charcoal blazer, white shirt, silver pendant" />
+              <TextArea aria-label="What it looks like" value={o.description} disabled={writing === o.id} onChange={(e) => update(i, { description: e.target.value })} placeholder="e.g. charcoal blazer, white shirt, silver pendant" className="resize-none" />
+              <div className="flex flex-wrap items-center gap-1">
+                <Button type="button" variant="ghost" size="sm" onClick={() => addDetail(o)} disabled={writing !== null || !(o.name.trim() || o.description.trim())} className="h-auto px-2 py-1 text-xs">
+                  <FaMagic size={11} /> {writing === o.id ? "Writing..." : "Add detail with AI"}
+                </Button>
+                {before?.id === o.id && writing !== o.id && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => { update(i, { description: before.description }); setBefore(null); }} className="h-auto px-2 py-1 text-xs">
+                    Undo
+                  </Button>
+                )}
+              </div>
               <TextInput
                 aria-label="Picture words"
                 list={keywords.length ? "outfit-picture-words" : undefined}
@@ -89,6 +142,18 @@ const WardrobeSection: React.FC<WardrobeSectionProps> = ({ name, outfits, curren
             {keywords.map((k) => <option key={k} value={k} />)}
           </datalist>
         )}
+        <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-3">
+          <p className="text-xs text-muted-foreground">
+            Let AI write a few that suit {name.trim() || "them"}, with every colour, material and cut spelled out: the more exact an outfit is, the more alike it looks from picture to picture.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <TextInput aria-label="What kind of outfits" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="Optional, e.g. winter clothes" className="flex-1" />
+            <Button type="button" variant="outline" size="sm" onClick={suggest} disabled={writing !== null}>
+              <FaMagic size={11} /> {writing === "new" ? "Writing..." : "Suggest outfits"}
+            </Button>
+          </div>
+        </div>
+        {writeError && <p role="alert" className="text-xs text-destructive">{writeError}</p>}
         <div>
           <Button type="button" variant="outline" size="sm" onClick={() => onChange([...outfits, { id: newOutfitId(), name: "", description: "" }], currentId)}>
             <FaPlus size={10} /> Add an outfit

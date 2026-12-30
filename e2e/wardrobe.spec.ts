@@ -130,3 +130,43 @@ test("they change clothes by themselves after a few days, unless you switch it o
   expect(aria.keepsOutfit).toBe(true);
   expect(aria.currentOutfitId).toBe("work");
 });
+
+test("AI suggests outfits that suit them, and spells one out in detail", async ({ page, mockAI }) => {
+  await openRoute(page, `/characters/${ARIA.id}/edit`);
+  await expect(page.getByRole("textbox", { name: "Character Name" })).toHaveValue("Aria", { timeout: 30_000 });
+  await editorStep(page, "Look");
+  const section = page.locator("details").filter({ has: page.locator("summary", { hasText: "Wardrobe" }) });
+  await openDetails(section);
+
+  const rain = "mustard yellow waxed-cotton raincoat to mid-thigh, black rubber ankle boots";
+  mockAI.replyOnce(JSON.stringify({ outfits: [{ name: "Rainy days", description: rain }, { name: "Studio", description: "navy linen apron over a cream cotton shirt" }] }));
+  await section.getByLabel("What kind of outfits").fill("rainy weather");
+  await section.getByRole("button", { name: "Suggest outfits" }).click();
+  const first = section.getByRole("group", { name: "Rainy days" });
+  await expect(first.getByLabel("What it looks like")).toHaveValue(rain);
+  await expect(section.getByRole("group", { name: "Studio" })).toBeVisible();
+  expect(mockAI.requests[0].prompt).toContain("What the user wants: rainy weather");
+
+  // Detail is added to what's written, and can be taken back.
+  await section.getByRole("button", { name: "Add an outfit" }).click();
+  await section.getByLabel("Outfit name").last().fill("Date night");
+  const date = section.getByRole("group", { name: "Date night" });
+  await date.getByLabel("What it looks like").fill("green dress");
+  const full = "emerald green satin midi dress with a square neckline, black suede heels";
+  mockAI.replyOnce(`Outfit: ${full}.`);
+  await date.getByRole("button", { name: "Add detail with AI" }).click();
+  await expect(date.getByLabel("What it looks like")).toHaveValue(full);
+  expect(mockAI.requests[1].prompt).toContain("What's written so far: green dress");
+  await date.getByRole("button", { name: "Undo" }).click();
+  await expect(date.getByLabel("What it looks like")).toHaveValue("green dress");
+
+  // A reply that can't be read says so and leaves the wardrobe alone.
+  mockAI.replyOnce("Sorry, I can't do that.");
+  await section.getByRole("button", { name: "Suggest outfits" }).click();
+  await expect(section.getByRole("alert")).toContainText("Try again");
+  await expect(section.getByLabel("Outfit name")).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Character saved")).toBeVisible();
+  expect((await readAria(page)).wardrobe.map((o: any) => o.description)).toEqual([rain, "navy linen apron over a cream cotton shirt", "green dress"]);
+});

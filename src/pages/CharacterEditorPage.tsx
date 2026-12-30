@@ -1403,7 +1403,7 @@ GREETING: <a short, in-character opening line they'd say to the user, 1-3 senten
               </div>
           </Card>
                   <Card className="p-6">
-                    <WardrobeSection name={name} outfits={wardrobe} currentId={currentOutfitId} keeps={keepsOutfit} onKeepsChange={setKeepsOutfit} onChange={(outfits, id) => { setWardrobe(outfits); if (id !== currentOutfitId) { setCurrentOutfitId(id); setOutfitPicked(true); } }} />
+                    <WardrobeSection name={name} writer={{ name, about: description, personality: prompt, look: visualTags.trim() || appearance, schedule, adult: contentRating === "nsfw" && adultsConfirmed && minorIndicators.length === 0 }} outfits={wardrobe} currentId={currentOutfitId} keeps={keepsOutfit} onKeepsChange={setKeepsOutfit} onChange={(outfits, id) => { setWardrobe(outfits); if (id !== currentOutfitId) { setCurrentOutfitId(id); setOutfitPicked(true); } }} />
                   </Card>
                 </>
               )}
