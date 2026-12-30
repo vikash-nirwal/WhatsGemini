@@ -58,6 +58,9 @@ test("a flashback is its own chat, and ending it adds to their past", async ({ p
 
   await expect(chatMessages(page).getByText("ten-year-old Aria squeezes between the flour sacks")).toBeVisible({ timeout: 15_000 });
   expect(page.url()).not.toMatch(/#\/chat\/1$/);
+  // Asked for once: it used to open twice in a development build.
+  await waitForReplyDone(page);
+  expect(replies(mockAI.requests)).toHaveLength(1);
   const opening = lastSystem(mockAI.requests);
   expect(opening).toContain("This chat is a flashback, set before Aria ever met");
   expect(opening).toContain("plays the baker in this scene");

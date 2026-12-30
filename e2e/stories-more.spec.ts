@@ -61,15 +61,19 @@ const addAdultStory = (page: Page) =>
 test("18+ stories hide with NSFW off, and go untitled in discreet mode", async ({ page }) => {
   await openRoute(page, "/stories");
   await addAdultStory(page);
-  await page.evaluate(() => localStorage.setItem("show_nsfw_characters", "false"));
+  // The app saves all its settings on every change, so one written while it
+  // runs can be overwritten before the reload. These go in as it starts.
+  await page.addInitScript(() => {
+    const settings = JSON.parse(sessionStorage.getItem("__e2e_settings") || '{"show_nsfw_characters":"false"}');
+    for (const [k, v] of Object.entries(settings)) localStorage.setItem(k, v as string);
+  });
   await page.reload();
   await expect(page.getByText("1 18+ hidden")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Velvet Nights")).toHaveCount(0);
 
-  await page.evaluate(() => {
-    localStorage.setItem("show_nsfw_characters", "true");
-    localStorage.setItem("privacy_settings", JSON.stringify({ discreetMode: true }));
-  });
+  await page.evaluate(() =>
+    sessionStorage.setItem("__e2e_settings", JSON.stringify({ show_nsfw_characters: "true", privacy_settings: JSON.stringify({ discreetMode: true }) }))
+  );
   await page.reload();
   const list = page.getByRole("list", { name: "Stories" });
   await expect(list).toContainText("An 18+ story", { timeout: 30_000 });

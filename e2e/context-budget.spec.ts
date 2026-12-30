@@ -27,11 +27,14 @@ test.describe("by size", () => {
     await openChat(page);
     await sendMessage(page, "hello again");
     await waitForReplyDone(page);
-    const summary = mockAI.requests.find((r) => r.prompt.includes("Summarize the following roleplay conversation"));
+    // Asked for in the background beside that reply (2026-11-20), so it can
+    // come a moment after the reply is done.
+    const summaryRequest = () => mockAI.requests.find((r) => r.prompt.includes("Summarize the following roleplay conversation"));
+    await expect.poll(() => Boolean(summaryRequest())).toBe(true);
+    const summary = summaryRequest();
     expect(summary?.prompt).toContain("If you're unsure whether a detail matters, keep it.");
     expect(summary?.prompt).toContain("Aria message 1:");
-    // The summary is written in the background beside that reply
-    // (2026-11-20), so it's the next reply that starts from it.
+    // It's the next reply that starts from it.
     await expect.poll(() => page.evaluate(async () => {
       const db: IDBDatabase = await new Promise((r) => { const q = indexedDB.open("ChatAppDB"); q.onsuccess = () => r(q.result); });
       const chat: any = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").get(1); q.onsuccess = () => r(q.result); });

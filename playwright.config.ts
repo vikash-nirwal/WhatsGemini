@@ -38,6 +38,11 @@ export default defineConfig({
       // WebKit, so iOS Safari layout quirks show up.
       name: "iphone",
       use: { ...devices["iPhone 14"] },
+      // Four at a time at most: with eight loading the development build at
+      // once, about one page in seven froze for good and its test timed out
+      // (measured on Windows, 2026-12-30; none did with four, or on the
+      // production build).
+      workers: 4,
     },
     {
       name: "pixel",

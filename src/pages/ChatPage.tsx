@@ -2531,8 +2531,13 @@ const ChatPage = () => {
     window.setTimeout(() => showMessage(jumpTo), 300);
   }, [jumpTo, messages]);
   const openSceneRef = useRef<number | null>(null);
+  // The visit whose scene was already asked for. The state is still on the
+  // route until the navigation below lands, so this effect running again
+  // (as React's development mode does) would open the scene twice.
+  const sceneAskedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!(routeLocation.state as { openScene?: boolean } | null)?.openScene || !chatIdNum) return;
+    if (!(routeLocation.state as { openScene?: boolean } | null)?.openScene || !chatIdNum || sceneAskedForRef.current === routeLocation.key) return;
+    sceneAskedForRef.current = routeLocation.key;
     openSceneRef.current = chatIdNum;
     routeNavigate(routeLocation.pathname, { replace: true, state: null });
   }, [routeLocation, routeNavigate, chatIdNum]);

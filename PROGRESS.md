@@ -147,6 +147,8 @@ Choices a later session shouldn't revisit.
 
 Facts that save the next session time.
 
+- **iPhone (WebKit) UI tests run four at a time** (`workers` in playwright.config.ts). With eight, about one page in seven froze for good while loading the development build, and whichever test had it timed out.
+- **Settings in UI tests:** the app writes all its settings to localStorage on every change, so a setting written with `page.evaluate` before a reload can be lost. Use `addInitScript`.
 - **Run the app:** `.claude/launch.json` has a `web` config (`npm start`, port 3000). Past the gates without a key: localStorage `age_confirmed_18 = "true"` and `chat_provider = "ollama"`, then reload. Fake the AI in the browser pane by overriding `window.fetch` for `/chat/completions` (SSE when `stream: true`, else JSON); the override is lost on reload.
 - **Seed data:** IndexedDB `ChatAppDB`, tables `chats`, `characters`, `worlds`, `adventures`, `settings` (timelines are settings rows `world_timeline_<id|mine>`). Message roles are `"you"` and `"ai"`.
 - **Every file in `src` must type-check and lint, even unimported ones:** an error puts CRA's overlay over every page and every UI test fails. Run `npx tsc --noEmit -p .` and `npx eslint` on changed files before a UI run, and don't add half-finished files during one. Jest here has no `advanceTimersByTimeAsync`.
@@ -175,6 +177,7 @@ Facts that save the next session time.
 
 Newest first. Older sessions are in the git history.
 
+- 2026-12-30: Fixed the iPhone tests that failed on and off. Three causes: pages freezing with eight WebKit browsers at once (hit the a11y tests, and others now and then); stories-more.spec's settings overwritten by the app before the reload; a flashback or what-if chat asking for its opening twice in development builds (ChatPage, `sceneAskedForRef`; the live build was never affected). A fourth found on the way: context-budget.spec looked for the background summary without waiting for it. Full UI suite without the screenshot tests: 1912 passed, only that one failed, and it has passed 60 of 60 since. Unit 1922 passed.
 - 2026-12-30: Consistent and livelier characters, all nine ideas the user said yes to (see "What's built"). Unit 1922 passed; UI 1910 passed. Three iPhone tests fail on and off (gallery a11y, stories-more.spec 61, storytelling.spec 44), the last two just as often on the version before; the 18 screenshot tests have no Windows baselines. Not tried with a real text or image model.
 - 2026-12-30: AI writes detailed outfits in Wardrobe (see "What's built"). Unit suite and wardrobe UI tests pass; not tried with a real text or image model.
 - 2026-12-30: Characters change clothes by themselves (see "What's built"); before, only you could switch outfits. Unit suite and wardrobe, feed, scene and life UI tests pass; not tried with a real model.
