@@ -1,4 +1,4 @@
-import { test, expect, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI, promptText } from "./fixtures";
+import { test, expect, reloadLoaded, reloadWorlds, openRoute, openChat, sendMessage, waitForReplyDone, ARIA, KAI, promptText } from "./fixtures";
 
 // Life inside a world (#145): two characters who know each other text on
 // their own; Peek (off by default) shows the thread read-only, and the next
@@ -47,7 +47,7 @@ test("characters who know each other text on their own, and Peek shows it", asyn
   await openRoute(page, "/");
   await expect(page.getByRole("link", { name: /^AR Aria/ })).toBeVisible({ timeout: 30_000 });
   await patchCharacter(page, ARIA.id, { knowsAbout: [KAI.id] });
-  await page.reload();
+  await reloadLoaded(page, page.getByRole("link", { name: /^AR Aria/ }));
   await page.clock.fastForward(40_000);
   await expect.poll(() => talksInDb(page), { timeout: 15_000 }).toHaveLength(1);
   const ask = mockAI.requests.find((r) => r.prompt.includes("Write a text conversation between"))!.prompt;
@@ -87,7 +87,7 @@ test("a world you've left keeps living unless it's switched off", async ({ page,
   await page.getByRole("group", { name: "Life in Default" }).getByText("Keep living while I'm elsewhere").click();
   await page.getByRole("button", { name: "Switch to Elsewhere" }).click();
   await patchCharacter(page, ARIA.id, { knowsAbout: [KAI.id] });
-  await page.reload();
+  await reloadWorlds(page, "Elsewhere");
   await page.clock.fastForward(40_000);
   await page.clock.fastForward(60 * 60_000);
   expect(mockAI.requests.some((r) => r.prompt.includes("Write a text conversation between"))).toBe(false);
@@ -114,7 +114,7 @@ test("a talk that changes things changes their relationship", async ({ page, moc
   await expect(page.getByRole("link", { name: /^AR Aria/ })).toBeVisible({ timeout: 30_000 });
   await patchCharacter(page, ARIA.id, { knowsAbout: [KAI.id], ties: [{ withId: KAI.id, tie: "your friend" }] });
   await patchCharacter(page, KAI.id, { knowsAbout: [ARIA.id], ties: [{ withId: ARIA.id, tie: "your friend" }] });
-  await page.reload();
+  await reloadLoaded(page, page.getByRole("link", { name: /^AR Aria/ }));
   await page.clock.fastForward(40_000);
   await expect(page.getByText("Kai is now Aria's boyfriend (was friend)")).toBeVisible({ timeout: 15_000 });
   const ask = mockAI.requests.find((r) => r.prompt.includes("Write a text conversation between"))!.prompt;

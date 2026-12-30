@@ -28,16 +28,23 @@ jobs:
         env:
           CI: true
 
-  # The UI tests run in three parts at once: with two, one half hit the
-  # 30-minute job limit as the suite grew (on 2026-10-22, and again on
-  # 2026-10-23 after #93-#105).
+  # The UI tests run in ten parts at once, each screen size on its own: in
+  # three parts (until 2026-12-29) every part hit the 30-minute job limit as
+  # the suite grew. The iPhone runs WebKit, the slowest, so it gets more
+  # parts. If one comes near the limit, give its screen size another.
   ui:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        project: [desktop, tablet, pixel]
+        shard: [1/2, 2/2]
+        include:
+          - { project: iphone, shard: 1/4 }
+          - { project: iphone, shard: 2/4 }
+          - { project: iphone, shard: 3/4 }
+          - { project: iphone, shard: 4/4 }
     steps:
       - uses: actions/checkout@v7
 
@@ -69,7 +76,7 @@ jobs:
         run: npx playwright install-deps chromium webkit
 
       - name: UI tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}
         env:
           CI: true
 
@@ -77,7 +84,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.project }}-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/

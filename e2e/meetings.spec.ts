@@ -1,4 +1,4 @@
-import { test, expect, openRoute, ARIA, KAI } from "./fixtures";
+import { test, expect, reloadWorlds, openRoute, ARIA, KAI } from "./fixtures";
 
 // Meeting first (#236): strangers in the same world don't text each other
 // out of the blue; they meet in person, and from then on they've met.
@@ -38,7 +38,7 @@ test("strangers in a world meet in person once, then they've met", async ({ page
     store.put({ ...aria, id: ${KAI.id}, name: "Kai", prompt: "A boat mechanic.", worldId, ties: undefined, knowsAbout: undefined });
     await new Promise((r) => { tx.oncomplete = r; });
   `);
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await page.clock.fastForward(45_000);
 
   await expect.poll(() => mockAI.requests.filter((r) => r.prompt.includes("have never met")).length, { timeout: 15_000 }).toBe(1);

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openRoute, ARIA, KAI } from "./fixtures";
+import { test, expect, reloadWorlds, openRoute, ARIA, KAI } from "./fixtures";
 
 // Places with presence (#165): the Worlds page shows who's at each place on
 // the map; a place opens to mark who usually goes there and to start a
@@ -40,7 +40,7 @@ test("see who's where, mark a regular, and start a scene at a place", async ({ p
   await patch(page, "worlds", 1, { map: { image: PIXEL, pins: [{ id: "p1", name: "The Docks", x: 10, y: 10 }, { id: "p2", name: "Rosa's Café", x: 50, y: 50 }] } });
   await patch(page, "characters", ARIA.id, { worldId: 1, hangout: "p1" });
   await patch(page, "characters", KAI.id, { worldId: 1 });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await openRoute(page, "/worlds");
 
   await page.getByRole("button", { name: "The Docks, Aria here" }).click();
@@ -74,7 +74,7 @@ test("people are given usual spots, and a scene there talks while you're away", 
   await patch(page, "worlds", 1, { map: { image: PIXEL, pins: [{ id: "p1", name: "The Docks", x: 10, y: 10 }, { id: "p2", name: "Rosa's Café", x: 50, y: 50 }] } });
   await patch(page, "characters", ARIA.id, { worldId: 1 });
   await patch(page, "characters", KAI.id, { worldId: 1 });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await page.clock.fastForward(65_000);
   await openRoute(page, "/worlds");
   await expect(page.getByRole("button", { name: "The Docks, Aria here" })).toBeVisible({ timeout: 15_000 });
@@ -117,7 +117,7 @@ test("you're somewhere, and someone there runs into you", async ({ page, mockAI 
   await patch(page, "worlds", 1, { map: { image: PIXEL, pins: [{ id: "p1", name: "The Docks", x: 10, y: 10 }, { id: "p2", name: "Rosa's Café", x: 50, y: 50 }] }, lastHangoutsAt: NOW });
   await patch(page, "characters", ARIA.id, { worldId: 1, hangout: "p1", textsFirst: true, firstTexts: [NOW - 5 * 3_600_000] });
   await patch(page, "characters", KAI.id, { worldId: 1, hangout: "p2" });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await openRoute(page, "/worlds");
   await page.getByRole("combobox", { name: "Where you are" }).click();
   await page.getByRole("option", { name: "The Docks" }).click();
@@ -138,7 +138,7 @@ test("the live map shows who's where, and you", async ({ page }) => {
   await patch(page, "worlds", 1, { map: { image: PIXEL, pins: [{ id: "p1", name: "The Docks", x: 10, y: 50 }, { id: "p2", name: "Rosa's Café", x: 60, y: 50 }] }, lastHangoutsAt: Date.now(), youAt: { pinId: "p2", at: Date.now() } });
   await patch(page, "characters", ARIA.id, { worldId: 1, hangout: "p1" });
   await patch(page, "characters", KAI.id, { worldId: 1, hangout: "p2" });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await openRoute(page, "/worlds");
   const map = page.getByRole("group", { name: "Live map" });
   await expect(map.getByRole("button", { name: "The Docks on the map: Aria" })).toBeVisible();

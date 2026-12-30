@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openRoute, openContactInfo, ARIA, KAI } from "./fixtures";
+import { test, expect, reloadWorlds, openRoute, openContactInfo, ARIA, KAI } from "./fixtures";
 
 // Secrets between characters (#170): someone starts hiding something from a
 // person in their life; a friend of theirs lets it slip to you; in the
@@ -49,7 +49,7 @@ test("a friend lets a secret slip, and you tell the one it's kept from", async (
       ? "SECRET: Aria sold their late father's boat without telling Kai.\nGOSSIP: ok don't tell anyone but Aria sold the boat. Kai has no idea"
       : "Mock reply"
   );
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await page.clock.fastForward(65_000);
   await expect(page.getByText("Cleo texted you")).toBeVisible({ timeout: 15_000 });
   expect(mockAI.requests.find((r) => r.prompt.includes("Invent a secret"))!.prompt).toContain("Invent a secret Aria is now keeping from Kai");
@@ -80,7 +80,7 @@ test("an old secret comes out, and the one it was kept from knows", async ({ pag
   await put(page, "worlds", { id: 1, lastSecretAt: NOW });
   await put(page, "characters", { id: ARIA.id, worldId: 1, keptSecrets: [{ id: "s1", fromId: KAI.id, text: "Aria sold their late father's boat.", at: NOW - 10 * 86_400_000 }] });
   await put(page, "characters", { id: KAI.id, worldId: 1 });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await page.clock.fastForward(65_000);
   await openRoute(page, "/worlds/1/timeline");
   await expect(page.getByRole("list", { name: "World timeline" })).toContainText(/Aria confessed to Kai|slipped out in front of Kai|Kai found out what Aria was hiding/, { timeout: 15_000 });

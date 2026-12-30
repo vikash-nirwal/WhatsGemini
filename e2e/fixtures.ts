@@ -326,6 +326,18 @@ export const openRoute = async (page: Page, route: string) => {
   await page.goto(`./#${route}`);
 };
 
+// Reloads, and waits until `shown` (something from the library) is on the
+// page. Use it before skipping time on a fake clock: background checks count
+// from when the app has started and act on what it has loaded, so time
+// skipped before then is lost, and nothing happens on a slow machine.
+export const reloadLoaded = async (page: Page, shown: Locator) => {
+  await page.reload();
+  await expect(shown.first()).toBeVisible({ timeout: 30_000 });
+};
+// The same by a world's name, on the Worlds page or in the world switcher:
+// worlds load after chats and characters.
+export const reloadWorlds = (page: Page, name: string) => reloadLoaded(page, page.getByText(name).locator("visible=true"));
+
 // What the model was told for a reply (2026-12-19): the system prompt, then
 // the newest message with the notes that change each turn, which now come
 // after the chat so the start of the prompt can be cached.

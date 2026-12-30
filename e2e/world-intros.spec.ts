@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openRoute, ARIA, KAI } from "./fixtures";
+import { test, expect, reloadWorlds, openRoute, ARIA, KAI } from "./fixtures";
 
 // Introductions (#167): someone you talk to gives your number to a person
 // in their life, who texts you first knowing what they've heard.
@@ -48,7 +48,7 @@ const harbourTown = async (page: Page, world: Record<string, unknown>) => {
   await patch(page, "characters", KAI.id, { worldId: 1 });
   // A storm is on, so the world doesn't start an event of its own.
   await patch(page, "worlds", 1, { events: [{ id: "e1", title: "Storm", text: "Wind.", at: NOW, endsAt: NOW + 3 * DAY }], ...world });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
 };
 
 test("Aria introduces you to her brother, who texts first", async ({ page, mockAI }) => {
@@ -56,7 +56,7 @@ test("Aria introduces you to her brother, who texts first", async ({ page, mockA
   await harbourTown(page, {});
   await patch(page, "characters", ARIA.id, { worldId: 1, ties: [{ withId: KAI.id, tie: "your brother" }], memory: ["They fixed her bike"] });
   await patch(page, "characters", KAI.id, { worldId: 1, ties: [{ withId: ARIA.id, tie: "your sister" }] });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await page.clock.fastForward(65_000);
   // The notice (the World pulse lists it too, #175).
   await expect(page.getByText("Aria introduced you to Kai").first()).toBeVisible({ timeout: 15_000 });

@@ -37,7 +37,8 @@ test("a chat opens at its newest message after its pictures load", async ({ page
           store.put({ ...chat, id, title: `Old chat ${id}`, content: Array.from({ length: 1500 }, (_, j) => ({ ...chat.content[j % 30], id: `old-${id}-${j}`, images: undefined, txt: `Old message ${j} `.repeat(20) })) });
         }
         const put = store.put(chat);
-        put.onsuccess = () => resolve();
+        // Not before it's saved: a reload right after would drop the write.
+        store.transaction.oncomplete = () => resolve();
         put.onerror = () => reject(put.error);
       };
       get.onerror = () => reject(get.error);

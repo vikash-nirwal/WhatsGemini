@@ -1,8 +1,8 @@
-import { test, expect, openRoute, chatMessages, PHONE_REDESIGN_SKIP } from "./fixtures";
+import { test, expect, openRoute, chatMessages } from "./fixtures";
 
 // #293: a new user picks one of three sample characters, with a short tour
-// of what the app does.
-test.skip(({ isMobile }) => isMobile, PHONE_REDESIGN_SKIP);
+// of what the app does. On a phone or tablet it sits in the chat list, which
+// is the home screen there.
 test.use({ seed: false });
 
 test("pick a sample character from the first-run tour", async ({ page, mockAI }) => {

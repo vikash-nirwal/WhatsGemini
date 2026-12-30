@@ -125,6 +125,8 @@ export const patchCharacter = (id: number, change: Partial<Character> | ((latest
 interface CharacterState {
   characters: Character[];
   loading: boolean;
+  // Set once the library has been read, so "none" is known to mean none.
+  loaded?: boolean;
   error: string | null;
 }
 
@@ -147,6 +149,7 @@ const characterSlice = createSlice({
       })
       .addCase(fetchCharacters.fulfilled, (state, action) => {
         state.loading = false;
+        state.loaded = true;
         // Unchanged pictures are kept from the copies already in memory
         // (utils/shareUnchanged.ts).
         const before = new Map((original(state.characters) || []).map((c: Character) => [c.id, c]));

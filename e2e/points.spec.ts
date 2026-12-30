@@ -41,6 +41,13 @@ test("points are switched on per world, moved by a reply and set by hand", async
   await page.keyboard.press("ArrowLeft");
   const set = String(Math.min(10, before + 2) - 0.5);
   await expect(trust).toHaveValue(set);
+  // The slider moves at once; a reload before it's saved would lose it.
+  await expect.poll(() => page.evaluate(async () => {
+    const db: IDBDatabase = await new Promise((resolve) => { const r = indexedDB.open("ChatAppDB"); r.onsuccess = () => resolve(r.result); });
+    const aria: any = await new Promise((resolve) => { const r = db.transaction("characters").objectStore("characters").get(1); r.onsuccess = () => resolve(r.result); });
+    db.close();
+    return String(aria?.youPoints?.values?.trust);
+  })).toBe(set);
   await page.reload();
   await openContactInfo(page);
   await expect(page.getByRole("slider", { name: /^Aria's trust toward/ })).toHaveValue(set);

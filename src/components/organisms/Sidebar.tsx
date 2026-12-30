@@ -29,6 +29,7 @@ import { isNsfwCharacter } from "../../features/character/contentRating";
 import { hasUnseenStatus } from "../../features/character/statusUpdates";
 import { lastPreview, restoredChatTitle, splitArchived, unreadCount } from "../../features/chat/chatList";
 import { TAB_BAR_HEIGHT, usePhoneShell } from "../../hooks/usePhoneShell";
+import Welcome, { selectFirstRun } from "src/components/organisms/Welcome";
 import { MdOutlineAddComment, MdOutlineDonutLarge, MdOutlineStarBorder, MdMoreHoriz } from "react-icons/md";
 import { sectionOf } from "./NavRail";
 import { DESKTOP_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
@@ -112,6 +113,7 @@ const Sidebar = () => {
   // button in the corner; statuses move to the Updates tab.
   const shell = usePhoneShell();
   const home = shell && location.pathname === "/";
+  const firstRun = useAppSelector(selectFirstRun);
   // #150: the rail does the collapsed sidebar's job everywhere but the
   // terminal theme, which keeps its own collapsible sidebar; and on desktop
   // the list only shows in the Chats section.
@@ -482,6 +484,11 @@ const Sidebar = () => {
 
         {/* Chat list */}
         <div className={cn("flex-1 overflow-y-auto pb-2.5", terminal ? "px-2" : "px-2", railCollapsed && "lg:px-1.5")}>
+          {/* Someone new, where this list is the home screen (#293); room is
+              left under it for the new-chat button. */}
+          {home && firstRun && !search.trim() && (
+            <div className="flex flex-col items-center gap-4 px-4 pt-6 pb-24 text-center text-muted-foreground"><Welcome /></div>
+          )}
           {!terminal && !search.trim() && !viewingArchived && <AwayCard />}
           {!terminal && !search.trim() && !viewingArchived && !railCollapsed && <WorldPulse onNavigate={close} />}
           {/* Peek (#145): their own texts, when it's on for this world. */}

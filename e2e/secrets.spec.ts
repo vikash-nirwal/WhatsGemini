@@ -23,7 +23,8 @@ const withDb = <T,>(page: Page, store: string, id: number, fields?: Record<strin
         const get = s.get(id);
         get.onsuccess = () => {
           if (fields) s.put({ ...get.result, ...fields });
-          resolve(get.result);
+          // Not before it's saved: a reload right after would drop the write.
+          tx.oncomplete = () => resolve(get.result);
         };
       });
       db.close();

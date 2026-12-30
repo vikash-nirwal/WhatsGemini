@@ -10,8 +10,11 @@ const sidebar = (page: Page) => page.getByRole("complementary", { name: "Sidebar
 // Below 1024px the list is the home screen (#150): a chat goes back to it.
 const showList = async (page: Page) => {
   const back = page.locator("header").first().getByRole("button", { name: "Back to chats" });
-  if (await back.isVisible()) await back.click();
-  await expect(sidebar(page)).toBeInViewport();
+  // A chat just opened may not have its header yet, so look again.
+  await expect(async () => {
+    if (await back.isVisible()) await back.click();
+    await expect(sidebar(page)).toBeInViewport({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 };
 const row = (page: Page, title: string) => sidebar(page).getByRole("link").filter({ hasText: title });
 // Aria's own 1:1 chat, not the group chat "Aria & Kai".
@@ -95,7 +98,8 @@ test("an unarchived chat whose name is taken comes back under a free one", async
       const get = store.get(1);
       get.onsuccess = () => {
         const put = store.put({ ...get.result, id: 3, archived: true, content: get.result.content.slice(0, 2) });
-        put.onsuccess = () => resolve();
+        // Not before it's saved: a reload right after would drop the write.
+        store.transaction.oncomplete = () => resolve();
         put.onerror = () => reject(put.error);
       };
       get.onerror = () => reject(get.error);

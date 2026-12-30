@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, openRoute, chatMessages, ARIA, KAI } from "./fixtures";
+import { test, expect, reloadWorlds, openRoute, chatMessages, ARIA, KAI } from "./fixtures";
 
 // Arrivals and life events (#164): with time, things happen in the lives
 // of a world's people, and now and then someone new turns up for you to
@@ -49,7 +49,7 @@ const harbourTown = async (page: Page, world: Record<string, unknown>) => {
   await patch(page, "characters", KAI.id, { worldId: 1 });
   // A storm is on, so the world doesn't start an event of its own.
   await patch(page, "worlds", 1, { events: [{ id: "e1", title: "Storm", text: "Wind.", at: NOW, endsAt: NOW + 3 * DAY }], ...world });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
 };
 
 test("someone new turns up, and you welcome them", async ({ page, mockAI }) => {
@@ -129,7 +129,7 @@ test("someone texts you their news", async ({ page, mockAI }) => {
   // A first text 5 hours ago: too recent for the usual one (6 h), not for news (3 h).
   await patch(page, "characters", ARIA.id, { textsFirst: true, lifeEvents: [], firstTexts: [NOW - 5 * 3_600_000] });
   await patch(page, "characters", KAI.id, { lifeEvents: [{ text: "x", at: NOW }] });
-  await page.reload();
+  await reloadWorlds(page, "Harbour Town");
   await page.clock.fastForward(65_000);
   // Written in the background; wait for it before opening the chat.
   const lastInChat1 = () => page.evaluate(async () => {
