@@ -379,8 +379,9 @@ const ComfyUISettings: React.FC = () => {
       const before = current.find((c) => c.source === path);
       const kept = (before?.mappings || []).filter((m) => stillFits(workflow, m.nodeId, m.input));
       const guessed = suggestMappings(workflow).filter((m) => !kept.some((k) => k.placeholder === m.placeholder));
-      // A placeholder the user turned off stays off.
-      const mappings = [...kept, ...guessed.filter((m) => !before || before.mappings.some((b) => b.placeholder === m.placeholder))];
+      // A placeholder the user turned off stays off, except the prompt: a
+      // workflow is no use without one, so a missing one was never found.
+      const mappings = [...kept, ...guessed.filter((m) => !before || m.placeholder === 'positivePrompt' || before.mappings.some((b) => b.placeholder === m.placeholder))];
       const custom: CustomWorkflow = { id: before?.id || newCustomWorkflowId(), name: before?.name || name, workflow, mappings, source: path };
       updateCustoms(before ? current.map((c) => (c.id === before.id ? custom : c)) : [...current, custom]);
       setEditingId(custom.id);

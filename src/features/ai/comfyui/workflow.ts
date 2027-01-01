@@ -203,16 +203,39 @@ const CHECKPOINT_INPUTS: Record<string, string> = {
   UNETLoader: "unet_name",
 };
 
+interface TextField {
+  nodeId: string;
+  input: string;
+}
+
+// The fields a text box keeps its text in, by its node pack.
+const TEXT_INPUTS = ["value", "text", "string", "prompt"];
+
+// Where a wired text was typed: a workflow may keep its prompt in a box of
+// its own (PrimitiveStringMultiline) that feeds several nodes, and filling
+// the box fills them all.
+const findTextBox = (workflow: ComfyWorkflow, link: unknown, depth = 0): TextField | undefined => {
+  if (!isLink(link) || depth > 8) return undefined;
+  const node = workflow[link[0]];
+  const input = node && TEXT_INPUTS.find((name) => typeof node.inputs[name] === "string" || isLink(node.inputs[name]));
+  if (!input) return undefined;
+  return isLink(node.inputs[input]) ? findTextBox(workflow, node.inputs[input], depth + 1) : { nodeId: link[0], input };
+};
+
 // Follows links back from a sampler's positive/negative input to the text
-// encoder that feeds it (through FluxGuidance, ReferenceLatent and the like).
-const findTextEncoder = (workflow: ComfyWorkflow, link: unknown, depth = 0): string | undefined => {
+// that feeds it (through FluxGuidance, ReferenceLatent and the like).
+const findTextField = (workflow: ComfyWorkflow, link: unknown, depth = 0): TextField | undefined => {
   if (!isLink(link) || depth > 8) return undefined;
   const node = workflow[link[0]];
   if (!node) return undefined;
-  if (node.class_type.startsWith("CLIPTextEncode") && typeof node.inputs.text === "string") return link[0];
+  if (node.class_type.startsWith("CLIPTextEncode")) {
+    if (typeof node.inputs.text === "string") return { nodeId: link[0], input: "text" };
+    const box = findTextBox(workflow, node.inputs.text);
+    if (box) return box;
+  }
   if (node.class_type === "ConditioningZeroOut") return undefined;
   const next = node.inputs.conditioning ?? node.inputs.positive;
-  return findTextEncoder(workflow, next, depth + 1);
+  return findTextField(workflow, next, depth + 1);
 };
 
 // A first guess at the mappings for an imported workflow, from the usual
@@ -231,18 +254,18 @@ export const suggestMappings = (workflow: ComfyWorkflow): PlaceholderMapping[] =
     if (!SAMPLER_CLASSES.includes(node.class_type)) continue;
     const seedInput = "seed" in node.inputs ? "seed" : "noise_seed" in node.inputs ? "noise_seed" : undefined;
     if (seedInput && !isLink(node.inputs[seedInput])) add("seed", id, seedInput);
-    const pos = findTextEncoder(workflow, node.inputs.positive);
-    if (pos && !has("positivePrompt")) add("positivePrompt", pos, "text");
-    const neg = findTextEncoder(workflow, node.inputs.negative);
-    if (neg && neg !== pos && !has("negativePrompt")) add("negativePrompt", neg, "text");
+    const pos = findTextField(workflow, node.inputs.positive);
+    if (pos && !has("positivePrompt")) add("positivePrompt", pos.nodeId, pos.input);
+    const neg = findTextField(workflow, node.inputs.negative);
+    if (neg && !(neg.nodeId === pos?.nodeId && neg.input === pos.input) && !has("negativePrompt")) add("negativePrompt", neg.nodeId, neg.input);
   }
   for (const [id, node] of entries) {
     if (NOISE_CLASSES.includes(node.class_type) && !has("seed") && !isLink(node.inputs.noise_seed)) add("seed", id, "noise_seed");
     if (!GUIDER_CLASSES.includes(node.class_type)) continue;
-    const pos = findTextEncoder(workflow, node.inputs.positive ?? node.inputs.conditioning);
-    if (pos && !has("positivePrompt")) add("positivePrompt", pos, "text");
-    const neg = findTextEncoder(workflow, node.inputs.negative);
-    if (neg && neg !== pos && !has("negativePrompt")) add("negativePrompt", neg, "text");
+    const pos = findTextField(workflow, node.inputs.positive ?? node.inputs.conditioning);
+    if (pos && !has("positivePrompt")) add("positivePrompt", pos.nodeId, pos.input);
+    const neg = findTextField(workflow, node.inputs.negative);
+    if (neg && !(neg.nodeId === pos?.nodeId && neg.input === pos.input) && !has("negativePrompt")) add("negativePrompt", neg.nodeId, neg.input);
   }
   for (const [id, node] of entries) {
     if (LATENT_CLASSES.includes(node.class_type) && !has("width")) {

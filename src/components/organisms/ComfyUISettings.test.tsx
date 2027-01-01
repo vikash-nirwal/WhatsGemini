@@ -187,6 +187,8 @@ describe("ComfyUISettings", () => {
     expect(optionsOf("Workflow without a reference")).toContain("People/Mine");
     // The seed is turned off by hand, then the workflow changes in ComfyUI.
     fireEvent.change(screen.getByLabelText("Seed goes to"), { target: { value: "" } });
+    // A missing prompt is looked for again.
+    fireEvent.change(screen.getByLabelText("Prompt goes to"), { target: { value: "" } });
     savedWorkflows["People/Mine.json"] = { ...SIMPLE_WORKFLOW, "4": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "newer.safetensors" } } };
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 

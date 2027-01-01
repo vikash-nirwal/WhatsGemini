@@ -145,6 +145,32 @@ describe("suggestMappings", () => {
   });
 });
 
+describe("suggestMappings with the prompt in a text box of its own", () => {
+  const sampler = { class_type: "KSampler", inputs: { seed: 1, positive: ["6", 0], negative: ["7", 0] } };
+  const box = { class_type: "PrimitiveStringMultiline", inputs: { value: "a cat" } };
+
+  it("fills the box, which may feed several nodes, through other text nodes", () => {
+    const workflow = {
+      "50": box,
+      "51": { class_type: "StringTrim", inputs: { string: ["50", 0], mode: "Both" } },
+      "6": { class_type: "CLIPTextEncodeKrea2Identity", inputs: { text: ["51", 0] } },
+      "7": { class_type: "CLIPTextEncode", inputs: { text: "blurry" } },
+      "3": sampler,
+    } as unknown as ComfyWorkflow;
+    expect(suggestMappings(workflow)).toEqual([
+      { placeholder: "seed", nodeId: "3", input: "seed" },
+      { placeholder: "positivePrompt", nodeId: "50", input: "value" },
+      { placeholder: "negativePrompt", nodeId: "7", input: "text" },
+    ]);
+  });
+
+  it("doesn't put the negative prompt in the box the prompt uses", () => {
+    const encode = { class_type: "CLIPTextEncode", inputs: { text: ["50", 0] } };
+    const workflow = { "50": box, "6": encode, "7": encode, "3": sampler } as unknown as ComfyWorkflow;
+    expect(suggestMappings(workflow).map((m) => m.placeholder)).toEqual(["seed", "positivePrompt"]);
+  });
+});
+
 describe("suggestMappings on a custom-sampler graph (FLUX.2 Klein, Z-Image)", () => {
   // The scheduler before the latent, as an exported file may list them.
   const klein: ComfyWorkflow = {
