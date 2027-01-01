@@ -29,6 +29,7 @@ import {
   templateOptionsFor,
 } from 'src/features/ai/comfyui/settings';
 import { CustomNodePack, DEFAULT_REFERENCE_TEMPLATE_ID, DEFAULT_TEXT_TEMPLATE_ID, ModelSource, WorkflowTemplate } from 'src/features/ai/comfyui/templates';
+import { stillFits } from 'src/features/ai/comfyui/savedWorkflow';
 import {
   listLiteralInputs,
   parseApiWorkflow,
@@ -39,7 +40,7 @@ import {
   suggestMappings,
   usesReference,
 } from 'src/features/ai/comfyui/workflow';
-import { findMissingNodes, getSystemStats, LAUNCH_HINT, listInputOptions, normalizeServerUrl } from 'src/features/ai/comfyui/client';
+import { findMissingNodes, getSystemStats, LAUNCH_HINT, listInputOptions, listSavedWorkflows, normalizeServerUrl, readSavedWorkflow, savedWorkflowName } from 'src/features/ai/comfyui/client';
 import { comfyuiAdapter } from 'src/features/ai/providers/comfyuiAdapter';
 import { comfyModelFor, DIALECT_LABELS, guessStyleCheckpoint } from 'src/features/ai/utils/imagePromptGuide';
 import { ART_STYLES } from 'src/utils/constants';
@@ -197,6 +198,9 @@ const ComfyUISettings: React.FC = () => {
   const [connection, setConnection] = useState<Status>({ kind: 'idle' });
   const [missingNodes, setMissingNodes] = useState<string[]>([]);
   const [modelLists, setModelLists] = useState<Record<string, string[]>>({});
+  // ComfyUI's saved workflows, or undefined while they can't be read.
+  const [savedList, setSavedList] = useState<string[] | undefined>(undefined);
+  const [pickedSaved, setPickedSaved] = useState('');
   const [importText, setImportText] = useState('');
   const [importName, setImportName] = useState('');
   const [importStatus, setImportStatus] = useState<Status>({ kind: 'idle' });
@@ -301,12 +305,19 @@ const ComfyUISettings: React.FC = () => {
     if (checkpoints.length > 0) guessStyleCheckpoints(checkpoints);
   };
 
+  // Older servers may not offer the list; pasting still works there.
+  const loadSavedList = async () => {
+    const list = await listSavedWorkflows(serverUrl).catch(() => undefined);
+    setSavedList(list);
+    setPickedSaved((prev) => (list?.includes(prev) ? prev : ''));
+  };
+
   // The lists load when the settings open. One request first, so a ComfyUI
   // that isn't running costs one failed call rather than one per loader; the
   // fields then stay text inputs, and Test connection says what's wrong.
   useEffect(() => {
     getSystemStats(serverUrl)
-      .then(loadModelLists)
+      .then(() => Promise.all([loadModelLists(), loadSavedList()]))
       .catch(() => undefined);
     // Once, on open; Test connection reloads them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -317,7 +328,7 @@ const ComfyUISettings: React.FC = () => {
     try {
       const stats = await getSystemStats(serverUrl);
       const classTypes = Array.from(new Set(activeTemplates.flatMap((t) => t.requirements.customNodes.flatMap((p) => p.classTypes))));
-      const [missing, autoLoras] = await Promise.all([findMissingNodes(serverUrl, classTypes), refreshAutoLoras(serverUrl, { force: true }), loadModelLists()]);
+      const [missing, autoLoras] = await Promise.all([findMissingNodes(serverUrl, classTypes), refreshAutoLoras(serverUrl, { force: true }), loadModelLists(), loadSavedList()]);
       setMissingNodes(missing);
       // The auto-LoRA words the prompt writer is told (2026-12-19), when a
       // workflow uses the CLIPTextEncodeAutoLoras node.
@@ -349,6 +360,38 @@ const ComfyUISettings: React.FC = () => {
       setImportStatus({
         kind: 'ok',
         text: `Imported "${custom.name}". Found: ${Array.from(new Set(found)).join(', ') || 'nothing'}. Check the mappings below.`,
+      });
+    } catch (err) {
+      setImportStatus({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  // A workflow picked from ComfyUI's list. One picked before is read again in
+  // place, so whatever uses it keeps using it, with the mappings that still
+  // point at a field and guesses for the rest.
+  const addSaved = async (path: string) => {
+    const name = savedWorkflowName(path);
+    setImportStatus({ kind: 'busy', text: `Reading "${name}"…` });
+    try {
+      const { workflow, unsure } = await readSavedWorkflow(serverUrl, path);
+      // Read now, not before the wait: another may have been added meanwhile.
+      const current = loadCustomWorkflows();
+      const before = current.find((c) => c.source === path);
+      const kept = (before?.mappings || []).filter((m) => stillFits(workflow, m.nodeId, m.input));
+      const guessed = suggestMappings(workflow).filter((m) => !kept.some((k) => k.placeholder === m.placeholder));
+      // A placeholder the user turned off stays off.
+      const mappings = [...kept, ...guessed.filter((m) => !before || before.mappings.some((b) => b.placeholder === m.placeholder))];
+      const custom: CustomWorkflow = { id: before?.id || newCustomWorkflowId(), name: before?.name || name, workflow, mappings, source: path };
+      updateCustoms(before ? current.map((c) => (c.id === before.id ? custom : c)) : [...current, custom]);
+      setEditingId(custom.id);
+      const found = Array.from(new Set(mappings.map((m) => PLACEHOLDER_LABELS[m.placeholder])));
+      const noPrompt = !mappings.some((m) => m.placeholder === 'positivePrompt');
+      setImportStatus({
+        kind: noPrompt || unsure.length > 0 ? 'error' : 'ok',
+        text:
+          `${before ? 'Updated' : 'Added'} "${custom.name}". Found: ${found.join(', ') || 'nothing'}. ` +
+          (noPrompt ? "Couldn't tell where the prompt goes: pick it below. " : 'Check the mappings below, then choose it in the lists above. ') +
+          (unsure.length > 0 ? `Some values may not have been read right (${unsure.join(', ')}); if it doesn't draw as it does in ComfyUI, use Export (API) instead.` : ''),
       });
     } catch (err) {
       setImportStatus({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
@@ -719,10 +762,32 @@ const ComfyUISettings: React.FC = () => {
       <SettingsRow
             className={ROW_CLASS}
         label="Your own workflows"
-        hint="In ComfyUI, use Workflow → Export (API) and import that file. Then say which node inputs get the prompt, seed, size, model and reference photo."
+        hint="Pick one saved in ComfyUI, then check which node inputs get the prompt, seed, size, model and reference photo. You can also import a file from Workflow → Export (API)."
         align="start"
       >
         <div className="grid gap-2">
+          {savedList && savedList.length > 0 ? (
+            <div className="flex items-center gap-2.5">
+              <div className="flex-1 min-w-0">
+                <Select aria-label="Workflow saved in ComfyUI" value={pickedSaved} onChange={(e) => setPickedSaved(e.target.value)}>
+                  <option value="">Pick a saved workflow…</option>
+                  {savedList.map((path) => (
+                    <option key={path} value={path}>
+                      {`${savedWorkflowName(path)}${customs.some((c) => c.source === path) ? ' (added)' : ''}`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button type="button" variant="outline" disabled={!pickedSaved || importStatus.kind === 'busy'} onClick={() => addSaved(pickedSaved)}>
+                {customs.some((c) => c.source === pickedSaved) ? 'Update' : 'Add'}
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground" data-testid="comfyui-no-saved">
+              {savedList ? 'No workflows are saved in this ComfyUI yet.' : "Can't read ComfyUI's saved workflows yet; test the connection."}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground mt-1">Or import one yourself:</p>
           <TextInput type="text" aria-label="Name for the imported workflow" value={importName} onChange={(e) => setImportName(e.target.value)} placeholder="Name (optional)" />
           <TextArea
             aria-label="Workflow JSON"

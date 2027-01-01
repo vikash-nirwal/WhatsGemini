@@ -69,8 +69,44 @@ test.describe("ComfyUI settings", () => {
 
     await expect(page.getByRole("img", { name: "ComfyUI test result" })).toBeVisible();
     // Without the lists loading when the settings opened, which may still be under way.
-    const generation = comfy.sequence().filter((r) => !r.startsWith("GET /object_info/") && r !== "GET /system_stats");
+    const generation = comfy.sequence().filter((r) => !r.startsWith("GET /object_info/") && r !== "GET /system_stats" && r !== "GET /userdata");
     expect(generation).toEqual(["POST /prompt", "GET /history/e2e-prompt-1", "GET /history/e2e-prompt-1", "GET /view"]);
+  });
+
+  // Saved the way ComfyUI's editor saves it: values without names.
+  test("picks a workflow saved in ComfyUI and draws with it", async ({ page }) => {
+    const comfy = await mockComfyUI(page, {
+      knownNodes: {
+        ...IPADAPTER_NODES,
+        CLIPTextEncode: { input: { required: { text: ["STRING", {}], clip: ["CLIP"] } } },
+        KSampler: { input: { required: { model: ["MODEL"], seed: ["INT", { control_after_generate: true }], steps: ["INT", {}], positive: ["CONDITIONING"] } } },
+        SaveImage: { input: { required: { images: ["IMAGE"], filename_prefix: ["STRING", {}] } }, output_node: true },
+      },
+      savedWorkflows: {
+        "Portraits/My look.json": {
+          nodes: [
+            { id: 4, type: "CheckpointLoaderSimple", widgets_values: ["juggernautXL_v9.safetensors"] },
+            { id: 6, type: "CLIPTextEncode", inputs: [{ name: "clip", type: "CLIP", link: 1 }], widgets_values: ["old prompt"] },
+            { id: 3, type: "KSampler", inputs: [{ name: "model", type: "MODEL", link: 2 }, { name: "positive", type: "CONDITIONING", link: 3 }], widgets_values: [7, "fixed", 9] },
+            { id: 9, type: "SaveImage", inputs: [{ name: "images", type: "IMAGE", link: 4 }], widgets_values: ["Kindred"] },
+          ],
+          links: [[1, 4, 1, 6, 0, "CLIP"], [2, 4, 0, 3, 0, "MODEL"], [3, 6, 0, 3, 1, "CONDITIONING"], [4, 3, 0, 9, 0, "IMAGE"]],
+        },
+      },
+    });
+    await page.getByRole("button", { name: "Test connection" }).click();
+    await page.getByRole("combobox", { name: "Workflow saved in ComfyUI" }).click();
+    await page.getByRole("option", { name: "Portraits/My look" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByTestId("comfyui-import-status")).toHaveText(/Added "Portraits\/My look"\. Found: Seed, Prompt, Checkpoint/);
+
+    await page.getByRole("combobox", { name: "Workflow without a reference" }).click();
+    await page.getByRole("option", { name: "Portraits/My look" }).click();
+    await page.getByRole("button", { name: "Generate a test picture" }).click();
+    await expect(page.getByRole("img", { name: "ComfyUI test result" })).toBeVisible();
+    const queued = comfy.queuedWorkflow();
+    expect(queued["6"].inputs.text).toContain("A portrait photo of a smiling person");
+    expect(queued["3"].inputs).toMatchObject({ steps: 9, model: ["4", 0], positive: ["6", 0] });
   });
 
   test("shows how picture prompts are worded, following the checkpoint", async ({ page }) => {
@@ -123,9 +159,10 @@ test.describe("ComfyUI settings", () => {
   // Only this component's rows (a11y.spec.ts scans the whole page), with
   // the connection status and an imported workflow's mapping editor showing.
   test("has no accessibility violations", async ({ page }) => {
-    await mockComfyUI(page, { knownNodes: IPADAPTER_NODES });
+    await mockComfyUI(page, { knownNodes: IPADAPTER_NODES, savedWorkflows: { "Mine.json": SIMPLE_WORKFLOW } });
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByTestId("comfyui-connection-status")).toHaveText(/Connected/);
+    await expect(page.getByRole("combobox", { name: "Workflow saved in ComfyUI" })).toBeVisible();
     await page.getByRole("textbox", { name: "Workflow JSON" }).fill(JSON.stringify(SIMPLE_WORKFLOW));
     await page.getByRole("button", { name: "Import pasted JSON" }).click();
     await expect(page.getByTestId("comfyui-mapping-editor")).toBeVisible();

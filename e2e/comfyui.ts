@@ -29,6 +29,8 @@ export interface MockComfyOptions {
   pendingPolls?: number;
   // Node classes /object_info/{class} knows; anything else comes back {}.
   knownNodes?: Record<string, unknown>;
+  // ComfyUI's saved workflows, by path inside its workflows folder.
+  savedWorkflows?: Record<string, unknown>;
   // The pictures /view returns, in order (base64 PNGs); the last repeats.
   views?: string[];
 }
@@ -109,6 +111,11 @@ export const mockComfyUI = async (page: Page, options: MockComfyOptions = {}) =>
       const classType = decodeURIComponent(url.pathname.slice("/object_info/".length));
       const known = options.knownNodes?.[classType];
       return json(route, known ? { [classType]: known } : {});
+    }
+    if (url.pathname === "/userdata") return options.savedWorkflows ? json(route, Object.keys(options.savedWorkflows)) : json(route, {}, 404);
+    if (url.pathname.startsWith("/userdata/")) {
+      const saved = options.savedWorkflows?.[decodeURIComponent(url.pathname.slice("/userdata/".length)).replace(/^workflows\//, "")];
+      return saved ? json(route, saved) : json(route, {}, 404);
     }
     if (method === "POST" && (url.pathname === "/queue" || url.pathname === "/interrupt")) return json(route, {});
     return json(route, { error: "not found" }, 404);

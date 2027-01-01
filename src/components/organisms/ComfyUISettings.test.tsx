@@ -171,6 +171,42 @@ describe("ComfyUISettings", () => {
     expect(loadCustomWorkflows()).toEqual([]);
   });
 
+  it("adds a workflow saved in ComfyUI, and reads it again in place", async () => {
+    const savedWorkflows: Record<string, unknown> = { "People/Mine.json": SIMPLE_WORKFLOW };
+    (global as any).fetch = jest.fn(createFakeComfy({ savedWorkflows }).fetch);
+    render(<ComfyUISettings />);
+
+    const list = await screen.findByLabelText("Workflow saved in ComfyUI");
+    expect(optionsOf("Workflow saved in ComfyUI")).toEqual(["Pick a saved workflow…", "People/Mine"]);
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    fireEvent.change(list, { target: { value: "People/Mine.json" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect((await screen.findByText(/Added "People\/Mine"/)).textContent).toMatch(/Found: Seed, Prompt, Checkpoint/);
+    const [added] = loadCustomWorkflows();
+    expect(optionsOf("Workflow without a reference")).toContain("People/Mine");
+    // The seed is turned off by hand, then the workflow changes in ComfyUI.
+    fireEvent.change(screen.getByLabelText("Seed goes to"), { target: { value: "" } });
+    savedWorkflows["People/Mine.json"] = { ...SIMPLE_WORKFLOW, "4": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "newer.safetensors" } } };
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await screen.findByText(/Updated "People\/Mine"/);
+    const after = loadCustomWorkflows();
+    expect(after).toHaveLength(1);
+    expect(after[0].id).toBe(added.id);
+    expect(after[0].workflow["4"].inputs.ckpt_name).toBe("newer.safetensors");
+    expect(after[0].mappings.map((m) => m.placeholder).sort()).toEqual(["checkpoint", "positivePrompt"]);
+  });
+
+  it("says when the saved workflows can't be read, or there are none", async () => {
+    const { unmount } = render(<ComfyUISettings />);
+    expect(screen.getByTestId("comfyui-no-saved").textContent).toMatch(/test the connection/);
+    unmount();
+    (global as any).fetch = jest.fn(createFakeComfy().fetch);
+    render(<ComfyUISettings />);
+    await screen.findByText(/No workflows are saved/);
+  });
+
   it("refuses a UI-format workflow and says how to export the right one", () => {
     render(<ComfyUISettings />);
 
@@ -191,7 +227,7 @@ describe("ComfyUISettings", () => {
     const img = await screen.findByAltText("ComfyUI test result");
     expect(img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
     // Without the lists that load when the settings open.
-    expect(fake.paths().filter((p) => !p.startsWith("GET /object_info/") && p !== "GET /system_stats")).toEqual(["POST /prompt", "GET /history/prompt-123", "GET /view"]);
+    expect(fake.paths().filter((p) => !p.startsWith("GET /object_info/") && p !== "GET /system_stats" && p !== "GET /userdata")).toEqual(["POST /prompt", "GET /history/prompt-123", "GET /view"]);
   });
 
   it("lists the setup needs: launch flag, VRAM and the active templates' nodes", () => {

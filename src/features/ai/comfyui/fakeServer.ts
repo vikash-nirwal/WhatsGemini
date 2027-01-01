@@ -16,6 +16,8 @@ export interface FakeComfyOptions {
   historyEntry?: unknown;
   // Node classes /object_info/{class} knows about; others come back {}.
   knownNodes?: Record<string, unknown>;
+  // ComfyUI's saved workflows, by path inside its workflows folder.
+  savedWorkflows?: Record<string, unknown>;
 }
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -66,6 +68,11 @@ export const createFakeComfy = (options: FakeComfyOptions = {}) => {
       const classType = decodeURIComponent(parsed.pathname.slice("/object_info/".length));
       const known = options.knownNodes?.[classType];
       return reply(200, known ? { [classType]: known } : {});
+    }
+    if (parsed.pathname === "/userdata") return options.savedWorkflows ? reply(200, Object.keys(options.savedWorkflows)) : reply(404, {});
+    if (parsed.pathname.startsWith("/userdata/")) {
+      const saved = options.savedWorkflows?.[decodeURIComponent(parsed.pathname.slice("/userdata/".length)).replace(/^workflows\//, "")];
+      return saved ? reply(200, saved) : reply(404, {});
     }
     if (method === "POST" && (parsed.pathname === "/queue" || parsed.pathname === "/interrupt")) return reply(200, {});
     return reply(404, {});

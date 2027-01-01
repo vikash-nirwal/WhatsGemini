@@ -109,6 +109,9 @@ export interface CustomWorkflow {
   name: string;
   workflow: ComfyWorkflow;
   mappings: PlaceholderMapping[];
+  // The file it was read from in ComfyUI's saved workflows, when it was
+  // picked from the list, so picking it again updates it.
+  source?: string;
 }
 
 export const CUSTOM_PREFIX = "custom:";

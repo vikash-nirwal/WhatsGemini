@@ -1,4 +1,5 @@
-import type { ComfyWorkflow } from "./workflow";
+import { ComfyWorkflow, parseApiWorkflow } from "./workflow";
+import { classesInWorkflow, convertUiWorkflow, ConvertedWorkflow, isUiWorkflow } from "./savedWorkflow";
 
 // The HTTP side of ComfyUI, straight from the browser: the app has no server
 // of its own, so ComfyUI has to allow this page's origin, which it only does
@@ -253,6 +254,40 @@ const getNodeInfo = async (serverUrl: string, classType: string, signal?: AbortS
   if (!res.ok) return undefined;
   const body = await res.json();
   return body?.[classType];
+};
+
+// The workflows saved in ComfyUI's own workflow list, as paths inside its
+// workflows folder ("Portraits/Face swap.json"). A ComfyUI that has never
+// saved one has no such folder and answers 404.
+export const listSavedWorkflows = async (serverUrl: string, signal?: AbortSignal): Promise<string[]> => {
+  const res = await comfyFetch(serverUrl, "/userdata?dir=workflows&recurse=true&split=false&full_info=false", { signal });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`ComfyUI couldn't list its saved workflows: HTTP ${res.status}`);
+  const body = await res.json();
+  return (Array.isArray(body) ? body : [])
+    .filter((p): p is string => typeof p === "string" && /\.json$/i.test(p) && !p.split("/").some((part) => part.startsWith(".")))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+};
+
+// "Portraits/Face swap.json" as it's shown in ComfyUI: "Portraits/Face swap".
+export const savedWorkflowName = (path: string): string => path.replace(/(\.app)?\.json$/i, "");
+
+// One saved workflow, ready to queue. Usually in the editor's format, which
+// needs each node's description to convert; a file saved in the API format
+// is taken as it is.
+export const readSavedWorkflow = async (serverUrl: string, path: string, signal?: AbortSignal): Promise<ConvertedWorkflow> => {
+  const res = await comfyFetch(serverUrl, `/userdata/${encodeURIComponent(`workflows/${path}`)}`, { signal, cache: "no-store" });
+  if (res.status === 404) throw new Error(`"${savedWorkflowName(path)}" is no longer in ComfyUI. Reload the list.`);
+  if (!res.ok) throw new Error(`ComfyUI couldn't open "${savedWorkflowName(path)}": HTTP ${res.status}`);
+  let saved: unknown;
+  try {
+    saved = await res.json();
+  } catch {
+    throw new Error(`"${savedWorkflowName(path)}" isn't valid JSON.`);
+  }
+  if (!isUiWorkflow(saved)) return { workflow: parseApiWorkflow(JSON.stringify(saved)), unsure: [] };
+  const infos = await Promise.all(classesInWorkflow(saved).map(async (c) => [c, await getNodeInfo(serverUrl, c, signal)] as const));
+  return convertUiWorkflow(saved, Object.fromEntries(infos));
 };
 
 export const findMissingNodes = async (serverUrl: string, classTypes: string[], signal?: AbortSignal): Promise<string[]> => {

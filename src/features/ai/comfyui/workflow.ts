@@ -160,7 +160,7 @@ export const parseApiWorkflow = (json: string): ComfyWorkflow => {
   }
   const obj = parsed as Record<string, unknown>;
   if (Array.isArray(obj.nodes) && Array.isArray(obj.links)) {
-    throw new Error('This is a ComfyUI UI workflow. In ComfyUI, use Workflow → Export (API) and import that file instead.');
+    throw new Error('This is a ComfyUI UI workflow. Save it in ComfyUI and pick it from the list above, or use Workflow → Export (API) and import that file instead.');
   }
   const entries = Object.entries(obj);
   if (entries.length === 0) throw new Error("The workflow has no nodes.");
